@@ -110,7 +110,9 @@ test('Stuck: a season with aired episodes and no release', () => {
     series: { title: 'Bluey', added: '2026-10-01T00:00:00Z' },
   })
   const fresh = seasonStuck([ep(1, '2026-10-20T02:00:00Z')], now)
-  assert.equal(fresh.reason, 'Searching')
+  assert.deepEqual([fresh.reason, fresh.detail], ['Searching', '1 episode aired recently; releases usually take a few hours'])
+  const added = seasonStuck([{ ...ep(1, '2005-02-21T00:00:00Z'), series: { title: 'Avatar', added: '2026-10-20T11:55:00Z' } }], now)
+  assert.deepEqual([added.reason, added.detail], ['Searching', '1 episode, first search under way'], 'an old show just requested')
   const old = seasonStuck([ep(1, '2026-10-01T00:00:00Z', '2026-10-20T09:00:00Z'), ep(2, '2026-10-08T00:00:00Z', '2026-10-20T11:00:00Z')], now)
   assert.deepEqual(
     [old.reason, old.title, old.detail, old.ids],

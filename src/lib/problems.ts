@@ -256,8 +256,9 @@ export function seasonStuck(eps: MissingEpisode[], now = Date.now()): Stuck {
     .sort()
     .at(-1)
   // A day's grace after airing: new episodes usually take hours to be released.
-  const fresh = eps.every((x) => now - Date.parse(x.airDateUtc ?? '') < 24 * HOUR) || now - Date.parse(e.series?.added ?? '') < FIRST_SEARCH
-  if (fresh) return { ...base, reason: 'Searching', detail: `${count} aired recently; releases usually take a few hours` }
+  if (now - Date.parse(e.series?.added ?? '') < FIRST_SEARCH) return { ...base, reason: 'Searching', detail: `${count}, first search under way` }
+  if (eps.every((x) => now - Date.parse(x.airDateUtc ?? '') < 24 * HOUR))
+    return { ...base, reason: 'Searching', detail: `${count} aired recently; releases usually take a few hours` }
   return { ...base, reason: 'Nothing found', detail: `${count} with no release found${searched ? `. Last searched ${ago(searched, now)}` : ''}`, fix: 'search' }
 }
 
