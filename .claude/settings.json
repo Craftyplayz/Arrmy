@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "node .claude/hooks/block-env.mjs" }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "node .claude/hooks/typecheck.mjs", "timeout": 120 }]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git push:*)",
+      "Bash(git tag:*)",
+      "Bash(git commit-tree:*)",
+      "Bash(git write-tree:*)",
+      "Bash(git update-index:*)",
+      "Bash(gh release create:*)"
+    ]
+  }
+}
