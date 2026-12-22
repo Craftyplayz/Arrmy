@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { admit, FIXES, mirrors, nextRegion, prompt, stepOf, verdict } from '../scripts/doctor.mjs'
+import { admit, FIXES, mirrors, nextRegion, prompt, vpnStrikes, stepOf, verdict } from '../scripts/doctor.mjs'
 
 const HOUR = 3_600_000
 
@@ -80,4 +80,11 @@ test('verdict: the last Solved line says whether it worked, and is cut from the 
   assert.deepEqual(verdict('**Cause** x'), { answer: '**Cause** x', solved: false })
   // Only a last line counts.
   assert.equal(verdict('Solved: yes, then it broke again\nSolved: no').solved, false)
+})
+
+test('vpnStrikes: counts checks with qBittorrent on loopback, and resets once it is back on the VPN', () => {
+  assert.equal(vpnStrikes(0, { current_network_interface: 'lo' }), 1)
+  assert.equal(vpnStrikes(1, { current_network_interface: 'lo' }), 2)
+  assert.equal(vpnStrikes(1, { current_network_interface: 'tun0' }), 0)
+  assert.equal(vpnStrikes(1, { current_network_interface: '' }), 0)
 })

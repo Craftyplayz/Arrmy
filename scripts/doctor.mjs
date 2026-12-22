@@ -228,6 +228,30 @@ async function reconnectVpn(...args) {
   return report.join('\n')
 }
 
+/**
+ * How many checks in a row have found qBittorrent cut off. gluetun's port-forwarding down command binds it to loopback
+ * ("lo"); if forwarding then fails after a reconnect, the up command never runs and gluetun still reports healthy
+ * (2026-12-22: nothing downloaded for 21 hours).
+ */
+export const vpnStrikes = (n, prefs) => (prefs.current_network_interface === 'lo' ? n + 1 : 0)
+
+/** Every 5 minutes; after two strikes in a row, reconnects the VPN so gluetun forwards a port and hands it to qBittorrent. */
+function watchVpn() {
+  let strikes = 0
+  setInterval(async () => {
+    try {
+      strikes = vpnStrikes(strikes, JSON.parse(await qbit('/app/preferences')))
+      if (strikes < 2) return
+      strikes = 0
+      console.warn('[doctarr] qBittorrent is cut off from the VPN (port forwarding is down), so reconnecting the VPN')
+      await gluetun('/v1/vpn/status', 'PUT', { status: 'stopped' })
+      await gluetun('/v1/vpn/status', 'PUT', { status: 'running' })
+    } catch (e) {
+      console.warn(`[doctarr] VPN watchdog: ${e.message}`) // qBittorrent or gluetun mid-restart; the next check tries again
+    }
+  }, 5 * 60_000)
+}
+
 /** Everything the agent may change. Each checks its arguments before anything is sent. */
 export const FIXES = {
   retry: {
@@ -555,11 +579,12 @@ const readJson = (file) => {
 }
 
 function serve() {
+  if (SECRET.length < 16) throw new Error('SESSION_SECRET is missing or shorter than 16 characters')
+  watchVpn() // needs no Claude subscription, so it runs either way
   if (!process.env.CLAUDE_CODE_OAUTH_TOKEN) {
-    console.log('[doctarr] no CLAUDE_CODE_OAUTH_TOKEN set, so nothing to do. README → The Doctarr sets it up.')
+    console.log('[doctarr] no CLAUDE_CODE_OAUTH_TOKEN set, so only the VPN watchdog runs. README → The Doctarr sets it up.')
     return
   }
-  if (SECRET.length < 16) throw new Error('SESSION_SECRET is missing or shorter than 16 characters')
   const expected = Buffer.from(`Bearer ${doctorToken()}`)
   const cap = Number(process.env.DOCTOR_DAILY ?? 10)
 

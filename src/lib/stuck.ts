@@ -48,7 +48,7 @@ export async function stuckRequests() {
     tryRead(queueOf('sonarr'), []),
     tryRead(unfinished(), []),
     tryRead(
-      qbit('/transfer/info').then((r) => r.json() as Promise<{ connection_status: string }>),
+      qbit('/transfer/info').then((r) => r.json() as Promise<{ connection_status: string; dht_nodes: number }>),
       undefined,
     ),
     tryRead(arr<Indexer[]>('prowlarr', '/indexer'), []),
@@ -57,7 +57,8 @@ export async function stuckRequests() {
     tryRead(ll<{ BookID: string; AuxInfo?: string }[]>('getSnatched'), []),
   ])
   const now = Date.now()
-  const offline = transfer?.connection_status === 'disconnected'
+  // Bound to loopback (VPN port forwarding down) shows as firewalled with no DHT nodes, not as disconnected.
+  const offline = transfer?.connection_status === 'disconnected' || (transfer?.connection_status === 'firewalled' && transfer.dht_nodes === 0)
   const items: Stuck[] = []
 
   // In qBittorrent but not downloading. With no connection at all, stalled says nothing new: the banner covers it.
