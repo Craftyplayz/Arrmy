@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { allCells, cellName, drawCell, progressBar } from '../src/lib/barart.ts'
 import { upstreamUrl } from '../src/lib/abbrelay.ts'
-import { changes, compareVersions, duration, flatten, forumPermissions, PERMS, plexUsers, problemThread, releaseNotes, requestThread, updatesSubject } from '../src/lib/botrules.ts'
+import { changes, compareVersions, downAfter, duration, flatten, forumPermissions, healthNews, PERMS, plexUsers, problemThread, releaseNotes, requestThread, updatesSubject } from '../src/lib/botrules.ts'
 import { COLOUR, compact, distinctLinks, downloadEmbed, embed, speed } from '../src/lib/embeds.ts'
 
 const torrent = { hash: 'a', name: 'Dune.2021.1080p.BluRay', category: 'movies', tags: '', save_path: '/data/torrents', state: 'downloading', added_on: 0, downloaded: 1, progress: 0.456, size: 4.2e9, dlspeed: 3_355_443, num_seeds: 1234, num_leechs: 5, eta: 840, completion_on: -1, last_activity: 0 }
@@ -187,4 +187,14 @@ test('thread names fit in 100 characters, keeping the media type and the issue w
 test('later posts in a thread drop the author line and the art', () => {
   const c = compact(embed({ colour: 'info', app: 'Radarr', title: 'Picked', art: 'https://image.tmdb.org/p.jpg', at: false }))
   assert.deepEqual(c, { color: COLOUR.info, title: 'Picked' })
+})
+
+test('health warnings: a changed list of indexers is not news, a new or gone warning is', () => {
+  const six = 'Prowlarr: Indexers unavailable due to failures for more than 6 hours: 1337x, EZTV'
+  const short = 'Prowlarr: Indexers unavailable due to failures: dmhy'
+  const qbit = 'Sonarr: Unable to communicate with qBittorrent. Connection refused (gluetun:8080)'
+  assert.deepEqual(healthNews([six], [six + ', Uindex']), { raised: [], resolved: [] })
+  assert.deepEqual(healthNews([six], [six, short, qbit]), { raised: [short, qbit], resolved: [] })
+  assert.deepEqual(healthNews([six, short], [six]), { raised: [], resolved: [short] })
+  assert.equal(downAfter('FlareSolverr') > downAfter('Radarr'), true)
 })

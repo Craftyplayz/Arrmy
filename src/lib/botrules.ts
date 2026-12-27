@@ -114,6 +114,21 @@ export function plexUsers(xml: string) {
 /** Identifies a Problem across checks; the title rather than ids, which change as episodes are found. */
 export const problemKey = (p: Problem) => `${p.service}:${p.kind}:${p.title}`
 
+/** What a health warning ("Prowlarr: Indexers unavailable due to failures: A, B") is about, without its list of names. */
+export const healthKey = (item: string) => item.split(': ').slice(0, 2).join(': ')
+
+/**
+ * Health warnings that appeared or went since the last check. The *arrs rewrite a warning whenever its list of
+ * indexers changes, which isn't news: only one that is new, or gone altogether, counts.
+ */
+export function healthNews(before: string[], now: string[]) {
+  const [was, is] = [before, now].map((list) => new Set(list.map(healthKey)))
+  return { raised: now.filter((h) => !was.has(healthKey(h))), resolved: before.filter((h) => !is.has(healthKey(h))) }
+}
+
+/** Failed checks in a row before an app counts as down. FlareSolverr answers nothing while it solves several challenges. */
+export const downAfter = (app: string) => (app === 'FlareSolverr' ? 5 : 2)
+
 // Keys that change by themselves (free space, timestamps) or say nothing about settings. qBittorrent's port and network
 // interface are set by gluetun's port-forwarding hooks (docker-compose.yml) every time the VPN goes down or up.
 const NOISE =

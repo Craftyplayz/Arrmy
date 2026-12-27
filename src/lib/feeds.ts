@@ -7,7 +7,7 @@ import { audiobookshelfActivity, plexActivity, weeklySummary } from './activity'
 import { adminOverview } from './admin'
 import { arr } from './arr'
 import { abs, ABS_URL, ll } from './books'
-import { adminThread, CATEGORY_APPS, changes, compareVersions, flatten, linked, plexUsers, problemKey, problemThread, releaseNotes, size, updatesSubject, type ThreadRef } from './botrules'
+import { adminThread, CATEGORY_APPS, changes, compareVersions, downAfter, flatten, healthNews, linked, plexUsers, problemKey, problemThread, releaseNotes, size, updatesSubject, type ThreadRef } from './botrules'
 import { COMMANDS } from './commands'
 import { absKey } from './keys'
 import { getDeadLimits, getSetting, getThread, recentLog, setSetting } from './db'
@@ -166,7 +166,8 @@ async function problems() {
   for (const p of list) {
     const raisedByArrmy = p.detail === deadDetail(getDeadLimits().strikes)
     const key = problemKey(p) + (raisedByArrmy ? ':dead' : '')
-    const s = (seen[key] = before?.[key] ?? { first: now, told: !before })
+    // ??=: several Problems can share a key (one per episode of a season), and they are told once between them.
+    const s = (seen[key] ??= before?.[key] ?? { first: now, told: !before })
     if (before && !s.thread) s.told = false // told before the forums: it gets its thread now
     s.thread = problemThread(p)
     // The Doctarr's replies need the Problem as it is now (and a thread from before replies existed gets one).
@@ -208,7 +209,8 @@ async function problems() {
   setSetting('bot:problems', seen)
 }
 
-// #system: apps up, down or restarted. An app counts as down after two failed checks in a row (a minute apart).
+// #system: apps up, down or restarted. An app counts as down after two failed checks in a row (a minute apart;
+// downAfter in botrules.ts).
 const TDARR_NOTES = 'https://docs.tdarr.io/docs/releases/latest/'
 const TDARR_URL = process.env.TDARR_URL ?? 'http://tdarr:8265'
 const FLARESOLVERR_URL = process.env.FLARESOLVERR_URL ?? 'http://gluetun:8191'
@@ -248,7 +250,7 @@ async function apps() {
           announce(adminThread(name, 'System'), embed({ colour: 'info', ...appCard(name), title: `${name} restarted`, description: 'It started again by itself or after an update.' }))
         Object.assign(s, { fails: 0, down: false }, now)
       } catch (e) {
-        if (++s.fails !== 2) return
+        if (++s.fails !== downAfter(name)) return
         s.down = true
         const vpn = name === 'qBittorrent' ? ' It runs inside the VPN container, so the VPN may be down too.' : ' Check its container in Portainer.'
         const error = sentence((e as Error).message)
@@ -273,7 +275,9 @@ async function vpn() {
     (await qbit('/app/preferences')).json() as Promise<{ listen_port: number }>,
   ])
   const vpnCard = { app: 'gluetun', art: ICONS.gluetun }
-  const port = since('vpnPort', prefs.listen_port)
+  // Port 0 is gluetun's down hook (the VPN reconnecting), not a new port: it isn't kept, so the same port coming back
+  // says nothing, and a VPN that stays down is "The VPN is down" below.
+  const port = prefs.listen_port ? since('vpnPort', prefs.listen_port) : undefined
   if (port && port !== prefs.listen_port)
     announce(
       adminThread('VPN', 'System'),
@@ -310,8 +314,9 @@ async function health() {
     const [app, ...message] = item.split(': ')
     return embed({ colour: resolved ? 'ok' : 'danger', ...appCard(app), title: resolved ? 'Health warning resolved' : 'Health warning', description: sentence(message.join(': ')) })
   }
-  for (const h of items.filter((x) => !before.includes(x))) announce(adminThread(h.split(': ')[0], 'System'), card(h, false))
-  for (const h of before.filter((x) => !items.includes(x))) announce(adminThread(h.split(': ')[0], 'System'), card(h, true))
+  const { raised, resolved } = healthNews(before, items)
+  for (const h of raised) announce(adminThread(h.split(': ')[0], 'System'), card(h, false))
+  for (const h of resolved) announce(adminThread(h.split(': ')[0], 'System'), card(h, true))
 }
 
 const LOW = 0.1 // disks warn under 10% free
