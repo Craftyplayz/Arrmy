@@ -36,24 +36,36 @@ async function apiKey() {
   return made.body.key
 }
 
+// autobrr's API keys got scopes, and the one Arrmy made was left unable to read /config or /downloaders (403 since
+// its update on 2026-12-22). The account is Arrmy's own, so it signs in instead; the saved key now only says so.
+let session: string | undefined
+async function asAdmin<T>(path: string, method = 'GET', body?: unknown) {
+  for (let again = true; ; again = false) {
+    session ??= cookies((await call('/auth/login', {}, 'POST', { username: 'admin', password: process.env.QBIT_PASSWORD })).res)
+    try {
+      return await call<T>(path, { Cookie: session }, method, body)
+    } catch (e) {
+      session = undefined // it expired, or autobrr restarted: sign in again
+      if (!again) throw e
+    }
+  }
+}
+
 /** Adds Radarr, Sonarr and qBittorrent (through gluetun) as autobrr's clients, so a filter's action can pick any of them. */
 export async function wireAutobrr() {
-  const key = await apiKey()
-  if (!key) return console.warn('[wire] autobrr already has an account, so add Radarr, Sonarr and qBittorrent as its clients by hand')
-  const headers = { 'X-API-Token': key }
-  const have = (await call<{ name: string }[]>('/downloaders', headers)).body ?? []
+  if (!(await apiKey())) return console.warn('[wire] autobrr already has an account, so add Radarr, Sonarr and qBittorrent as its clients by hand')
+  const have = (await asAdmin<{ name: string }[]>('/downloaders')).body ?? []
   const clients = [
     { name: 'Radarr', type: 'RADARR', host: serviceUrl('radarr'), settings: { apikey: serviceKey('radarr') } },
     { name: 'Sonarr', type: 'SONARR', host: serviceUrl('sonarr'), settings: { apikey: serviceKey('sonarr') } },
     { name: 'qBittorrent', type: 'QBITTORRENT', host: 'http://gluetun:8080', username: 'admin', password: process.env.QBIT_PASSWORD },
   ]
-  for (const c of clients) if (!have.some((h) => h.name === c.name)) await call('/downloaders', headers, 'POST', { enabled: true, port: 0, tls: false, ...c })
+  for (const c of clients) if (!have.some((h) => h.name === c.name)) await asAdmin('/downloaders', 'POST', { enabled: true, port: 0, tls: false, ...c })
 }
 
 /** Version for the #system and #updates cards; without the key only whether it answers. */
 export async function autobrrVersion() {
-  const key = getSetting<string>(KEY)
-  if (key) return (await call<{ version: string }>('/config', { 'X-API-Token': key })).body.version
+  if (getSetting<string>(KEY)) return (await asAdmin<{ version: string }>('/config')).body.version
   const res = await fetch(`${AUTOBRR_URL}/api/healthz/liveness`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
   if (!res.ok) throw new Error(`autobrr liveness → ${res.status}`)
   return undefined
