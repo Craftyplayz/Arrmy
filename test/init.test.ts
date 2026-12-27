@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { existsSync } from 'node:fs'
-import { audiobookBayToken, lazyLibrarianKey, tautulliKey } from '../src/lib/token.ts'
+import { audiobookBayToken, lazyLibrarianKey, sabnzbdKey, tautulliKey } from '../src/lib/token.ts'
 import { gluetunKey } from '../scripts/doctor.mjs'
 
 const run = (data: string, config: string) =>
@@ -49,6 +49,25 @@ test('init gives Tautulli the API key Arrmy derives and Plex\'s address, once', 
     writeFileSync(join(config, 'tautulli', 'config.ini'), '[General]\napi_key = set-by-tautulli\n')
     assert.equal(run(data, config).status, 0)
     assert.equal(readFileSync(join(config, 'tautulli', 'config.ini'), 'utf8'), '[General]\napi_key = set-by-tautulli\n')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('init gives SABnzbd the API key Arrmy derives, its folders and a speed limit, once', () => {
+  const root = mkdtempSync(join(tmpdir(), 'arrmy-init-'))
+  try {
+    const [data, config] = [join(root, 'data'), join(root, 'config')]
+    assert.equal(run(data, config).status, 0)
+    const file = join(config, 'sabnzbd', 'sabnzbd.ini')
+    const lines = readFileSync(file, 'utf8').split('\n')
+    for (const line of [`api_key = ${sabnzbdKey('a-test-secret-of-32-characters!!')}`, 'host_whitelist = sabnzbd,', 'complete_dir = /data/usenet/complete', 'bandwidth_max = 1M', '[[books]]'])
+      assert.ok(lines.includes(line), line)
+    assert.ok(existsSync(join(data, 'usenet', 'incomplete')))
+
+    writeFileSync(file, '[misc]\napi_key = set-by-sabnzbd\n')
+    assert.equal(run(data, config).status, 0)
+    assert.equal(readFileSync(file, 'utf8'), '[misc]\napi_key = set-by-sabnzbd\n')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

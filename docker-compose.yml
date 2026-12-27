@@ -178,6 +178,19 @@ services:
       - ${LL_PORT:-7659}:5299
     depends_on: *after-init
 
+  # Downloads from Usenet, which has many translated ebooks that torrents don't. It needs a paid Usenet provider: its own
+  # page asks for the login on the first visit, and until then it does nothing. Usenet is a plain encrypted download
+  # with no peers, so it stays outside the VPN. init presets its API key, folders and a speed limit.
+  sabnzbd:
+    <<: *linuxserver
+    image: lscr.io/linuxserver/sabnzbd:latest
+    volumes:
+      - ${CONFIG_DIR:-/opt/arrmy}/sabnzbd:/config
+      - ${DATA_DIR:-/data}:/data
+    ports:
+      - ${SAB_PORT:-7663}:8080
+    depends_on: *after-init
+
   # Plex watch history: who watched what, for the Request page, the Admin view and #watched. init presets its API key
   # and Plex's address; sign in with Plex once in its own page to finish setting it up.
   tautulli:
@@ -308,7 +321,7 @@ services:
             --exclude='audiobookshelf/metadata/cache' --exclude='audiobookshelf/metadata/logs' \
             --exclude='audiobookshelf/metadata/backups' --exclude='audiobookshelf/metadata/streams' \
             --exclude='tautulli/cache' --exclude='tautulli/logs' --exclude='tautulli/backups' \
-            --exclude='tdarr/temp' --exclude='tdarr/logs' --exclude='tdarr/server/Tdarr/Backups' \
+            --exclude='sabnzbd/logs' --exclude='tdarr/temp' --exclude='tdarr/logs' --exclude='tdarr/server/Tdarr/Backups' \
             --exclude='kometa/logs' --exclude='kometa/config.cache' .; then
           mv "$$name.part" "$$name" && echo "[backup] saved $$name ($$(du -h "$$name" | cut -f1))"
         else

@@ -51,6 +51,7 @@ On first start, the `init` container creates the `/data` folders and qBittorrent
 | Tautulli | `http://<box>:7660` | on the first visit, sign in with Plex once; Arrmy already has its API key |
 | autobrr | `http://<box>:7661` | `admin` / `QBIT_PASSWORD` from `.env`, made by Arrmy on first start |
 | Tdarr | `http://<box>:7662` | none |
+| SABnzbd | `http://<box>:7663` | `admin` / `QBIT_PASSWORD` from `.env` |
 If a port is already taken on your box, change it with the `*_PORT` settings in [.env.example](.env.example).
 
 **Kometa** has no page: it runs every night at 06:00 (the stack's `TZ`) and makes Plex collections (franchises like Marvel and Star Wars, and "Requested by <name>" from Arrmy's Requests) and poster overlays (resolution with HDR and Dolby Vision, audio codec, a show's airing status, and New, More coming and Leaving soon from Arrmy). It never downloads anything: titles missing from a collection go into its report, `CONFIG_DIR/kometa/Movies_report.yml` and `TV Shows_report.yml`. Arrmy writes its config into `CONFIG_DIR/kometa` once the Admin has signed in and `TMDB_API_KEY` (the v3 key) is set; its log is in `CONFIG_DIR/kometa/logs`. To run it now: `docker exec <kometa container> /.venv/bin/python3 kometa.py --run`.
@@ -58,6 +59,10 @@ If a port is already taken on your box, change it with the `*_PORT` settings in 
 **Media on your PC:** share `DATA_DIR/media` with the box's own Samba (the stack doesn't run one, since port 445 can only be used once).
 
 Plex runs on Docker's bridge network. Set **Plex → Settings → Network → LAN Networks** to your home subnet (e.g. `192.168.1.0/24`); otherwise Plex treats devices at home as remote.
+
+### SABnzbd (Usenet)
+
+Optional, and it does nothing until you give it a Usenet provider (a paid account). Usenet has many translated ebooks that torrents don't. Open its page and the first-run wizard asks for the provider's host, username and password; turn **SSL** on. Arrmy has already connected Prowlarr to it, so a Usenet result in Prowlarr's **Search** downloads with one click, into `DATA_DIR/usenet/complete/books`. Radarr and Sonarr are not connected to it. Its speed limit is 1 MB/s (**Config → General**), on top of qBittorrent's own.
 
 ### autobrr and Tdarr
 

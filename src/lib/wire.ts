@@ -6,7 +6,7 @@ import { LAZYLIBRARIAN_URL, ll } from './books'
 import { relayAddress } from './abbrelay'
 import { qbit as qbitApi } from './qbit'
 import { wireAutobrr } from './autobrr'
-import { hookToken, lazyLibrarianKey, sessionSecret } from './token'
+import { hookToken, lazyLibrarianKey, sabnzbdKey, sessionSecret } from './token'
 
 type Provider = { name: string; implementation: string; fields: { name: string; value?: unknown }[] }
 
@@ -64,6 +64,10 @@ export function startWiring() {
       ensureProvider('prowlarr', 'applications', 'LazyLibrarian', 'LazyLibrarian',
         { prowlarrUrl: serviceUrl('prowlarr'), baseUrl: LAZYLIBRARIAN_URL, apiKey: lazyLibrarianKey(sessionSecret()) },
         { syncLevel: 'fullSync' })],
+    // Only Prowlarr: without a Usenet provider in SABnzbd, Radarr and Sonarr would pick Usenet releases that never download.
+    ['Prowlarr → SABnzbd', () =>
+      ensureProvider('prowlarr', 'downloadclient', 'Sabnzbd', 'SABnzbd',
+        { host: 'sabnzbd', port: 8080, apiKey: sabnzbdKey(sessionSecret()), category: 'books' }, { enable: true })],
     // Prowlarr only sends an indexer through FlareSolverr when the indexer has the same tag.
     ['Prowlarr → FlareSolverr', async () => {
       const tag = await ensureTag('prowlarr', 'flaresolverr')

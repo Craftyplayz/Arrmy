@@ -1,5 +1,5 @@
 // One-shot setup the Stack needs before qBittorrent and Arrmy start (the `init` service, run as root):
-// the TRaSH /data folders, Arrmy's config folder, qBittorrent's login, and LazyLibrarian's and Tautulli's settings, and the folders autobrr and Tdarr keep theirs in,
+// the TRaSH /data folders, Arrmy's config folder, qBittorrent's login, and LazyLibrarian's, Tautulli's and SABnzbd's settings, and the folders autobrr and Tdarr keep theirs in,
 // and The Doctarr's key to gluetun's control server. Safe to re-run; never overwrites a file the user may have changed.
 import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { chownSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -17,13 +17,13 @@ function own(path) {
 }
 
 // TRaSH-guide layout: downloads and media share one /data tree, so imports are instant hardlinks, not copies.
-for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'media/movies', 'media/tv', 'media/audiobooks', 'media/podcasts', 'media/books']) {
+for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'usenet/incomplete', 'usenet/complete', 'media/movies', 'media/tv', 'media/audiobooks', 'media/podcasts', 'media/books']) {
   const [parent] = dir.split('/')
   mkdirSync(`${data}/${dir}`, { recursive: true })
   own(`${data}/${parent}`)
   own(`${data}/${dir}`)
 }
-for (const dir of ['arrmy', 'qbittorrent/qBittorrent', 'audiobookshelf/config', 'audiobookshelf/metadata', 'lazylibrarian', 'tautulli', 'autobrr', 'tdarr/server', 'tdarr/configs', 'tdarr/logs', 'tdarr/temp', 'kometa', 'doctor']) {
+for (const dir of ['arrmy', 'qbittorrent/qBittorrent', 'audiobookshelf/config', 'audiobookshelf/metadata', 'lazylibrarian', 'tautulli', 'sabnzbd', 'autobrr', 'tdarr/server', 'tdarr/configs', 'tdarr/logs', 'tdarr/temp', 'kometa', 'doctor']) {
   mkdirSync(`${config}/${dir}`, { recursive: true })
   own(`${config}/${dir}`)
 }
@@ -115,6 +115,31 @@ if (!existsSync(watch)) {
   writeFileSync(watch, `${lines.join('\n')}\n`)
   own(watch)
 }
+const usenet = `${config}/sabnzbd/sabnzbd.ini`
+if (!existsSync(usenet)) {
+  // Its API key is the one Arrmy derives (src/lib/token.ts sabnzbdKey). With no Usenet server in here, its first page
+  // is the wizard that asks for one.
+  const lines = [
+    '__version__ = 19',
+    '__encoding__ = utf-8',
+    '[misc]',
+    `api_key = ${createHmac('sha256', SESSION_SECRET).update('sabnzbd').digest('hex').slice(0, 32)}`,
+    'username = admin',
+    `password = ${QBIT_PASSWORD}`,
+    'host_whitelist = sabnzbd,', // else it refuses Prowlarr, which calls it by this name
+    'download_dir = /data/usenet/incomplete',
+    'complete_dir = /data/usenet/complete',
+    'bandwidth_max = 1M', // bytes a second: leaves room for the others on the home network
+    '[categories]',
+    '[[*]]',
+    'name = *',
+    '[[books]]',
+    'name = books',
+    'dir = books',
+  ]
+  writeFileSync(usenet, `${lines.join('\n')}\n`, { mode: 0o600 })
+  own(usenet)
+}
 // gluetun's control server refuses everything until it has a role. This one lets The Doctarr (doctor.mjs gluetunKey
 // derives the same key) see the VPN's IP and status and reconnect it, nothing else: GET /v1/vpn/settings shows the VPN login.
 // Rewritten each deploy while it carries the marker; a file without it is the user's own and stays.
@@ -132,4 +157,4 @@ if (!existsSync(gluetunAuth) || readFileSync(gluetunAuth, 'utf8').startsWith(ARR
   ]
   writeFileSync(gluetunAuth, `${lines.join('\n')}\n`, { mode: 0o600 }) // gluetun runs as root, so root may keep it
 }
-console.log('[init] folders, qBittorrent login, LazyLibrarian, Tautulli and gluetun settings ready')
+console.log('[init] folders, qBittorrent login, LazyLibrarian, Tautulli, SABnzbd and gluetun settings ready')
