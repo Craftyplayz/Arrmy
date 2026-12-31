@@ -12,13 +12,13 @@ const WALL = 45, ENOUGH = 10
 export default async function SignIn() {
   if (await currentAccount()) redirect('/')
   // the wall is a random pick of what is Available, never a Request still in progress; with too few posters there is none
-  const available = listRequests().filter((r) => r.status === 'available' && r.mediaType !== 'manga').map((r) => r.poster).filter((p): p is string => Boolean(p))
+  const available = listRequests().filter((r) => r.status === 'available' && r.mediaType !== 'manga').map((r) => shown(r.poster, 'poster', true)).filter((p): p is string => Boolean(p))
   const posters = [...new Set(available)].sort(() => Math.random() - 0.5).slice(0, WALL)
   return (
     <div className="gate">
       {posters.length >= ENOUGH && (
         <div className="wall" aria-hidden="true">
-          {Array.from({ length: WALL }, (_, i) => <img key={i} src={shown(posters[i % posters.length], 'poster', true)!} alt="" />)}
+          {Array.from({ length: WALL }, (_, i) => <img key={i} src={posters[i % posters.length]} alt="" />)}
         </div>
       )}
       <main id="content" tabIndex={-1}>

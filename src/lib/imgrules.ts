@@ -1,8 +1,9 @@
 // Which pictures Arrmy fetches for a browser, so phones never contact the sites the art comes from.
 
-/** The only sites pictures are fetched from: where the apps and catalogues keep their art, and where those sites redirect to. */
+/** The only sites pictures are fetched from: where the apps and catalogues keep their art, and where those sites redirect to.
+ * Of archive.org only its download servers: the rest of it holds anyone's uploads and copies of other sites. */
 const HOSTS = [
-  /^image\.tmdb\.org$/, /^artworks\.thetvdb\.com$/, /^covers\.openlibrary\.org$/, /(^|\.)archive\.org$/, /(^|\.)mzstatic\.com$/,
+  /^image\.tmdb\.org$/, /^artworks\.thetvdb\.com$/, /^covers\.openlibrary\.org$/, /^archive\.org$/, /^[a-z0-9-]+\.(us|ca)\.archive\.org$/, /(^|\.)mzstatic\.com$/,
   /^cdn\.mangaupdates\.com$/, /^imagecache\.lidarr\.audio$/, /^assets\.fanart\.tv$/, /^coverartarchive\.org$/, /^assets\.hardcover\.app$/,
 ]
 

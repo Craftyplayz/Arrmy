@@ -4,6 +4,13 @@ import { allowed, isPicture, MAX_BYTES } from '../../../lib/imgrules.ts'
 
 const refused = (status: number, error: string) => Response.json({ error }, { status })
 
+/** Fetches going on right now. The sign-in page's wall asks for 45 at once; past this, someone is making Arrmy download for them. */
+const MOST_AT_ONCE = 60
+let going = 0
+
+/** Next would answer HEAD by running GET, downloading the picture for nobody. */
+export const HEAD = () => new Response(null, { status: 405, headers: { allow: 'GET' } })
+
 // shortcut: nothing is kept on the server, only in the browser for 30 days; keep files on disk if the art sites get slow or rate-limit.
 /** A poster, backdrop or photo from one of the known art sites, fetched by Arrmy so the browser never contacts that site. */
 export async function GET(request: Request) {
@@ -14,11 +21,15 @@ export async function GET(request: Request) {
     const account = await accountOrRefusal(request)
     if (account instanceof Response) return account
   }
+  if (going >= MOST_AT_ONCE) return refused(503, 'Too many pictures at once')
+  going++
   try {
+    // one limit for the whole fetch, redirects included, and it stops when the browser goes away
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)])
     let answer: Response | undefined
     // a redirect is followed by hand, and only to a known site
     for (let hop = 0; hop < 4 && url; hop++) {
-      answer = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { accept: 'image/avif,image/webp,image/*' } })
+      answer = await fetch(url, { redirect: 'manual', signal, headers: { accept: 'image/avif,image/webp,image/*' } })
       if (answer.status < 300 || answer.status >= 400) break
       await answer.body?.cancel()
       const next = answer.headers.get('location')
@@ -49,5 +60,7 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error(`[img] ${url?.hostname}: ${(error as Error).message}`)
     return refused(502, 'The picture could not be fetched')
+  } finally {
+    going--
   }
 }
