@@ -91,22 +91,57 @@ export async function abbFetch(path: string, upstream: Upstream): Promise<Page> 
   }
 }
 
-export type Site = { name: string; token: (secret: string) => string; upstream: Upstream }
+export type Site = {
+  name: string; token: (secret: string) => string; upstream: Upstream
+  /** Changes its pages before LazyLibrarian reads them. base: this site's address on the relay. */
+  rewrite?: (html: string, base: string) => string
+  /** The most fetches at once: a LibGen file is held in memory whole. */
+  atOnce?: number
+}
+
+/**
+ * LibGen's pages with its download links on the relay and every other link gone. LazyLibrarian fetches a link as given, and
+ * turns "/ads.php" into https://libgen.li: either would go out from the home address, around the VPN.
+ */
+export const libgenLinks = (html: string, base: string) =>
+  html.replace(/\bhref\s*=\s*(["'])(.*?)\1/gis, (_, quote: string, link: string) => {
+    const ours = /^\/?((?:ads|get)\.php\?[^"'<>\s]*)$/i.exec(link.trim())
+    return `href=${quote}${ours ? `${base}/${ours[1]}` : '#'}${quote}`
+  })
+
+const running: Record<string, number> = {}
+const waiting: Record<string, (() => void)[]> = {}
+async function inTurn<T>(key: string, most: number, work: () => Promise<T>): Promise<T> {
+  while ((running[key] ?? 0) >= most) await new Promise<void>((go) => (waiting[key] ??= []).push(go))
+  running[key] = (running[key] ?? 0) + 1
+  try {
+    return await work()
+  } finally {
+    running[key]!--
+    waiting[key]?.shift()?.()
+  }
+}
 
 /** LibGen sends its files from cdn1.booksdl.lc and the like, with a key made for the address that asked: so through the VPN too. */
 const SITES = (): Record<string, Site> => ({
   abb: { name: 'AudioBook Bay', token: abbToken, upstream: { host: env.ABB_HOST, proxy: env.ABB_PROXY } },
   // shortcut: the whole file is held in memory; stream it if books over 100 MB are wanted
-  libgen: { name: 'LibGen', token: libgenToken, upstream: { host: env.LIBGEN_HOST, proxy: env.ABB_PROXY, alsoTo: /^[a-z0-9-]+\.booksdl\.[a-z]+$/, maxBytes: 100 * 1024 * 1024, timeout: 120_000 } },
+  libgen: {
+    name: 'LibGen', token: libgenToken, rewrite: libgenLinks, atOnce: 2,
+    upstream: { host: env.LIBGEN_HOST, proxy: env.ABB_PROXY, alsoTo: /^[a-z0-9-]+\.booksdl\.(lc|org)$/, maxBytes: 100 * 1024 * 1024, timeout: 120_000 },
+  },
 })
 
 export function startAbbRelay(port = ABB_RELAY_PORT, sites = SITES): Server {
   return createServer(async (req, res) => {
-    const site = sites()[(req.url ?? '').split('/')[1] ?? '']
+    const all = sites(), prefix = (req.url ?? '').split('/')[1] ?? '', site = Object.hasOwn(all, prefix) ? all[prefix] : undefined
     try {
-      const path = req.method !== 'GET' ? 405 : !env.SESSION_SECRET || !site ? 403 : upstreamPath(req.url ?? '', site.token(env.SESSION_SECRET), req.url!.split('/')[1])
+      const path = req.method !== 'GET' ? 405 : !env.SESSION_SECRET || !site ? 403 : upstreamPath(req.url ?? '', site.token(env.SESSION_SECRET), prefix)
       if (typeof path === 'number') return void res.writeHead(path).end()
-      const page = await abbFetch(path, site!.upstream)
+      const page = await inTurn(prefix, site!.atOnce ?? Infinity, () => abbFetch(path, site!.upstream))
+      if (site!.rewrite && /html/i.test(page.type)) {
+        page.body = Buffer.from(site!.rewrite(page.body.toString('utf8'), `http://arrmy:${ABB_RELAY_PORT}/${prefix}/${site!.token(env.SESSION_SECRET!)}`))
+      }
       // a redirect that was not followed leaves the site: LazyLibrarian must not follow it around the VPN
       if (page.status >= 300 && page.status < 400) return void res.writeHead(502).end(`${site!.name} redirected elsewhere`)
       res.writeHead(page.status, { 'Content-Type': page.type, ...(page.disposition && { 'Content-Disposition': page.disposition }) }).end(page.body)
