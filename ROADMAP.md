@@ -20,14 +20,14 @@ The rebuild of Arrmy, stage by stage. The brief is `REBUILD_PROMPT.md`; the old 
 
 | Piece | What it is | State |
 |---|---|---|
-| Foundation | Empty Next.js, TypeScript and SQLite project, compose file, `init` container, image workflow, release script | Being built |
-| Sign-in and accounts | Admin from environment variables, Requester accounts made by the Admin, memory-hard password hashing, rate-limited sign-in, signed http-only cookies | Not started |
-| Wiring and quality rules | Radarr, Sonarr, Prowlarr, qBittorrent, Bazarr and SABnzbd (off) connected through their APIs; the resolution and language rules | Not started |
-| Requests | Search, request, live status, Request Log, dead and stuck releases, the Stuck list, and the Search, Requests, Request and Admin pages | Not started |
-| The Doctarr | Its container, the Docker socket proxy, permissions and prompt, budget, and the Discord thread with replies, the numbered release list and Go ahead | Not started |
-| The reset | Whole config folder backed up, the wipe list shown to the Admin, then every app reinstalled empty except Plex and Audiobookshelf | Not started |
+| Foundation | Empty Next.js, TypeScript and SQLite project, compose file, `init` container, image workflow, release script | Built. Unit. The image builds. **Not yet live.** |
+| Sign-in and accounts | Admin from environment variables, Requester accounts made by the Admin, memory-hard password hashing, rate-limited sign-in, signed http-only cookies | Built, security review's fixes in. Unit, Local (the built server, with curl). **Not yet live:** behind the real Cloudflare Tunnel. |
+| Wiring and quality rules | Radarr, Sonarr, Prowlarr, qBittorrent, Bazarr and SABnzbd (off) connected through their APIs; the resolution and language rules | Built. Unit (the quality rules; Radarr and qBittorrent against fakes). **Not yet live:** every API shape against the real apps. |
+| Requests | Search, request, live status, Request Log, dead and stuck releases, the Stuck list, and the Search, Requests, Request and Admin pages | Built. Unit, Local (flows against fake Radarr, Sonarr, qBittorrent and Plex; the pages with the apps down). **Not yet live.** |
+| The Doctarr | Its container, the Docker socket proxy, permissions and prompt, budget, and the Discord thread with replies, the numbered release list and Go ahead | Built, security review running. Unit, Local (the real Claude Code binary against a fake model; fake Discord). **Not yet live:** Docker, Discord, the VPN, a real model. |
+| The reset | Whole config folder backed up, the wipe list shown to the Admin, then every app reinstalled empty except Plex and Audiobookshelf | Waiting for the Admin's yes on the wipe list |
 
-Decided for the reset: Tautulli's data is wiped (2026-12-31). Still to answer: whether qBittorrent keeps its current torrents.
+Decided for the reset (2026-12-31): Tautulli's data is wiped; qBittorrent keeps its current torrents seeding, unless that ever stands in the way of renaming and organising, which comes first.
 
 ## Later stages
 
