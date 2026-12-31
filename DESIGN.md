@@ -186,7 +186,7 @@ Don't
 ## Speed and safety
 
 - Pages are complete HTML from server components; client JavaScript only improves them. Forms post to server actions and work before any script loads.
-- No external fonts or scripts. Posters and backdrops still load from the addresses the apps give (TMDB, TVDB); serving them through Arrmy is not built yet.
+- No external fonts, scripts or images. Posters, backdrops and cast photos are fetched by Arrmy (`/api/img`) from a fixed list of art sites in `src/lib/imgrules.ts`; a picture from a site not on the list keeps its own address until the site is added.
 - The first posters on screen load eagerly; the rest use `loading="lazy"`.
 - API keys never reach the browser.
 

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { currentAccount } from '../../lib/auth/session.ts'
+import { shown } from '../../lib/img.ts'
 import { listRequests } from '../../lib/requests/index.ts'
 import { ActionForm } from './ActionForm.tsx'
 import { signInAction } from './actions.ts'
@@ -17,7 +18,7 @@ export default async function SignIn() {
     <div className="gate">
       {posters.length >= ENOUGH && (
         <div className="wall" aria-hidden="true">
-          {Array.from({ length: WALL }, (_, i) => <img key={i} src={posters[i % posters.length]} alt="" />)}
+          {Array.from({ length: WALL }, (_, i) => <img key={i} src={shown(posters[i % posters.length], 'poster', true)!} alt="" />)}
         </div>
       )}
       <main id="content" tabIndex={-1}>

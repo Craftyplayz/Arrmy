@@ -69,7 +69,7 @@ test('a session renews once a day', () => {
 })
 
 test('only the listed paths are public', () => {
-  for (const path of ['/sign-in', '/api/health', '/api/hooks/radarr', '/api/discord', '/api/device/files', '/_next/static/a.js', '/favicon.ico'])
+  for (const path of ['/sign-in', '/api/health', '/api/hooks/radarr', '/api/discord', '/api/device/files', '/api/img', '/_next/static/a.js', '/favicon.ico'])
     assert.equal(isPublicPath(path), true, path)
   for (const path of ['/', '/admin', '/admin/x.png', '/sign-inn', '/api/healthy', '/api/discordx', '/api/requests', '/x/api/health'])
     assert.equal(isPublicPath(path), false, path)

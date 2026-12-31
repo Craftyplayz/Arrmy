@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { auditLog } from '../../lib/audit.ts'
 import { requireAdmin } from '../../lib/auth/session.ts'
 import { doctarrBudget, doctarrRuns } from '../../lib/doctarr/index.ts'
+import { shown } from '../../lib/img.ts'
 import { listProblems } from '../../lib/problems.ts'
 import { publicUrl } from '../../lib/publicUrl.ts'
 import { stuck } from '../../lib/requests/index.ts'
@@ -26,6 +27,7 @@ const APPS: Record<string, { name: string; host?: [string, string?] }> = {
   lazylibrarian: { name: 'LazyLibrarian' },
   kavita: { name: 'Kavita' },
   mangarr: { name: 'Mangarr' },
+  kapowarr: { name: 'Kapowarr' },
   gluetun: { name: 'VPN (gluetun)' },
   plex: { name: 'Plex', host: ['plex', '/web'] },
   audiobookshelf: { name: 'Audiobookshelf', host: ['books'] },
@@ -54,7 +56,7 @@ export default async function Admin() {
               <Cases problems={needsAdmin} />
               {requests.map(({ request, reason }) => (
                 <article key={request.id} className="case">
-                  {request.poster ? <img src={request.poster} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
+                  {request.poster ? <img src={shown(request.poster)!} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
                   <div>
                     <p className="meta"><span className="flag stuck">Stuck</span>Request</p>
                     <h3><Link href={`/requests/${request.id}`}>{request.title}{request.year ? ` (${request.year})` : ''}</Link></h3>

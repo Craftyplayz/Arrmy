@@ -1,0 +1,53 @@
+import { accountOrRefusal } from '../../../lib/auth/session.ts'
+import { vouchedFor } from '../../../lib/img.ts'
+import { allowed, isPicture, MAX_BYTES } from '../../../lib/imgrules.ts'
+
+const refused = (status: number, error: string) => Response.json({ error }, { status })
+
+// shortcut: nothing is kept on the server, only in the browser for 30 days; keep files on disk if the art sites get slow or rate-limit.
+/** A poster, backdrop or photo from one of the known art sites, fetched by Arrmy so the browser never contacts that site. */
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams, asked = query.get('u') ?? ''
+  let url = allowed(asked)
+  if (!url) return refused(400, 'Not a picture Arrmy fetches')
+  if (!vouchedFor(asked, query.get('s'))) {
+    const account = await accountOrRefusal(request)
+    if (account instanceof Response) return account
+  }
+  try {
+    let answer: Response | undefined
+    // a redirect is followed by hand, and only to a known site
+    for (let hop = 0; hop < 4 && url; hop++) {
+      answer = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { accept: 'image/avif,image/webp,image/*' } })
+      if (answer.status < 300 || answer.status >= 400) break
+      await answer.body?.cancel()
+      const next = answer.headers.get('location')
+      url = next ? allowed(new URL(next, url).href) : null
+      answer = undefined
+    }
+    if (!answer?.ok || !answer.body) {
+      console.error(`[img] ${url?.hostname ?? 'a redirect to an unknown site'}: ${answer?.status ?? 'refused'}`)
+      return refused(502, 'The picture could not be fetched')
+    }
+    const type = answer.headers.get('content-type')
+    if (!isPicture(type) || Number(answer.headers.get('content-length') ?? 0) > MAX_BYTES) {
+      await answer.body.cancel()
+      return refused(502, 'Not a picture, or too large')
+    }
+    const parts: Uint8Array[] = []
+    let bytes = 0
+    for await (const part of answer.body as unknown as AsyncIterable<Uint8Array>) {
+      if ((bytes += part.length) > MAX_BYTES) return refused(502, 'Not a picture, or too large')
+      parts.push(part)
+    }
+    return new Response(Buffer.concat(parts), {
+      headers: {
+        'content-type': type!, 'cache-control': 'private, max-age=2592000, immutable',
+        'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+      },
+    })
+  } catch (error) {
+    console.error(`[img] ${url?.hostname}: ${(error as Error).message}`)
+    return refused(502, 'The picture could not be fetched')
+  }
+}

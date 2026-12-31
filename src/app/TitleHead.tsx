@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { shown } from '../lib/img.ts'
 import type { SearchResult } from '../lib/requests/index.ts'
 import { duration, MEDIA_TYPES } from './requests/view.ts'
 
@@ -11,11 +12,11 @@ export function TitleHead({ title: t, children }: { title: Facts; children?: Rea
   ].filter(Boolean)
   return (
     <>
-      {t.backdrop && <div className="scene"><img src={t.backdrop} alt="" /></div>}
+      {t.backdrop && <div className="scene"><img src={shown(t.backdrop, 'backdrop')!} alt="" /></div>}
       <div className="film">
         <div className="head">
           {t.poster
-            ? <img className="poster" src={t.poster} alt={`Poster of ${t.title}`} />
+            ? <img className="poster" src={shown(t.poster)!} alt={`Poster of ${t.title}`} />
             : <span className="poster art"><span className="blank" aria-hidden="true">{t.title}</span></span>}
           <div className="names"><h1>{t.title}</h1><p className="kind">{[t.author, t.narrator && `read by ${t.narrator}`, t.year, MEDIA_TYPES[t.mediaType]].filter(Boolean).join(', ')}</p></div>
         </div>

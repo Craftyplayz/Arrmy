@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { requireAccount } from '../../../../lib/auth/session.ts'
+import { shown } from '../../../../lib/img.ts'
 import { artistFor, groupFor, narratorsFor, titleFor } from '../../../../lib/requests/index.ts'
 import type { BookMedia, Scope } from '../../../../lib/requests/rules.ts'
 import { details, hasKey, tagged } from '../../../../lib/tmdb.ts'
@@ -114,7 +115,7 @@ export default async function TitlePage({ params, searchParams }: {
             {more.cast.map((p, i) => (
               <li key={i}>
                 {/* a plain round tile when TMDB has no photo */}
-                <img src={p.photo ?? 'data:image/gif;base64,R0lGODlhAQABAAAAACw='} alt="" loading="lazy" style={{ background: 'var(--raise)' }} />
+                <img src={shown(p.photo, 'face') ?? 'data:image/gif;base64,R0lGODlhAQABAAAAACw='} alt="" loading="lazy" style={{ background: 'var(--raise)' }} />
                 <b>{p.name}</b>{p.role}
               </li>
             ))}

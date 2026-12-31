@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { allowed, isPicture, sized } from '../src/lib/imgrules.ts'
+
+test('only https addresses on the known art sites are fetched', () => {
+  for (const ok of ['https://image.tmdb.org/t/p/w500/a.jpg', 'https://artworks.thetvdb.com/banners/x.jpg', 'https://ia800100.us.archive.org/1/items/x.jpg', 'https://is1-ssl.mzstatic.com/image/a.jpg'])
+    assert.ok(allowed(ok), ok)
+  for (const bad of [
+    '', null, 'nonsense', 'http://image.tmdb.org/a.jpg', 'https://image.tmdb.org:8443/a.jpg', 'https://user@image.tmdb.org/a.jpg',
+    'https://image.tmdb.org.evil.example/a.jpg', 'https://evilarchive.org/a.jpg', 'https://192.168.16.3/a.jpg', 'https://localhost/a.jpg',
+    'https://radarr:7878/a.jpg', 'file:///etc/passwd', `https://image.tmdb.org/${'a'.repeat(2000)}`,
+  ]) assert.equal(allowed(bad), null, String(bad))
+})
+
+test('a TMDB original is asked for at the width the page needs; other addresses are left alone', () => {
+  assert.equal(sized('https://image.tmdb.org/t/p/original/a.jpg', 'poster'), 'https://image.tmdb.org/t/p/w500/a.jpg')
+  assert.equal(sized('https://image.tmdb.org/t/p/original/a.jpg', 'backdrop'), 'https://image.tmdb.org/t/p/w1280/a.jpg')
+  assert.equal(sized('https://image.tmdb.org/t/p/w185/a.jpg', 'face'), 'https://image.tmdb.org/t/p/w185/a.jpg')
+  assert.equal(sized('https://artworks.thetvdb.com/original/a.jpg', 'poster'), 'https://artworks.thetvdb.com/original/a.jpg')
+})
+
+test('only real picture types are passed on, never SVG or a web page', () => {
+  for (const ok of ['image/jpeg', 'image/png', 'image/webp; charset=binary', 'IMAGE/AVIF']) assert.equal(isPicture(ok), true, ok)
+  for (const bad of ['image/svg+xml', 'text/html', 'image/jpegx', '', null]) assert.equal(isPicture(bad), false, String(bad))
+})

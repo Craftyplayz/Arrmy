@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { type DoctarrRun, runsForProblem } from '../../lib/doctarr/index.ts'
+import { shown } from '../../lib/img.ts'
 import type { Problem } from '../../lib/problems.ts'
 import { getRequest } from '../../lib/requests/index.ts'
 import { when } from '../requests/view.ts'
@@ -44,7 +45,7 @@ export const Cases = ({ problems }: { problems: Problem[] }) => problems.map((p)
   const request = p.requestId === null ? null : getRequest(p.requestId)
   return (
     <article key={p.id} className="case" data-status={p.status}>
-      {request?.poster ? <img src={request.poster} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
+      {request?.poster ? <img src={shown(request.poster)!} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
       <div>
         <p className="meta"><span className={`flag ${p.status === 'resolved' ? '' : 'problem'}`}>{PROBLEM_STATUS[p.status]}</span>Problem {p.id}</p>
         <h3>{p.summary}</h3>
