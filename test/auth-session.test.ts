@@ -35,6 +35,7 @@ const actions = await import('../src/app/admin/accounts/actions.ts')
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 const secret = 'x'.repeat(32)
 Object.assign(process.env, { ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: secret, ADMIN_USERNAME: 'Boss', ADMIN_PASSWORD: 'first password' })
+Object.assign(process.env, { ABS_URL: 'http://127.0.0.1:1', KAVITA_URL: 'http://127.0.0.1:1' }) // nothing there: the Arrmy account must work without them
 
 beforeEach(async () => {
   process.env.SESSION_SECRET = secret
@@ -129,8 +130,8 @@ test('the Admin actions refuse a Requester and a signed-out visitor', async () =
   assert.equal((await accountOrRefusal(get, 'admin') as Response).status, 403)
 
   await startSession('Boss', 'first password')
-  assert.equal(await all[0](), undefined)
-  assert.equal(await all[1](), 'Password changed.')
+  assert.match((await all[0]())!, /^Account created\. Audiobookshelf: not made: .* Kavita: not made: /)
+  assert.match((await all[1]())!, /^Password changed\. Audiobookshelf: not made: .* Kavita: not made: /)
   assert.equal(await all[2](), undefined)
   assert.deepEqual(listAccounts().map((a) => a.username), ['Boss', 'kim'])
 })

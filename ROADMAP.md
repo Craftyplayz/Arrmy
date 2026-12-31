@@ -49,6 +49,14 @@ Defaults chosen: Prometheus keeps 30 days, Loki 14; updates at 04:30 server time
 7. The Kindle plugin and Arrmy's device API.
 8. Discover, watch history, watchlists, install to phone.
 
+Stage 4 so far, seen on the server on 2026-12-31:
+
+- LazyLibrarian and Kavita run, wired, and refuse visitors without a login. Neither has a public address yet.
+- One ebook went the whole way: added by its OpenLibrary id, found through Prowlarr, downloaded by qBittorrent, filed as `media/books/Jane Austen/Pride and Prejudice.epub`, shown in Kavita by itself. The torrent keeps seeding.
+- The AudioBook Bay relay answers LazyLibrarian with a real search page through the VPN, and refuses a wrong token.
+- The settings-change log recorded real changes (a Radarr setting changed and changed back, and the new Prowlarr application), secrets shown as `(hidden)`.
+- Not yet: an audiobook download, book Requests in Arrmy, Editions, podcasts, the shared accounts, reorganising the existing books.
+
 Where each kind of media is kept, decided by the Admin on 2026-12-31:
 
 | Kind | Folder | Shown in |

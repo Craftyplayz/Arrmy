@@ -23,12 +23,15 @@ async function send<T>(method: string, path: string, json?: unknown, headers: Re
     throw new Error(`${what}: ${(error as { cause?: { code?: string } }).cause?.code ?? (error as Error).message}`)
   }
   if (response.ok) return body<T>(response)
-  let said = await response.text().catch(() => '')
+  const text = await response.text().catch(() => '')
+  // an answer could repeat the password or an invite's token: only the descriptions of what is wrong go on
+  const secret = typeof json === 'object' && json !== null && 'password' in json
+  let said = secret ? '' : text
   try {
-    const parsed = JSON.parse(said)
-    if (Array.isArray(parsed)) said = parsed.map((f) => f.description ?? f).join('; ')
+    const parsed = JSON.parse(text)
+    if (Array.isArray(parsed)) said = parsed.map((f) => f?.description ?? (secret ? '' : f)).filter(Boolean).join('; ')
   } catch {}
-  throw new HttpError(`${what}: ${response.status} ${said}`.slice(0, 500), response.status)
+  throw new HttpError(`${what}: ${response.status} ${said}`.trim().slice(0, 500), response.status)
 }
 
 /** 'register' makes the first account, which Kavita gives the admin role. */
@@ -59,4 +62,38 @@ export const kavita = {
   libraries: () => call<Library[]>('GET', '/api/Library/libraries'),
   createLibrary: (library: Record<string, unknown>) => call('POST', '/api/Library/create', library),
   scan: (libraryId: number, force = false) => call('POST', `/api/Library/scan?libraryId=${libraryId}&force=${force}`),
+}
+
+type Member = { id: number; username: string; email: string | null; isPending: boolean }
+
+/** Sets the password that finishes an invite. The token is the one in the invite's link. */
+const confirm = (link: string, { username, email }: Pick<Member, 'username' | 'email'>, password: string) =>
+  call('POST', '/api/Account/confirm-email', {
+    email, username, password, token: new URLSearchParams(link.slice(link.indexOf('?') + 1)).get('token'),
+  })
+
+export const kavitaUsers = {
+  /** Invites that were never finished count too, and so does an email: it must be unique, and an invite's email is its username. */
+  named: async (username: string) =>
+    (await call<Member[]>('GET', '/api/Users?includePending=true'))
+      .filter((m) => [m.username, m.email].some((name) => name?.toLowerCase() === username.toLowerCase())),
+  /** Kavita has no other way to add a user than an invite. The username is no email address, so Kavita sends no mail and answers with the link. */
+  create: async (username: string, password: string, created: (id: number) => void) => {
+    const libraries = (await kavita.libraries()).map((l) => l.id)
+    if (!libraries.length) throw new Error('Kavita has no library yet')
+    const { emailLink } = await call<{ emailLink: string }>('POST', '/api/Account/invite', {
+      email: username,
+      roles: ['Login', 'Download', 'Bookmark'],
+      libraries,
+      ageRestriction: { ageRating: -1, includeUnknowns: true }, // no restriction
+    })
+    const [member] = await kavitaUsers.named(username)
+    if (!member) throw new Error('Kavita did not keep the invited user')
+    created(member.id)
+    await confirm(emailLink, member, password)
+  },
+  setPassword: async (member: Member, password: string) => {
+    if (member.isPending) await confirm(await call<string>('GET', `/api/Account/invite-url?userId=${member.id}&withBaseUrl=false`), member, password)
+    else await call('POST', '/api/Account/reset-password', { userName: member.username, password, oldPassword: '' })
+  },
 }
