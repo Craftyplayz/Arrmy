@@ -29,6 +29,11 @@ const format = (name: string, score: number, conditions: Condition[], inFileName
 const resolution = (...values: number[]) => values.map((v) => condition(`${v}p`, 'ResolutionSpecification', v))
 
 const IS_1440P = '\\b1440p\\b'
+/** Far below the profile's minimum of 0, so the app turns the release down whatever else it scores. */
+const REFUSED_SCORE = -10000
+// Bonus material on its own ("S03 BluRay Extras"), whose "Recon s03e02" shorts get imported as episodes. "S04 + Extras" and
+// "with Extras" bring the episodes too. Never the first word: the show Extras.
+const ONLY_EXTRAS = '(?<=.)(?<!(\\+|&|\\band|\\bwith|\\bplus|\\bincl(uding|\\.)?)[ ._-]*)\\b(extras|bonus[ ._-]features?|special[ ._-]features?|featurettes?)\\b(?![ ._-]*incl)'
 
 export function customFormats(media: Media): Format[] {
   const movie = media === 'movie'
@@ -45,6 +50,7 @@ export function customFormats(media: Media): Format[] {
     format('720p', movie ? 200 : 300, resolution(720)),
     format('480p', movie ? 100 : 200, resolution(360, 480, 540, 576)),
     format('2160p', movie ? 300 : 100, resolution(2160)),
+    format('Only extras', REFUSED_SCORE, [condition('Only extras', 'ReleaseTitleSpecification', ONLY_EXTRAS)]),
   ]
 }
 

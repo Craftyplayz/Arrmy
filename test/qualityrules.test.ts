@@ -104,3 +104,15 @@ test('format bodies compare equal to what the app sends back', () => {
     assert.equal(formatKey(back), formatKey(sent))
   }
 })
+
+test('bonus material on its own scores below the minimum of 0; packs that bring the episodes too do not', () => {
+  for (const title of [
+    'Star Wars Rebels S03 1080p BluRay Extras x265 HEVC v2', 'Star.Wars.Rebels.S02.1080p.BluRay.Extras.x265.HEVC.v2',
+    'Film 2020 Bonus Features 1080p BluRay x264', 'Film.2020.1080p.Featurettes.WEB-DL',
+  ]) assert.ok(score('tv', rel(title)) < 0, title)
+  for (const title of [
+    'Star Wars Rebels (2014) Season 4 S04 + Extras (1080p BluRay x265 HEVC 10bit AC3 5.1 English) [QxR]',
+    'Film 2020 1080p BluRay with Extras x264', 'Show S01 1080p BluRay & Extras', 'Show S01 1080p BluRay Extras Included',
+    'Extras S01 1080p BluRay x264', 'Extras.S02E03.720p.HDTV.x264',
+  ]) assert.ok(score('tv', rel(title)) > 0, title)
+})

@@ -150,8 +150,8 @@ test('Radarr: folders, profile, clients, webhook and login are set once', async 
   assert.deepEqual(single['/config/downloadclient'], { id: 1, enableCompletedDownloadHandling: true, autoRedownloadFailed: false, autoRedownloadFailedFromInteractiveSearch: false })
   assert.deepEqual(lists['/rootfolder']!.map((r) => r.path), ['/data/media/movies'])
   assert.equal(lists['/qualitydefinition']![0].maxSize, null)
-  assert.equal(lists['/customformat']!.length, 7)
-  assert.equal(lists['/qualityprofile']![0].formatItems.length, 7)
+  assert.equal(lists['/customformat']!.length, 8)
+  assert.equal(lists['/qualityprofile']![0].formatItems.length, 8)
   assert.deepEqual(lists['/downloadclient']!.map((d) => [d.implementation, d.enable]), [['QBittorrent', true], ['Sabnzbd', false]])
   assert.equal(lists['/delayprofile']![0].preferredProtocol, 'torrent')
   const [hook] = lists['/notification']!
