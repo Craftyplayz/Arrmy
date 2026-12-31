@@ -380,11 +380,12 @@ services:
     user: "0:0" # the log files are root's
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    command: [run, --storage.path=/var/lib/alloy/data, --disable-reporting, /etc/alloy/config.alloy]
+    # its files sit at the top: without capabilities, root cannot pass through the image's own folders, which belong to another user
+    command: [run, --storage.path=/alloy-data, --disable-reporting, /config.alloy]
     volumes:
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - ${CONFIG_DIR:?}/monitoring/config.alloy:/etc/alloy/config.alloy:ro
-      - ${CONFIG_DIR:?}/monitoring/data/alloy:/var/lib/alloy/data
+      - ${CONFIG_DIR:?}/monitoring/config.alloy:/config.alloy:ro
+      - ${CONFIG_DIR:?}/monitoring/data/alloy:/alloy-data
     networks: [logs]
     depends_on: *after-init
 

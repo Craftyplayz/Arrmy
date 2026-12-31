@@ -2,7 +2,7 @@
 // For the apps it only ever adds: nothing that exists is rewritten, moved, deleted or re-owned.
 // The monitoring settings (CONFIG_DIR/monitoring, outside data/) are Arrmy's own and are rewritten on every run.
 import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
-import { chmodSync, chownSync, closeSync, cpSync, existsSync, mkdirSync, openSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, chownSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -122,6 +122,10 @@ function monitoring(environment, config) {
   for (const dir of ['disk-probe', 'data']) ensureDir(join(root, dir), 0, 0)
   for (const [name, uid, gid] of [['prometheus', 65534, 65534], ['loki', 10001, 10001], ['grafana', 472, 0], ['alloy', 0, 0]]) ensureDir(join(root, 'data', name), uid, gid)
   cpSync(join(import.meta.dirname, '..', 'monitoring'), root, { recursive: true })
+  // Grafana runs in the root group, and a folder with access rules of its own (seen on the Admin's server) can refuse
+  // that group while letting everyone else in. As the owner it always gets in.
+  const grafana = join(root, 'grafana')
+  for (const name of ['', ...readdirSync(grafana, { recursive: true })]) chownSync(join(grafana, name), 472, 0)
   const token = join(root, 'metrics-token') // src/lib/metrics makes the same one
   writeFileSync(token, createHmac('sha256', environment.SESSION_SECRET).update('metrics').digest('base64url'))
   chownSync(token, 65534, 65534) // Prometheus' user
