@@ -72,7 +72,7 @@ test('relay: passes a page through the proxy as a browser, and nothing else', as
   assert.deepEqual([status, body.length, disposition], [200, 6 * 1024 * 1024, 'attachment; filename="b.epub"'])
   assert.ok(seen.includes('CONNECT libgen.example:443') && seen.includes('CONNECT cdn3.booksdl.lc:443'))
   assert.equal((await ask(`/libgen/${token}/get.php?md5=a`))[0], 403, 'the token of another site')
-  assert.deepEqual(await ask(`/libgen/${lg}/index.php?req=x`), [200, `<a href="http://arrmy:3001/libgen/${lg}/ads.php?md5=a">1</a><a href="#">2</a>`])
+  assert.deepEqual(await ask(`/libgen/${lg}/index.php?req=x`), [200, `<a href="http://arrmy:3001/libgen/${lg}/ads.php?md5=a">1</a><a >2</a>`])
   assert.equal((await ask(`/constructor/${token}/`))[0], 403)
   assert.equal((await ask(`/other/${token}/`))[0], 403)
   console.error = () => {}
@@ -88,9 +88,9 @@ test('relay: LibGen pages keep only download links, and those go to the relay', 
     <a href="/edition.php?id=1">g</a> <a href="magnet:?xt=urn:btih:AB">h</a> <a HREF = "javascript:x">i</a>
     <a href=/ads.php?md5=GH>j</a> <a href=https://libgen.li/x>k</a>`
   assert.equal(libgenLinks(html, base), `<a href="${base}/ads.php?md5=AB">a</a> <a href='${base}/ads.php?md5=CD'>b</a> <a href="${base}/get.php?md5=EF&amp;key=K">c</a>
-    <a href="#">d</a> <a href="#">e</a> <a href="#">f</a>
-    <a href="#">g</a> <a href="#">h</a> <a href="#">i</a>
-    <a href="${base}/ads.php?md5=GH">j</a> <a href="#">k</a>`)
+    <a >d</a> <a >e</a> <a >f</a>
+    <a >g</a> <a >h</a> <a >i</a>
+    <a href="${base}/ads.php?md5=GH">j</a> <a >k</a>`)
 })
 
 test('relay: LibGen has its own token, and its downloads follow it to its file servers only', async () => {

@@ -101,14 +101,15 @@ export type Site = {
 
 /**
  * LibGen's pages with its download links on the relay and every other link gone. LazyLibrarian fetches a link as given, and
- * turns "/ads.php" into https://libgen.li: either would go out from the home address, around the VPN.
+ * turns "/ads.php" into https://libgen.li: either would go out from the home address, around the VPN. The href itself goes,
+ * not just its value: on a download page LazyLibrarian takes the first link with an href.
  */
 export const libgenLinks = (html: string, base: string) =>
   // quoted or not: an HTML parser reads href=/ads.php?md5=x too
   html.replace(/\bhref\s*=\s*(?:(["'])(.*?)\1|([^\s"'>]+))/gis, (_, quote: string | undefined, quoted: string, bare: string) => {
     const ours = /^\/?((?:ads|get)\.php\?[^"'<>\s]*)$/i.exec((quoted ?? bare).trim())
     const q = quote ?? '"'
-    return `href=${q}${ours ? `${base}/${ours[1]}` : '#'}${q}`
+    return ours ? `href=${q}${base}/${ours[1]}${q}` : ''
   })
 
 const running: Record<string, number> = {}
