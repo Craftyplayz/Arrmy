@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { requireAccount } from '../lib/auth/session.ts'
 import { findGroups, search, type SearchResult } from '../lib/requests/index.ts'
+import { hasKey, type Item, tagged, trending, upcoming } from '../lib/tmdb.ts'
+import { logged, Shelf } from './discover/Cards.tsx'
 import { Poster } from './Poster.tsx'
 import { isBookType, MEDIA_TYPES, searchType, STATUS, titleId } from './requests/view.ts'
 import { SearchField } from './search/SearchField.tsx'
@@ -44,6 +46,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
           {wholeAuthor && groups.authors.map((a) => <Link key={`a${a.id}`} href={`/title/${type}/${a.id}?scope=author`}>Everything by {a.name}</Link>)}
         </nav>
       )}
+      {!q && hasKey() && <Shelves />}
       {results && (results.length ? (
         <>
           <p className="said" role="status">{results.length} {results.length === 1 ? 'title' : 'titles'} for {q}</p>
@@ -53,6 +56,23 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
         </>
       ) : <p className="said" role="status">Nothing found. If you expected results, try again in a few minutes.</p>)}
     </main>
+  )
+}
+
+/** Before anything is typed: movies and shows nobody has requested yet. Without TMDB's answer there are none. */
+async function Shelves() {
+  // movies and shows in turn, so neither fills the start of the row
+  const mixed = async (ask: typeof trending) => {
+    const [movies, shows] = await Promise.all((['movie', 'tv'] as const).map((type) => ask(type).catch((error): Item[] => logged(error) ?? [])))
+    const turns = Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]]).flat().filter(Boolean)
+    return tagged(turns).filter((t) => !t.request)
+  }
+  const [popular, soon] = await Promise.all([mixed(trending), mixed(upcoming)])
+  return (
+    <>
+      <Shelf name="Popular" items={popular} eager={6} />
+      <Shelf name="Upcoming" items={soon} />
+    </>
   )
 }
 
