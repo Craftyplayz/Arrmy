@@ -24,4 +24,6 @@ export async function qbittorrent(): Promise<void> {
     if (current?.savePath === savePath) continue
     await qbit.post(`/torrents/${current ? 'editCategory' : 'createCategory'}`, { category, savePath })
   }
+  // only ever created: older book torrents seed in an existing "books" category, and changing its folder would move them
+  if (!categories.books) await qbit.post('/torrents/createCategory', { category: 'books', savePath: '/data/torrents/books' })
 }

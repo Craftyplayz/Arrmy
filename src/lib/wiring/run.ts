@@ -1,4 +1,7 @@
+import { startAbbRelay } from '../abb/relay.ts'
 import { bazarrWiring } from './bazarr.ts'
+import { kavita } from './kavita.ts'
+import { lazylibrarian } from './lazylibrarian.ts'
 import { arrLogin, sabnzbd } from './logins.ts'
 import { mediaArr } from './mediaarr.ts'
 import { indexers, prowlarr } from './prowlarr.ts'
@@ -15,6 +18,8 @@ const STEPS: [string, () => Promise<void>][] = [
   ['radarr', () => mediaArr('radarr')],
   ['sonarr', () => mediaArr('sonarr')],
   ['bazarr', bazarrWiring],
+  ['lazylibrarian', lazylibrarian],
+  ['kavita', kavita],
   ['prowlarr', prowlarr],
   ['indexers', indexers],
 ]
@@ -43,6 +48,7 @@ const shared = globalThis as { arrmyWiringStarted?: boolean }
 export function startWiring(): void {
   if (shared.arrmyWiringStarted) return
   shared.arrmyWiringStarted = true
+  startAbbRelay() // LazyLibrarian's way to AudioBook Bay; here so it runs once, with the server
   const tick = async () => {
     const ok = await runSteps()
     setTimeout(tick, ok ? 600_000 : 30_000).unref()

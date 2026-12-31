@@ -1,0 +1,39 @@
+// What LazyLibrarian must be told, shared by init.mjs (the first config.ini) and the Wiring (which keeps it so).
+// Names and sections are those of lazylibrarian/configdefs.py. Yes and no are 1 and 0.
+import { createHmac } from 'node:crypto'
+
+/** Arrmy's AudioBook Bay relay (src/lib/abb), reachable only inside the stack. */
+export const ABB_RELAY_PORT = 3001
+export const abbToken = (sessionSecret) => createHmac('sha256', sessionSecret).update('audiobookbay').digest('base64url')
+
+export const llSettings = (qbitPassword, sessionSecret) => ({
+  General: {
+    ebook_dir: '/data/media/books',
+    audio_dir: '/data/media/audiobooks', // the folder Audiobookshelf watches
+    download_dir: '/data/torrents/books',
+    destination_copy: '1', // the download is never moved or removed: torrents keep seeding
+    audio_hardlink: '1', // audiobooks are hard-linked; LazyLibrarian can only copy ebooks
+    // nothing already in the library folders is renamed, and no .opf files are written beside books
+    imp_rename: '0',
+    imp_ebookopf: '0',
+    imp_autoadd: '',
+    blocklist_timer: '60', // seconds a source is skipped after an error; the default is an hour
+  },
+  API: { book_api: 'OpenLibrary', ol_api: '1' },
+  LibraryScan: { del_secondary: '0' },
+  PostProcess: {
+    // one file per ebook: <Author>/<Title>.epub
+    // shortcut: LazyLibrarian overwrites a file of the same author and title; Book Requests must skip books already there
+    ebook_dest_folder: '$Author',
+    ebook_dest_file: '$Title',
+    // braces drop the series folder for a book without a series
+    audiobook_dest_folder: '$Author/{$SerName/}$Title',
+    audiobook_dest_file: '', // any value makes it rename the audio files in the book's folder after an import
+    del_completed: '0',
+  },
+  Postprocess: { del_downloadfailed: '0' }, // LazyLibrarian spells this section with a small p
+  TORRENT: { tor_downloader_qbittorrent: '1', keep_seeding: '1' },
+  QBITTORRENT: { qbittorrent_host: 'gluetun', qbittorrent_port: '8080', qbittorrent_user: 'admin', qbittorrent_pass: qbitPassword, qbittorrent_label: 'books' },
+  Magazines: { reject_minaudio: '50' }, // MB: smaller "audiobooks" are ebooks posted as audiobooks
+  ABB: { abb: '1', abb_host: `http://arrmy:${ABB_RELAY_PORT}/abb/${abbToken(sessionSecret)}` },
+})

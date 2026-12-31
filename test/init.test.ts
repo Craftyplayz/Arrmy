@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { metricsToken } from '../src/lib/metrics/index.ts'
-import { bazarrConfig, gluetunAuth, init, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
+import { bazarrConfig, gluetunAuth, init, llConfig, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
 
 const keys = Object.fromEntries(
   ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((n) => [n, `${n}-value`]),
 )
+keys.LAZYLIBRARIAN_API_KEY = 'a'.repeat(32)
 
 test('qBittorrent: 2 MB/s cap, seeds forever, VPN only, correct password hash', () => {
   const conf = qbitConf('secret', Buffer.alloc(16, 1))
@@ -29,6 +30,17 @@ test('the other apps get their key and require a login', () => {
   assert.match(tautulliConfig('me', 'pw'), /http_username = "me"\nhttp_password = "pw"/)
 })
 
+test('LazyLibrarian starts with a login, its key and the folders, and nothing that touches books already there', () => {
+  const lines = llConfig(keys).split('\n')
+  for (const line of [
+    'api_enabled = 1', `api_key = ${keys.LAZYLIBRARIAN_API_KEY}`, 'http_user = ADMIN_USERNAME-value', 'http_pass = ADMIN_PASSWORD-value', 'ol_api = 1',
+    'download_dir = /data/torrents/books', 'ebook_dir = /data/media/books', 'audio_dir = /data/media/audiobooks', 'qbittorrent_label = books',
+    'ebook_dest_folder = $Author', 'ebook_dest_file = $Title', 'audiobook_dest_folder = $Author/{$SerName/}$Title', 'audiobook_dest_file = ',
+    'destination_copy = 1', 'keep_seeding = 1', 'imp_rename = 0', 'imp_ebookopf = 0', 'imp_autoadd = ', 'del_secondary = 0', 'del_completed = 0', 'del_downloadfailed = 0',
+  ]) assert.ok(lines.includes(line), line)
+  assert.match(llConfig(keys), /abb_host = http:\/\/arrmy:3001\/abb\/[\w-]{43}\n/)
+})
+
 test('an existing file is never rewritten', () => {
   const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
   const file = join(dir, 'config.xml')
@@ -43,6 +55,7 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   const dirs = { data: join(root, 'data'), config: join(root, 'config') }
   assert.throws(() => init({ ...keys, SONARR_API_KEY: '' }, dirs), /SONARR_API_KEY/)
   assert.throws(() => init({ ...keys, ADMIN_PASSWORD: 'a"\n[PMS]' }, dirs), /double quote/)
+  assert.throws(() => init({ ...keys, LAZYLIBRARIAN_API_KEY: 'short' }, dirs), /32 characters/)
   assert.equal(existsSync(dirs.config), false)
   init(keys, dirs)
   const conf = () => readFileSync(join(dirs.config, 'qbittorrent/qBittorrent/qBittorrent.conf'), 'utf8')
@@ -55,10 +68,13 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   for (const name of ['grafana/dashboards/disk.json', 'grafana/provisioning/datasources/arrmy.yml', 'data/loki', 'disk-probe']) assert.ok(existsSync(ours(name)), name)
   writeFileSync(ours('prometheus.yml'), 'old')
   writeFileSync(join(dirs.config, 'radarr/config.xml'), 'mine')
+  assert.equal(readFileSync(join(dirs.config, 'lazylibrarian/config.ini'), 'utf8'), llConfig(keys))
+  writeFileSync(join(dirs.config, 'lazylibrarian/config.ini'), 'mine')
   init(keys, dirs)
   assert.equal(readFileSync(ours('prometheus.yml'), 'utf8'), shipped)
   assert.equal(readFileSync(join(dirs.config, 'radarr/config.xml'), 'utf8'), 'mine')
   assert.equal(conf(), first)
+  assert.equal(readFileSync(join(dirs.config, 'lazylibrarian/config.ini'), 'utf8'), 'mine')
   assert.ok(existsSync(join(dirs.data, 'media/tv')))
   assert.equal(existsSync(join(dirs.config, 'plex')), false)
   assert.equal(existsSync(join(dirs.config, 'audiobookshelf')), false)

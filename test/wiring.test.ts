@@ -67,7 +67,11 @@ test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second r
   }
   assert.equal(prefs.max_ratio_enabled, false)
   assert.equal(prefs.auto_tmm_enabled, true)
-  assert.deepEqual(categories, { movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' } })
+  assert.deepEqual(categories, { movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' } })
+  // an older books category keeps its folder: changing it would move the torrents seeding there
+  categories.books = { savePath: '/data/torrents/ebooks' }
+  await qbittorrent()
+  assert.equal(categories.books.savePath, '/data/torrents/ebooks')
   calls.length = 0
   await qbittorrent()
   assert.deepEqual(writes(), [])
@@ -166,10 +170,13 @@ test('Radarr: folders, profile, clients, webhook and login are set once', async 
   assert.deepEqual(writes(), ['PUT /api/v3/config/host/1'])
 })
 
-test('indexers: public English movie or TV ones, no adult sites', () => {
+test('indexers: public English movie, TV or book ones, no adult sites', () => {
   const indexer = (over: Partial<Indexer>) =>
     ({ name: 'A', protocol: 'torrent', privacy: 'public', language: 'en-US', capabilities: { categories: [{ id: 2000 }] }, ...over }) as Indexer
   assert.ok(wanted(indexer({})))
+  for (const id of [3030, 7000, 7020]) assert.ok(wanted(indexer({ capabilities: { categories: [{ id }] } })), String(id))
+  assert.ok(wanted(indexer({ capabilities: { categories: [{ id: 3000, subCategories: [{ id: 3030 }] }] } })))
+  assert.equal(wanted(indexer({ name: 'AdultBooks', capabilities: { categories: [{ id: 7000 }] } })), false)
   for (const over of [{ privacy: 'private' }, { language: 'fr-FR' }, { protocol: 'usenet' }, { name: 'SomethingXXX' }, { capabilities: { categories: [{ id: 6000 }] } }]) {
     assert.equal(wanted(indexer(over)), false, JSON.stringify(over))
   }

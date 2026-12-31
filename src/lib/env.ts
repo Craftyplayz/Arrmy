@@ -32,6 +32,12 @@ export const env = {
   get PROWLARR_URL() { return or('PROWLARR_URL', 'http://prowlarr:9696') },
   get BAZARR_URL() { return or('BAZARR_URL', 'http://bazarr:6767') },
   get SABNZBD_URL() { return or('SABNZBD_URL', 'http://sabnzbd:8080') },
+  get LAZYLIBRARIAN_URL() { return or('LAZYLIBRARIAN_URL', 'http://lazylibrarian:5299') },
+  get LAZYLIBRARIAN_API_KEY() { return opt('LAZYLIBRARIAN_API_KEY') },
+  get KAVITA_URL() { return or('KAVITA_URL', 'http://kavita:5000') },
+  get ABB_HOST() { return or('ABB_HOST', 'audiobookbay.lu') },
+  /** gluetun's HTTP proxy: the AudioBook Bay relay goes out through the VPN. */
+  get ABB_PROXY() { return or('ABB_PROXY', 'http://gluetun:8888') },
   get QBIT_URL() { return or('QBIT_URL', 'http://gluetun:8080') },
   get GLUETUN_URL() { return or('GLUETUN_URL', 'http://gluetun:8000') },
   get PLEX_URL() { return or('PLEX_URL', 'http://plex:32400') },

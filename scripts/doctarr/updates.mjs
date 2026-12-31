@@ -4,7 +4,7 @@ import { backups } from './commands.mjs'
 
 const MINUTE = 60_000
 /** One at a time, in this order: the VPN before what lives in its network, the public tunnel last. */
-export const ORDER = ['gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'tautulli', 'backup', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'cloudflared']
+export const ORDER = ['gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'lazylibrarian', 'kavita', 'plex', 'tautulli', 'backup', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'cloudflared']
 /** How long after UPDATES_AT a night may still start: an investigation or the backup may take a little longer. */
 export const WINDOW = 60 * MINUTE
 export const BACKUP_FRESH = 3 * 60 * MINUTE

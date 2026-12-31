@@ -49,6 +49,20 @@ Defaults chosen: Prometheus keeps 30 days, Loki 14; updates at 04:30 server time
 7. The Kindle plugin and Arrmy's device API.
 8. Discover, watch history, watchlists, install to phone.
 
+Where each kind of media is kept, decided by the Admin on 2026-12-31:
+
+| Kind | Folder | Shown in |
+|---|---|---|
+| Movies | `media/movies` | Plex |
+| TV | `media/tv` | Plex |
+| Audiobooks | `media/audiobooks/Author/Title` (a series: `Author/Series/Title`) | Audiobookshelf |
+| Ebooks | `media/books/Author/Book name.epub` | Kavita only |
+| Comics and manga, together | `media/comics` | Kavita |
+
+Every other kind gets its own folder. Ebooks, comics and manga the Admin requests also go to the Admin's Kindle (stage 7).
+
+Open: Audiobookshelf has a "Books" library that reads `media/books` (74 ebooks). Arrmy never asks it to scan, and never removes it; whether it stays is the Admin's decision.
+
 ## Out of scope
 
 Tdarr, Kometa, autobrr, colour themes, Discord slash commands, Requesters editing or removing Requests, request limits and approvals, and any notification to Requesters.

@@ -4,6 +4,7 @@
 import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { chmodSync, chownSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { llSettings } from './lazylibrarian.mjs'
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
@@ -67,6 +68,20 @@ http_password = "${password}"
 pms_ip = plex
 pms_port = 32400
 `
+
+// LazyLibrarian: login and API key from the first start (neither can be set through its API), then what the Wiring keeps.
+// The password is stored as typed: that is what LazyLibrarian compares.
+export const llConfig = (environment) => {
+  const settings = llSettings(environment.QBIT_PASSWORD, environment.SESSION_SECRET)
+  const sections = {
+    ...settings,
+    General: { ...settings.General, setup_wizard_done: '1' },
+    API: { api_enabled: '1', api_key: environment.LAZYLIBRARIAN_API_KEY, ...settings.API },
+    WebServer: { http_user: environment.ADMIN_USERNAME, http_pass: environment.ADMIN_PASSWORD },
+    Telemetry: { telemetry_enable: '0' },
+  }
+  return Object.entries(sections).map(([name, values]) => `[${name}]\n${Object.entries(values).map(([k, v]) => `${k} = ${v}\n`).join('')}`).join('\n')
+}
 
 // Login required; the Wiring sets the username and password (together) through the API.
 export const bazarrConfig = (apiKey) => `---
@@ -142,18 +157,20 @@ export function ensureDir(path, uid, gid) {
 }
 
 export function init(environment, { data = '/data', config = '/config' } = {}) {
-  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
-  // they go into Tautulli's config.ini between quotes: a quote or a line break would write other settings
+  // they go into Tautulli's (between quotes) and LazyLibrarian's config.ini: a quote or a line break would write other settings
   if (/["\r\n]/.test(environment.ADMIN_USERNAME + environment.ADMIN_PASSWORD)) throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD cannot hold a double quote or a line break')
+  // it refuses any other length
+  if (environment.LAZYLIBRARIAN_API_KEY.length !== 32) throw new Error('LAZYLIBRARIAN_API_KEY must be 32 characters: openssl rand -hex 16')
   const uid = Number(environment.PUID || 1000)
   const gid = Number(environment.PGID || 1000)
 
-  for (const dir of ['torrents/movies', 'torrents/tv', 'usenet', 'media/movies', 'media/tv']) ensureDir(join(data, dir), uid, gid)
+  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'usenet', 'media/movies', 'media/tv', 'media/books', 'media/audiobooks', 'media/podcasts']) ensureDir(join(data, dir), uid, gid)
   // never plex or audiobookshelf: their data is kept as it is
-  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'tautulli']) ensureDir(join(config, app), uid, gid)
+  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita']) ensureDir(join(config, app), uid, gid)
 
   const files = {
     'radarr/config.xml': servarrConfig(environment.RADARR_API_KEY),
@@ -163,6 +180,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
     'sabnzbd/sabnzbd.ini': sabIni(environment.SABNZBD_API_KEY),
     'bazarr/config/config.yaml': bazarrConfig(environment.BAZARR_API_KEY),
     'tautulli/config.ini': tautulliConfig(environment.ADMIN_USERNAME, environment.ADMIN_PASSWORD),
+    'lazylibrarian/config.ini': llConfig(environment),
     'gluetun/auth/config.toml': gluetunAuth(environment.GLUETUN_API_KEY),
   }
   for (const [name, content] of Object.entries(files)) {

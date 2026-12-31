@@ -1,6 +1,8 @@
 import { arr } from '../apps/arr.ts'
 import { audiobookshelfVersion } from '../apps/audiobookshelf.ts'
 import { bazarr } from '../apps/bazarr.ts'
+import { kavita } from '../apps/kavita.ts'
+import { lazylibrarian } from '../apps/lazylibrarian.ts'
 import { vpnStatus } from '../apps/gluetun.ts'
 import { plexVersion } from '../apps/plex.ts'
 import { qbit } from '../apps/qbit.ts'
@@ -28,6 +30,8 @@ const checks: Record<string, () => Promise<string | null>> = {
     if (status !== 'running') throw new Error(`The VPN is ${status}`)
     return null // its control server key has no version route
   },
+  lazylibrarian: () => lazylibrarian.version(TIMEOUT),
+  kavita: () => kavita.version(TIMEOUT),
   plex: () => plexVersion(TIMEOUT),
   audiobookshelf: () => audiobookshelfVersion(TIMEOUT),
 }
