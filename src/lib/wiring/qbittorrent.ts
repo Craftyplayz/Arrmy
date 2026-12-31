@@ -1,0 +1,26 @@
+import { qbit } from '../apps/qbit.ts'
+
+/** 2 MB/s, in bytes per second. It protects everyone else on the network: never raise it. */
+const UPLOAD_CAP = 2 * 1024 * 1024
+
+export async function qbittorrent(): Promise<void> {
+  const prefs = await qbit.get<Record<string, unknown>>('/app/preferences')
+  const change: Record<string, unknown> = {}
+  // 0 is unlimited. The alternative limit replaces the global one when switched on, so it is capped too.
+  for (const key of ['up_limit', 'alt_up_limit']) {
+    const limit = prefs[key] as number
+    if (!(limit > 0 && limit <= UPLOAD_CAP)) change[key] = UPLOAD_CAP
+  }
+  // automatic management is what makes a category's folder apply; no limits means seeding forever
+  const wanted = { auto_tmm_enabled: true, max_ratio_enabled: false, max_seeding_time_enabled: false, max_inactive_seeding_time_enabled: false }
+  for (const [key, value] of Object.entries(wanted)) if (prefs[key] !== value) change[key] = value
+  if (Object.keys(change).length) await qbit.post('/app/setPreferences', { json: JSON.stringify(change) })
+
+  const categories = await qbit.get<Record<string, { savePath: string }>>('/torrents/categories')
+  for (const category of ['movies', 'tv']) {
+    const savePath = `/data/torrents/${category}`
+    const current = categories[category]
+    if (current?.savePath === savePath) continue
+    await qbit.post(`/torrents/${current ? 'editCategory' : 'createCategory'}`, { category, savePath })
+  }
+}

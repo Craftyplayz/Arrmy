@@ -18,6 +18,8 @@ export const env = {
   get SABNZBD_API_KEY() { return opt('SABNZBD_API_KEY') },
   get GLUETUN_API_KEY() { return opt('GLUETUN_API_KEY') },
   get QBIT_PASSWORD() { return opt('QBIT_PASSWORD') },
+  get OPENSUBTITLES_USERNAME() { return opt('OPENSUBTITLES_USERNAME') },
+  get OPENSUBTITLES_PASSWORD() { return opt('OPENSUBTITLES_PASSWORD') },
   get TMDB_API_KEY() { return opt('TMDB_API_KEY') },
   get DISCORD_BOT_TOKEN() { return opt('DISCORD_BOT_TOKEN') },
   get DISCORD_PUBLIC_KEY() { return opt('DISCORD_PUBLIC_KEY') },

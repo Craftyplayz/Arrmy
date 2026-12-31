@@ -1,0 +1,51 @@
+import { bazarrWiring } from './bazarr.ts'
+import { arrLogin, sabnzbd } from './logins.ts'
+import { mediaArr } from './mediaarr.ts'
+import { indexers, prowlarr } from './prowlarr.ts'
+import { qbittorrent } from './qbittorrent.ts'
+import { results } from './status.ts'
+
+// qBittorrent first, for the upload cap; indexers last, because testing them takes minutes
+const STEPS: [string, () => Promise<void>][] = [
+  ['qbittorrent', qbittorrent],
+  ['radarr login', () => arrLogin('radarr')],
+  ['sonarr login', () => arrLogin('sonarr')],
+  ['prowlarr login', () => arrLogin('prowlarr')],
+  ['sabnzbd', sabnzbd],
+  ['radarr', () => mediaArr('radarr')],
+  ['sonarr', () => mediaArr('sonarr')],
+  ['bazarr', bazarrWiring],
+  ['prowlarr', prowlarr],
+  ['indexers', indexers],
+]
+
+/** Runs every step, whatever the others did; true if all succeeded. */
+export async function runSteps(steps = STEPS): Promise<boolean> {
+  let all = true
+  for (const [step, run] of steps) {
+    let error: string | null = null
+    try {
+      await run()
+    } catch (caught) {
+      all = false
+      error = (caught as Error).message
+      // said once per change, not every 30 seconds
+      if (results.get(step)?.error !== error) console.error(`[wiring] ${step}: ${error}`)
+    }
+    results.set(step, { step, ok: !error, error, at: new Date().toISOString() })
+  }
+  return all
+}
+
+const shared = globalThis as { arrmyWiringStarted?: boolean }
+
+/** Retries every 30 seconds until everything holds, then checks again every 10 minutes. */
+export function startWiring(): void {
+  if (shared.arrmyWiringStarted) return
+  shared.arrmyWiringStarted = true
+  const tick = async () => {
+    const ok = await runSteps()
+    setTimeout(tick, ok ? 600_000 : 30_000).unref()
+  }
+  void tick()
+}

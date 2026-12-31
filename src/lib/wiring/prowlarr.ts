@@ -1,0 +1,73 @@
+import { arr } from '../apps/arr.ts'
+import { vpnStatus } from '../apps/gluetun.ts'
+import { HttpError } from '../apps/http.ts'
+import { env } from '../env.ts'
+import { ensureProvider, withFields, type Provider } from './provider.ts'
+import { dayPassed, stamp } from './settings.ts'
+
+async function tagId(label: string): Promise<number> {
+  const api = arr('prowlarr')
+  const found = (await api.get<{ id: number; label: string }[]>('/tag')).find((t) => t.label === label)
+  return (found ?? (await api.post<{ id: number }>('/tag', { label }))).id
+}
+
+/** The proxies, then Radarr and Sonarr as Applications. */
+export async function prowlarr(): Promise<void> {
+  // An indexer proxy applies only to indexers with its tag, so Prowlarr's calls to Radarr and Sonarr stay direct.
+  await ensureProvider('prowlarr', 'indexerproxy', 'Http', 'VPN', { tags: [await tagId('vpn')] }, { host: 'gluetun', port: 8888 })
+  await ensureProvider('prowlarr', 'indexerproxy', 'FlareSolverr', 'FlareSolverr', { tags: [await tagId('flaresolverr')] }, { host: 'http://gluetun:8191' })
+  for (const [name, baseUrl, apiKey] of [['Radarr', 'http://radarr:7878', env.RADARR_API_KEY], ['Sonarr', 'http://sonarr:8989', env.SONARR_API_KEY]]) {
+    await ensureProvider('prowlarr', 'applications', name!, name!, { syncLevel: 'fullSync' }, { prowlarrUrl: 'http://prowlarr:9696', baseUrl, apiKey })
+  }
+}
+
+type Category = { id: number; subCategories?: Category[] }
+export type Indexer = Provider & {
+  definitionName: string
+  protocol: string
+  privacy: string
+  language?: string
+  description?: string
+  indexerUrls?: string[]
+  capabilities?: { categories?: Category[] }
+}
+
+const ADULT = /xxx|porn|adult|hentai|\bsex/i
+
+/** Public English torrent indexers that carry movies or TV and aren't adult sites. */
+export const wanted = (i: Indexer): boolean =>
+  i.protocol === 'torrent' &&
+  i.privacy === 'public' &&
+  !!i.language?.startsWith('en') &&
+  !!i.capabilities?.categories?.some((c) => c.id === 2000 || c.id === 5000) &&
+  !ADULT.test(`${i.name} ${i.description ?? ''}`)
+
+export async function indexers(): Promise<void> {
+  const api = arr('prowlarr', 180_000) // adding one runs Prowlarr's own test, which can be slow
+  const have = await api.get<Indexer[]>('/indexer')
+  const added = new Set(have.map((i) => i.definitionName))
+  const todo = (await api.get<Indexer[]>('/indexer/schema')).filter(
+    (i) => wanted(i) && !added.has(i.definitionName) && dayPassed(`indexer.failed.${i.definitionName}`),
+  )
+  let count = have.length
+  if (todo.length) {
+    // with the VPN down every test would fail, and be left for a day
+    // shortcut: a VPN that drops mid-run still marks the rest failed until tomorrow
+    if ((await vpnStatus()) !== 'running') throw new Error('The VPN is not running; indexers are tested through it')
+    const appProfileId = (await api.get<{ id: number }[]>('/appprofile'))[0]?.id
+    const tags = [await tagId('vpn'), await tagId('flaresolverr')]
+    const add = async ({ presets, ...indexer }: Indexer) => {
+      try {
+        const fields = withFields(indexer.fields, indexer.fields.find((f) => f.name === 'baseUrl')?.value ? {} : { baseUrl: indexer.indexerUrls?.[0] })
+        await api.post('/indexer', { ...indexer, fields, enable: true, appProfileId, tags, priority: 25 })
+        count++
+      } catch (error) {
+        // 400 is Prowlarr saying the test failed; anything else is Prowlarr's own trouble
+        if (!(error instanceof HttpError) || error.status !== 400) throw error
+        stamp(`indexer.failed.${indexer.definitionName}`)
+      }
+    }
+    for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(add))
+  }
+  if (!count) throw new Error('No indexer has passed its test yet; failed ones are tried again tomorrow')
+}

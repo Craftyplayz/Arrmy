@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { hookToken } from '../src/lib/apps/hookToken.ts'
+import { db } from '../src/lib/db.ts'
+import { arrLogin } from '../src/lib/wiring/logins.ts'
+import { mediaArr } from '../src/lib/wiring/mediaarr.ts'
+import { wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
+import { qbittorrent } from '../src/lib/wiring/qbittorrent.ts'
+import { runSteps } from '../src/lib/wiring/run.ts'
+import { setSetting } from '../src/lib/wiring/settings.ts'
+import { wiringStatus } from '../src/lib/wiring/status.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
+Object.assign(process.env, {
+  ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', ADMIN_USERNAME: 'admin', ADMIN_PASSWORD: 'pw',
+  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', SABNZBD_API_KEY: 'sk',
+})
+const servers: Server[] = []
+after(() => {
+  for (const s of servers) s.close()
+  db().close()
+  rmSync(dir, { recursive: true })
+})
+
+type Call = { method: string; path: string; query: string; body: string }
+async function serve(handle: (call: Call) => unknown, calls: Call[]): Promise<string> {
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      const url = new URL(req.url!, 'http://x')
+      const call = { method: req.method!, path: url.pathname, query: url.search, body }
+      calls.push(call)
+      res.setHeader('Set-Cookie', 'QBT_SID_8080=abc; path=/')
+      res.end(JSON.stringify(handle(call) ?? null))
+    })
+  })
+  servers.push(server)
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second run writes nothing', async () => {
+  const calls: Call[] = []
+  let prefs: Record<string, unknown> = {}
+  let categories: Record<string, { savePath: string }> = {}
+  process.env.QBIT_URL = await serve(({ path, body }) => {
+    const form = new URLSearchParams(body)
+    if (path === '/api/v2/app/preferences') return prefs
+    if (path === '/api/v2/app/setPreferences') Object.assign(prefs, JSON.parse(form.get('json')!))
+    if (path === '/api/v2/torrents/categories') return categories
+    if (path.endsWith('Category')) categories[form.get('category')!] = { savePath: form.get('savePath')! }
+    return ''
+  }, calls)
+  const writes = () => calls.filter((c) => c.method === 'POST' && !c.path.includes('auth'))
+
+  const MB = 1024 * 1024
+  for (const [before, expected] of [[0, 2 * MB], [MB, MB], [5 * MB, 2 * MB]] as const) {
+    prefs = { up_limit: before, alt_up_limit: before }
+    await qbittorrent()
+    assert.deepEqual([prefs.up_limit, prefs.alt_up_limit], [expected, expected], `from ${before}`)
+  }
+  assert.equal(prefs.max_ratio_enabled, false)
+  assert.equal(prefs.auto_tmm_enabled, true)
+  assert.deepEqual(categories, { movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' } })
+  calls.length = 0
+  await qbittorrent()
+  assert.deepEqual(writes(), [])
+})
+
+/** Enough of Radarr: settings objects, lists that take POST and PUT, and schemas. Secrets come back masked. */
+function fakeRadarr() {
+  const single: Record<string, any> = {
+    '/config/host': { id: 1, username: '', password: 'hashed', authenticationMethod: 'none', authenticationRequired: 'enabled' },
+    '/config/mediamanagement': { id: 1, copyUsingHardlinks: false, downloadPropersAndRepacks: 'preferAndUpgrade' },
+    '/config/naming': { id: 1, renameMovies: false },
+    '/config/indexer': { id: 1, maximumSize: 0 },
+  }
+  const lists: Record<string, any[]> = {
+    '/rootfolder': [], '/customformat': [], '/qualityprofile': [], '/downloadclient': [], '/notification': [],
+    '/delayprofile': [{ id: 1, tags: [], enableUsenet: true, enableTorrent: true, preferredProtocol: 'usenet' }],
+    '/qualitydefinition': [{ id: 1, minSize: 0, maxSize: 100, preferredSize: 95 }],
+    '/movie': [
+      { id: 5, monitored: true, qualityProfileId: 1, hasFile: true },
+      { id: 6, monitored: true, qualityProfileId: 1, hasFile: true },
+    ],
+    '/moviefile': [{ movieId: 5, customFormatScore: 1200 }, { movieId: 6, customFormatScore: 1400 }],
+  }
+  const fields = (...names: string[]) => names.map((name) => ({ name, value: null }))
+  const schemas: Record<string, any> = {
+    '/qualityprofile/schema': { items: [{ quality: { id: 3, name: 'WEBDL-1080p' }, items: [] }, { quality: { id: 4, name: 'HDTV-720p' }, items: [] }] },
+    '/downloadclient/schema': ['QBittorrent', 'Sabnzbd'].map((implementation) => ({
+      implementation, presets: [], fields: fields('host', 'port', 'useSsl', 'username', 'password', 'apiKey', 'movieCategory'),
+    })),
+    '/notification/schema': [{ implementation: 'Webhook', fields: fields('url', 'method') }],
+  }
+  const masked = (x: any) =>
+    x.fields && !x.specifications ? { ...x, fields: x.fields.map((f: any) => (['password', 'apiKey'].includes(f.name) && f.value ? { ...f, value: '********' } : f)) } : x
+  return {
+    single,
+    lists,
+    handle({ method, path, body }: Call) {
+      const p = path.replace('/api/v3', '')
+      const data = body ? JSON.parse(body) : undefined
+      const [, parent, id] = /^(.*)\/(\d+)$/.exec(p) ?? []
+      if (method === 'GET') return schemas[p] ?? single[p] ?? lists[p]!.map(masked)
+      if (p === '/qualitydefinition/update') return (lists['/qualitydefinition'] = data)
+      if (p === '/command') return {}
+      if (method === 'POST') {
+        const made = { ...data, id: lists[p]!.length + 1 }
+        lists[p]!.push(made)
+        return made
+      }
+      if (single[parent!]) return (single[parent!] = data)
+      const list = lists[parent!]!
+      return (list[list.findIndex((x) => x.id === Number(id))] = data)
+    },
+  }
+}
+
+test('Radarr: folders, profile, clients, webhook and login are set once', async () => {
+  const fake = fakeRadarr()
+  const calls: Call[] = []
+  process.env.RADARR_URL = await serve((c) => fake.handle(c), calls)
+  const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
+
+  await arrLogin('radarr')
+  await mediaArr('radarr')
+  const { lists, single } = fake
+  assert.deepEqual([single['/config/host'].username, single['/config/host'].password, single['/config/host'].passwordConfirmation], ['admin', 'pw', 'pw'])
+  assert.equal(single['/config/mediamanagement'].copyUsingHardlinks, true)
+  assert.equal(single['/config/mediamanagement'].downloadPropersAndRepacks, 'doNotPrefer')
+  assert.deepEqual(lists['/rootfolder']!.map((r) => r.path), ['/data/media/movies'])
+  assert.equal(lists['/qualitydefinition']![0].maxSize, null)
+  assert.equal(lists['/customformat']!.length, 7)
+  assert.equal(lists['/qualityprofile']![0].formatItems.length, 7)
+  assert.deepEqual(lists['/downloadclient']!.map((d) => [d.implementation, d.enable]), [['QBittorrent', true], ['Sabnzbd', false]])
+  assert.equal(lists['/delayprofile']![0].preferredProtocol, 'torrent')
+  const [hook] = lists['/notification']!
+  assert.equal(hook.fields[0].value, `http://arrmy:3000/api/hooks/arr?token=${hookToken()}`)
+  assert.ok(hook.onGrab && hook.onDownload && hook.onManualInteractionRequired && hook.onHealthIssue)
+  assert.equal(calls.find((c) => c.method === 'PUT' && c.path.endsWith('/notification/1'))?.query, '?forceSave=true')
+  assert.match(calls.find((c) => c.path.endsWith('/command'))!.body, /"movieIds":\[5\]/)
+
+  calls.length = 0
+  await arrLogin('radarr')
+  await mediaArr('radarr')
+  assert.deepEqual(writes(), [])
+
+  setSetting('usenet.enabled', '1')
+  await mediaArr('radarr')
+  assert.equal(lists['/downloadclient']![1].enable, true)
+  assert.equal(lists['/delayprofile']![0].preferredProtocol, 'usenet')
+  assert.deepEqual(writes(), ['PUT /api/v3/downloadclient/2', 'PUT /api/v3/delayprofile/1'])
+
+  process.env.ADMIN_PASSWORD = 'new'
+  calls.length = 0
+  await arrLogin('radarr')
+  assert.deepEqual(writes(), ['PUT /api/v3/config/host/1'])
+})
+
+test('indexers: public English movie or TV ones, no adult sites', () => {
+  const indexer = (over: Partial<Indexer>) =>
+    ({ name: 'A', protocol: 'torrent', privacy: 'public', language: 'en-US', capabilities: { categories: [{ id: 2000 }] }, ...over }) as Indexer
+  assert.ok(wanted(indexer({})))
+  for (const over of [{ privacy: 'private' }, { language: 'fr-FR' }, { protocol: 'usenet' }, { name: 'SomethingXXX' }, { capabilities: { categories: [{ id: 6000 }] } }]) {
+    assert.equal(wanted(indexer(over)), false, JSON.stringify(over))
+  }
+})
+
+test('a failing step is reported and does not stop the others', async () => {
+  const log = console.error
+  console.error = () => {}
+  const ok = await runSteps([['a', async () => { throw new Error('down') }], ['b', async () => {}]])
+  console.error = log
+  assert.equal(ok, false)
+  assert.deepEqual(wiringStatus().map((r) => [r.step, r.ok, r.error]), [['a', false, 'down'], ['b', true, null]])
+})
