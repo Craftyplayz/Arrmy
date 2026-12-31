@@ -7,7 +7,7 @@ import {
   createRequester, createSession, deleteRequester, deleteSession, listAccounts, resetPassword, sessionAccount, signIn, syncAdmin,
 } from '../src/lib/accounts.ts'
 import { auditLog } from '../src/lib/audit.ts'
-import { MAX_ATTEMPTS, SESSION_LIFETIME } from '../src/lib/auth/rules.ts'
+import { MAX_ATTEMPTS, MAX_TUNNEL_CHECKS, SESSION_LIFETIME } from '../src/lib/auth/rules.ts'
 import { db } from '../src/lib/db.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
@@ -100,18 +100,36 @@ test('sessions expire, renew while used, and end on sign-out', () => {
   assert.equal(createSession(id, 'a hash replaced during sign-in'), undefined)
 })
 
-test('lockout: parallel guesses count, the LAN and a known browser stay open', async () => {
+test('lockout: parallel guesses count, the tunnel and the LAN lock apart, a known browser stays open', async () => {
   const guesses = await Promise.all(Array.from({ length: MAX_ATTEMPTS + 5 }, (_, i) =>
-    signIn('Boss', 'wrong', { ip: `198.51.100.${i}`, tunnel: true })))
+    signIn('Boss', 'wrong', { ip: `198.51.100.${i}`, tunnel: false })))
   assert.equal(guesses.filter((g) => 'problem' in g && g.problem.startsWith('Too many')).length, 5)
-  assert.equal(await enter('Boss', 'first password'), undefined)
-  assert.ok(await enter('Boss', 'first password', lan))
-  assert.ok(await enter('Boss', 'first password', wan, 'known'))
+  assert.equal(await enter('Boss', 'first password', lan), undefined)
+  assert.ok(await enter('Boss', 'first password', wan))
+  assert.ok(await enter('Boss', 'first password', lan, 'known'))
   assert.equal(auditLog().filter((row) => row.action === 'Sign-in failed').length, MAX_ATTEMPTS)
   assert.equal(auditLog().some((row) => row.detail?.includes('"locked":true')), true)
 
   db().prepare('UPDATE sign_in_attempts SET at = at - 900001').run()
-  assert.ok(await enter('Boss', 'first password'))
+  assert.ok(await enter('Boss', 'first password', lan))
+})
+
+test('busy: only unknown browsers on the internet are capped, before anything is counted', async () => {
+  const flood = Array.from({ length: MAX_TUNNEL_CHECKS + 4 }, (_, i) => signIn(`nobody${i}`, 'wrong', { ip: `198.51.100.${i}`, tunnel: true }))
+  const others = [enter('Boss', 'first password', lan), enter('Boss', 'first password', wan, 'known')]
+  const answers = await Promise.all(flood)
+  assert.equal(answers.filter((a) => 'problem' in a && a.problem.startsWith('Arrmy is busy')).length, 4)
+  assert.ok((await Promise.all(others)).every(Boolean))
+  assert.equal(db().prepare('SELECT count(*) AS n FROM sign_in_attempts').get()!.n, MAX_TUNNEL_CHECKS * 2)
+  assert.ok(await enter('Boss', 'first password')) // the places are given back
+})
+
+test('failures on unknown usernames: the name is not kept, and a flood is counted instead of written out', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 120_000 }) // a fresh minute, whatever ran before
+  for (let i = 0; i < 25; i++) await signIn(`my secret password ${i}`, 'wrong', { ip: `198.51.100.${i}`, tunnel: true })
+  const rows = auditLog().filter((row) => row.action === 'Sign-in failed')
+  assert.equal(rows.length, 10)
+  assert.equal(rows[0].detail, '{"username":"(unknown)","ip":"198.51.100.9","more":15}')
 })
 
 test('one address guessing many usernames is locked, and unknown usernames answer the same', async () => {

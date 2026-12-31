@@ -1,8 +1,8 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { audit } from './audit.ts'
 import { hashPassword, verifyPassword } from './auth/password.ts'
 import {
-  ATTEMPT_WINDOW, bucketsFor, type Client, isLocked, MAX_ATTEMPTS, passwordProblem, renewedExpiry, SESSION_LIFETIME, usernameProblem,
+  ATTEMPT_WINDOW, bucketsFor, type Client, isLocked, MAX_ATTEMPTS, MAX_TUNNEL_CHECKS, passwordProblem, renewedExpiry, SESSION_LIFETIME, usernameProblem,
 } from './auth/rules.ts'
 import { db } from './db.ts'
 import { env } from './env.ts'
@@ -83,8 +83,37 @@ export function deleteRequester(actor: string, id: number): string | undefined {
 
 // --- Signing in
 
-/** Also the form a username takes in the rate limit and the device cookie. */
-export const signInName = (username: string) => username.trim().toLowerCase().slice(0, 64)
+/** The form a username takes in the lookup, the rate limit and the device cookie. */
+const signInName = (username: string) => username.trim().toLowerCase().slice(0, 64)
+
+/** What a device cookie is signed for: this username with its current password, so a password reset ends it. */
+export async function devicePurpose(username: string): Promise<string> {
+  await adminReady()
+  const name = signInName(username)
+  const hash = db().prepare('SELECT password_hash FROM accounts WHERE username = ?').get(name)?.password_hash ?? ''
+  return `device:${name}:${createHash('sha256').update(String(hash)).digest('base64url').slice(0, 16)}`
+}
+
+const UNKNOWN_ROWS_PER_MINUTE = 10
+let unknown = { since: 0, rows: 0, lastId: 0, more: 0 }
+
+/**
+ * Failed tries on usernames that do not exist have no limit of their own, so a flood would fill the disk: past 10 rows
+ * a minute they are counted on the last row. Always one write, so the time taken does not tell which usernames exist.
+ * The name itself is not kept: people type passwords into the username box.
+ */
+function auditUnknown(detail: Record<string, unknown>, now: number) {
+  if (now - unknown.since >= 60_000) unknown = { since: now, rows: 0, lastId: 0, more: 0 }
+  if (unknown.rows < UNKNOWN_ROWS_PER_MINUTE) {
+    audit('arrmy', 'Sign-in failed', { username: '(unknown)', ...detail })
+    unknown.rows++
+    unknown.lastId = db().prepare('SELECT last_insert_rowid() AS id').get()!.id as number
+  } else {
+    db().prepare("UPDATE audit_log SET detail = json_set(detail, '$.more', CAST(? AS INTEGER)) WHERE id = ?").run(++unknown.more, unknown.lastId)
+  }
+}
+
+let tunnelChecks = 0
 
 /** The new session's id, or why not. device: the id from this browser's device cookie for this username, if any. */
 export async function signIn(username: string, password: string, client: Client, device?: string): Promise<{ session: string } | { problem: string }> {
@@ -98,13 +127,25 @@ export async function signIn(username: string, password: string, client: Client,
   // not written to the audit log: a flood of these must not fill the disk; the failure that caused the lock is there
   if (failedAt().some((at) => isLocked(at, now))) return { problem: 'Too many tries. Wait 15 minutes and try again.' }
 
+  const capped = client.tunnel && !device
+  if (capped && tunnelChecks >= MAX_TUNNEL_CHECKS) return { problem: 'Arrmy is busy. Try again in a moment.' }
+
   // Counted before the slow check and taken back on success, so parallel guesses cannot slip under the limit.
   const add = db().prepare('INSERT INTO sign_in_attempts (bucket, at) VALUES (?, ?)')
   const attempts = buckets.map((bucket) => add.run(bucket, now).lastInsertRowid)
 
   const row = db().prepare('SELECT * FROM accounts WHERE username = ?').get(name) as Row | undefined
-  if (!(await verifyPassword(password, row?.password_hash)) || !row) {
-    audit('arrmy', 'Sign-in failed', { username: name, ip: client.ip, ...(failedAt().some((at) => at.length >= MAX_ATTEMPTS) && { locked: true }) })
+  if (capped) tunnelChecks++
+  let correct
+  try {
+    correct = await verifyPassword(password, row?.password_hash)
+  } finally {
+    if (capped) tunnelChecks--
+  }
+  if (!correct || !row) {
+    const detail = { ip: client.ip, ...(failedAt().some((at) => at.length >= MAX_ATTEMPTS) && { locked: true }) }
+    if (row) audit('arrmy', 'Sign-in failed', { username: row.username, ...detail })
+    else auditUnknown(detail, now)
     return { problem: 'Wrong username or password.' }
   }
   for (const id of attempts) db().prepare('DELETE FROM sign_in_attempts WHERE rowid = ?').run(id)

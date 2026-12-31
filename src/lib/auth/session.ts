@@ -1,19 +1,23 @@
 import { randomBytes } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
-import { type Account, adminReady, deleteSession, sessionAccount, signIn, signInName } from '../accounts.ts'
+import { type Account, adminReady, deleteSession, devicePurpose, sessionAccount, signIn } from '../accounts.ts'
 import { audit } from '../audit.ts'
 import { env } from '../env.ts'
-import { clientOf, isSameOrigin, sign, unsign } from './rules.ts'
+import { clientOf, isSameOrigin, isSecure, sign, unsign } from './rules.ts'
 
 export type { Account }
 
 const SESSION = 'arrmy_session'
 const DEVICE = 'arrmy_device'
 
+/** A short secret could be guessed from one cookie, so it counts as none. */
+const usableSecret = () => ((env.SESSION_SECRET?.length ?? 0) >= 32 ? env.SESSION_SECRET : undefined)
+
 async function sessionId(): Promise<string | undefined> {
   const cookie = (await cookies()).get(SESSION)?.value
-  return env.SESSION_SECRET && unsign('session', cookie, env.SESSION_SECRET)
+  const secret = usableSecret()
+  return secret && unsign('session', cookie, secret)
 }
 
 export async function currentAccount(): Promise<Account | null> {
@@ -48,27 +52,28 @@ export async function accountOrRefusal(request: Request, role?: 'admin'): Promis
 
 /** Signs this browser in. Returns what went wrong, or undefined. */
 export async function startSession(username: string, password: string): Promise<string | undefined> {
-  const secret = env.SESSION_SECRET
+  const secret = usableSecret()
   if (!secret) {
-    console.error('[auth] Nobody can sign in: SESSION_SECRET is not set.')
-    return 'Sign-in is switched off: SESSION_SECRET is not set.'
+    console.error('[auth] Nobody can sign in: SESSION_SECRET is not set or is shorter than 32 characters.')
+    return 'Sign-in is switched off: SESSION_SECRET is not set or is shorter than 32 characters.'
   }
   const jar = await cookies(), requestHeaders = await headers()
-  const devicePurpose = `device:${signInName(username)}`
-  const device = unsign(devicePurpose, jar.get(DEVICE)?.value, secret)
+  const purpose = await devicePurpose(username)
+  const device = unsign(purpose, jar.get(DEVICE)?.value, secret)
   const result = await signIn(username, password, clientOf(requestHeaders), device)
   if ('problem' in result) return result.problem
+  const old = await sessionId()
+  if (old) deleteSession(old)
 
   const options = {
     httpOnly: true,
     sameSite: 'lax',
-    // Cloudflare says https; plain http on the LAN must still work
-    secure: requestHeaders.get('x-forwarded-proto')?.split(',')[0].trim() === 'https',
+    secure: isSecure(requestHeaders),
     // the longest browsers allow: the server's own expiry decides, and pages cannot renew a cookie
     maxAge: 400 * 24 * 60 * 60,
   } as const
   jar.set(SESSION, sign('session', result.session, secret), options)
-  jar.set(DEVICE, sign(devicePurpose, device ?? randomBytes(16).toString('base64url'), secret), options)
+  jar.set(DEVICE, sign(purpose, device ?? randomBytes(16).toString('base64url'), secret), options)
 }
 
 export async function endSession(): Promise<void> {

@@ -44,6 +44,8 @@ export function unsign(purpose: string, cookie: string | undefined, secret: stri
 
 export const ATTEMPT_WINDOW = 15 * MINUTE
 export const MAX_ATTEMPTS = 10
+/** Password checks at once for unknown browsers on the internet, so a flood from many addresses cannot stall the LAN. */
+export const MAX_TUNNEL_CHECKS = 8
 
 export type Client = { ip: string; tunnel: boolean }
 
@@ -82,6 +84,16 @@ export const isLocked = (failedAt: number[], now: number) =>
   failedAt.filter((at) => at > now - ATTEMPT_WINDOW).length >= MAX_ATTEMPTS
 
 // --- Requests
+
+const isHttps = (headers: Pick<Headers, 'get'>) => headers.get('x-forwarded-proto')?.split(',')[0].trim() === 'https'
+
+/** Whether cookies get Secure: always through the tunnel. Plain http on the LAN port must still work. */
+export const isSecure = (headers: Pick<Headers, 'get'>) => clientOf(headers).tunnel || isHttps(headers)
+
+/** Where to send a visitor who came through the tunnel over plain http, or undefined. */
+export function httpsUrl(headers: Pick<Headers, 'get'>, pathAndQuery: string): string | undefined {
+  if (clientOf(headers).tunnel && !isHttps(headers)) return `https://${headers.get('host')}${pathAndQuery}`
+}
 
 /** Paths open without signing in. The /api ones check a token or signature themselves. */
 export const isPublicPath = (path: string) =>

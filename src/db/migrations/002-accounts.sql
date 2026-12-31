@@ -17,6 +17,7 @@ CREATE INDEX sessions_account ON sessions (account_id);
 -- One row per failed try (or try in progress) and bucket; see bucketsFor in src/lib/auth/rules.ts.
 CREATE TABLE sign_in_attempts (bucket TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX sign_in_attempts_bucket ON sign_in_attempts (bucket, at);
+CREATE INDEX sign_in_attempts_at ON sign_in_attempts (at);
 
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY,
