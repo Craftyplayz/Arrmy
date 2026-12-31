@@ -55,7 +55,11 @@ Stage 4 so far, seen on the server on 2026-12-31:
 - One ebook went the whole way: added by its OpenLibrary id, found through Prowlarr, downloaded by qBittorrent, filed as `media/books/Jane Austen/Pride and Prejudice.epub`, shown in Kavita by itself. The torrent keeps seeding.
 - The AudioBook Bay relay answers LazyLibrarian with a real search page through the VPN, and refuses a wrong token.
 - The settings-change log recorded real changes (a Radarr setting changed and changed back, and the new Prowlarr application), secrets shown as `(hidden)`.
-- Not yet: an audiobook download, book Requests in Arrmy, Editions, podcasts, the shared accounts, reorganising the existing books.
+- Shared accounts: a test Requester got an Audiobookshelf and a Kavita account (ordinary user in both), signed in to both, and a password reset reached both.
+- Book Requests: an ebook Request (Frankenstein) was found and downloaded in two minutes. LazyLibrarian could not match the torrent's folder name, so Arrmy now files such a download itself; that fix is deployed, not yet seen on a real mismatch.
+- The upload box: a 263 MB film uploaded through the public address was named, filed and Available in 4 minutes. The magnet box: a pasted magnet was downloaded, filed and Available in 9 minutes.
+- Audiobooks reorganised into `Author/Title` and `Author/Series/Title`: 89 of 104 moved, each the same Audiobookshelf item afterwards, every user's progress, bookmarks and sessions unchanged. Left alone: Dune and its five sequels (Audiobookshelf made a second Dune entry when its folder was renamed away and back; the first is now marked missing and keeps its progress row), two copies each of the three Hunger Games books, three His Dark Materials files. The old-path to new-path list is kept outside the repository.
+- Not yet: an audiobook arriving in Audiobookshelf through a Request (the first copy was dead, the second is slow), a quick swap of a dead book download (LazyLibrarian takes about two hours), Editions, podcasts, reorganising the existing ebooks.
 
 Where each kind of media is kept, decided by the Admin on 2026-12-31:
 
