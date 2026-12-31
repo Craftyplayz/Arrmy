@@ -42,8 +42,10 @@ export async function syncAdmin(): Promise<void> {
   audit('arrmy', 'Admin account updated from the environment', { username })
 }
 
-/** Also signs the person out everywhere. */
+/** Also signs the person out everywhere, and unlinks the device. */
 function setPassword(id: number, hash: string) {
+  db().prepare('DELETE FROM devices WHERE account_id = ?').run(id)
+  db().prepare('DELETE FROM device_codes WHERE account_id = ?').run(id)
   db().prepare('DELETE FROM sessions WHERE account_id = ?').run(id)
   db().prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(hash, id)
 }
@@ -58,8 +60,12 @@ const requesterName = (id: number) =>
 export async function createRequester(actor: string, username: string, password: string): Promise<string | undefined> {
   const problem = usernameProblem(username) ?? passwordProblem(password)
   if (problem) return problem
-  const { changes } = db().prepare("INSERT INTO accounts (username, role, password_hash) VALUES (?, 'requester', ?) ON CONFLICT DO NOTHING")
-    .run(username, await hashPassword(password))
+  const hash = await hashPassword(password)
+  // Requests go by username, so a new person must not get those of a deleted account
+  if (db().prepare('SELECT 1 FROM requests WHERE requested_by = ? COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM accounts WHERE username = ?)').get(username, username)) {
+    return 'There are still Requests by an earlier account with that username. Choose another username, or Remove those Requests first.'
+  }
+  const { changes } = db().prepare("INSERT INTO accounts (username, role, password_hash) VALUES (?, 'requester', ?) ON CONFLICT DO NOTHING").run(username, hash)
   if (!changes) return 'That username is taken.'
   audit(actor, 'Account created', { username })
 }
