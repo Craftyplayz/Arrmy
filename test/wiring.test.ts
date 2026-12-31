@@ -73,6 +73,10 @@ test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, localhost need
   assert.equal(prefs.max_ratio_enabled, false)
   assert.deepEqual([prefs.bypass_local_auth, prefs.bypass_auth_subnet_whitelist_enabled], [false, false])
   assert.equal(prefs.auto_tmm_enabled, true)
+  assert.deepEqual([prefs.excluded_file_names_enabled, prefs.excluded_file_names], [true, '*.lnk\n*.scr\n*.arj'])
+  prefs.excluded_file_names = '*.exe\n*.scr'
+  await qbittorrent()
+  assert.equal(prefs.excluded_file_names, '*.exe\n*.scr\n*.lnk\n*.arj', "the Admin's own stay")
   assert.deepEqual(categories, { manga: { savePath: '/data/torrents/manga' }, movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' }, music: { savePath: '/data/torrents/music' } })
   // an older books category keeps its folder: changing it would move the torrents seeding there
   categories.books = { savePath: '/data/torrents/ebooks' }
