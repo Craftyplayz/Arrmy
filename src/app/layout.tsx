@@ -5,7 +5,7 @@ import { currentAccount } from '../lib/auth/session.ts'
 import { Nav } from './Nav.tsx'
 import { signOutAction } from './sign-in/actions.ts'
 
-export const metadata = { title: 'Arrmy' }
+export const metadata = { title: 'Arrmy', appleWebApp: { capable: true, title: 'Arrmy', statusBarStyle: 'black' as const } }
 export const viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0a0a0b' }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {

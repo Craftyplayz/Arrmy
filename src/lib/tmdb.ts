@@ -1,0 +1,86 @@
+// TMDB, for Discover and the movie and TV title pages. Asked from the server only, and only at one fixed host.
+import { body, http } from './apps/http.ts'
+import { db } from './db.ts'
+import { env } from './env.ts'
+import { getRequest, type RequestStatus } from './requests/index.ts'
+
+export type Kind = 'movie' | 'tv'
+/** id is the one the title page goes by: TMDB's of a movie, TVDB's of a show. */
+export type Item = { mediaType: Kind; id: number; title: string; year: number | null; poster: string | null }
+export type Tagged = Item & { request: { id: number; status: RequestStatus; percent: number | null } | null }
+export type Person = { name: string; role: string; photo: string | null }
+
+export const LAST_PAGE = 50
+const TTL = 15 * 60_000, MAX_CACHED = 500
+const cache = new Map<string, { at: number; answer: Promise<any> }>()
+
+export const hasKey = () => !!env.TMDB_API_KEY
+
+function get(path: string, query: Record<string, string> = {}): Promise<any> {
+  const url = `https://api.themoviedb.org/3${path}?${new URLSearchParams({ language: 'en-GB', ...query })}`
+  const hit = cache.get(url)
+  if (hit && Date.now() - hit.at < TTL) return hit.answer
+  const answer = http('TMDB', `${url}&api_key=${encodeURIComponent(env.TMDB_API_KEY ?? '')}`, {}, 10_000).then((r) => body<any>(r))
+  cache.delete(url)
+  cache.set(url, { at: Date.now(), answer })
+  // the oldest goes first
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!)
+  answer.catch(() => cache.delete(url))
+  return answer
+}
+
+const image = (size: string, path: unknown) =>
+  (typeof path === 'string' && /^\/[\w-]+\.(jpg|png)$/.test(path) ? `https://image.tmdb.org/t/p/${size}${path}` : null)
+
+const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0
+
+/** A show is dropped when TMDB knows no TVDB id for it, since it could not be requested. */
+async function items(mediaType: Kind, results: any[] = []): Promise<Item[]> {
+  const found = await Promise.all(results.map(async (x): Promise<Item | null> => {
+    if (!whole(x?.id)) return null
+    const id = mediaType === 'movie' ? x.id : (await get(`/tv/${x.id}/external_ids`).catch(() => null))?.tvdb_id
+    const year = Number(String(x.release_date ?? x.first_air_date ?? '').slice(0, 4)) || null
+    return whole(id) ? { mediaType, id, title: String(x.title ?? x.name ?? ''), year, poster: image('w342', x.poster_path) } : null
+  }))
+  return found.filter((i) => i !== null)
+}
+
+export const trending = async (type: Kind) => items(type, (await get(`/trending/${type}/week`)).results)
+export const upcoming = async (type: Kind) => items(type, (await get(type === 'movie' ? '/movie/upcoming' : '/tv/on_the_air')).results)
+
+export const genres = async (type: Kind): Promise<{ id: number; name: string }[]> => (await get(`/genre/${type}/list`)).genres
+
+/** Undefined for a genre TMDB does not list. */
+export async function byGenre(type: Kind, genre: number, page: number) {
+  const known = (await genres(type)).find((g) => g.id === genre)
+  if (!known) return
+  const at = whole(page) && page <= LAST_PAGE ? page : 1
+  const found = await get(`/discover/${type}`, { with_genres: String(known.id), page: String(at) })
+  return { name: known.name, page: at, more: at < Math.min(found.total_pages, LAST_PAGE), items: await items(type, found.results) }
+}
+
+/** What the title page adds to what Radarr and Sonarr say. id: as in Item. */
+export async function details(type: Kind, id: number): Promise<{ cast: Person[]; trailer: string | null; similar: Item[] } | undefined> {
+  if (!whole(id)) return
+  const tmdbId = type === 'movie' ? id : (await get(`/find/${id}`, { external_source: 'tvdb_id' })).tv_results?.[0]?.id
+  if (!whole(tmdbId)) return
+  const credits = type === 'movie' ? 'credits' : 'aggregate_credits'
+  const x = await get(`/${type}/${tmdbId}`, { append_to_response: `${credits},videos,recommendations` })
+  const trailers = (x.videos?.results ?? []).filter((v: any) => v.site === 'YouTube' && v.type === 'Trailer' && /^[\w-]{6,20}$/.test(v.key))
+  const trailer = trailers.find((v: any) => v.official) ?? trailers[0]
+  return {
+    cast: (x[credits]?.cast ?? []).slice(0, 12).map((p: any): Person => ({ name: p.name, role: p.character ?? p.roles?.[0]?.character ?? '', photo: image('w185', p.profile_path) })),
+    trailer: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
+    similar: await items(type, x.recommendations?.results?.slice(0, 12)),
+  }
+}
+
+/** The same tag search results carry: the title's Request, if it has one. */
+export function tagged(list: Item[]): Tagged[] {
+  const row = db().prepare("SELECT id FROM requests WHERE media_type = ? AND scope = 'title' AND external_id = ?")
+  return list.map((item) => {
+    const found = row.get(item.mediaType, item.id) as { id: number } | undefined
+    const request = found && getRequest(found.id)
+    return { ...item, request: request ? { id: request.id, status: request.status, percent: request.percent } : null }
+  })
+}

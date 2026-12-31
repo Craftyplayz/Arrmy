@@ -4,6 +4,8 @@ import { Suspense } from 'react'
 import { requireAccount } from '../../../../lib/auth/session.ts'
 import { artistFor, groupFor, narratorsFor, titleFor } from '../../../../lib/requests/index.ts'
 import type { BookMedia, Scope } from '../../../../lib/requests/rules.ts'
+import { details, hasKey, tagged } from '../../../../lib/tmdb.ts'
+import { logged, Shelf } from '../../../discover/Cards.tsx'
 import { AlbumForm, BookForm, NarratorForm, RequestForm } from '../../../requests/RequestForm.tsx'
 import { isBookType, MEDIA_TYPES, mbidOf, positiveId, scopeOf, searchType } from '../../../requests/view.ts'
 import { TitleHead } from '../../../TitleHead.tsx'
@@ -85,17 +87,18 @@ export default async function TitlePage({ params, searchParams }: {
   if (type === 'all' || id === null) notFound()
   if (isBookType(type) && scope !== 'title') return <GroupPage type={type} scope={scope} id={id} choosing={choosing} />
   const term = (type === 'podcast' || type === 'manga') && typeof asked.q === 'string' ? asked.q.slice(0, 200) : undefined
-  const title = await titleFor(type, id, term).catch((error) => {
-    console.error(`[pages] ${(error as Error).message}`)
-    return null
-  })
+  const [title, more] = await Promise.all([
+    titleFor(type, id, term).catch(logged),
+    // without it the page shows what Radarr or Sonarr say
+    (type === 'movie' || type === 'tv') && hasKey() ? details(type, id).catch(logged) : null,
+  ])
   if (title === null) return <NotNow />
   if (!title) notFound()
   // another Edition of a requested book is a Request of its own
   if (title.request && !choosing) redirect(`/requests/${title.request.id}`)
   return (
     <main id="content" tabIndex={-1} className={title.backdrop ? 'over title' : 'plain'}>
-      <TitleHead title={title} />
+      <TitleHead title={more ? { ...title, trailer: title.trailer ?? more.trailer } : title} />
       {choosing ? <Suspense fallback={<Looking title={title.title} />}><Narrators id={id} title={title.title} /></Suspense> : (
         <>
           {title.owned
@@ -104,6 +107,21 @@ export default async function TitlePage({ params, searchParams }: {
           {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
         </>
       )}
+      {more && more.cast.length > 0 && (
+        <section className="block">
+          <h2>Cast</h2>
+          <ul className="cast">
+            {more.cast.map((p, i) => (
+              <li key={i}>
+                {/* a plain round tile when TMDB has no photo */}
+                <img src={p.photo ?? 'data:image/gif;base64,R0lGODlhAQABAAAAACw='} alt="" loading="lazy" style={{ background: 'var(--raise)' }} />
+                <b>{p.name}</b>{p.role}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {more && <Shelf name="Similar titles" items={tagged(more.similar)} />}
     </main>
   )
 }
