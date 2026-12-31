@@ -213,7 +213,7 @@ export async function removeVolume(r: RequestDbRow): Promise<void> {
   // unmonitored first, so nothing new is grabbed meanwhile
   await kapowarr().put(`/volumes/${v.id}`, { monitored: false })
   for (const e of (await queue()).filter((x) => x.seriesId === v.id)) await kapowarr().del(`/activity/queue/${e.id}`).catch(gone)
-  await kapowarr().del(`/volumes/${v.id}`).catch((error) => {
+  await kapowarr().del(`/volumes/${v.id}?delete_folder=false`).catch((error) => {
     if (/ForVolumeRunning|VolumeDownloadedFor/.test((error as Error).message)) throw new Error('Kapowarr is still busy with this comic. Try again in a minute.')
     gone(error)
   })
