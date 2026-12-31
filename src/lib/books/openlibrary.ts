@@ -24,12 +24,19 @@ const ENGLISH = 'language:eng'
 /** Words only: the search has a query language, in which a title's colon or a NOT means something. */
 const safe = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, ' ').trim()
 
+/** OpenLibrary matches initials only as they are written on its record, "J.R.R." or "J. R. R.", so both are asked for. */
+function byAuthor(name: string) {
+  const apart = safe(name)
+  const joined = apart.replace(/(?<!\S)\p{L}(?: \p{L}(?!\S))+/gu, (initials) => `${initials.replaceAll(' ', '.')}.`)
+  return `author:("${apart}" OR "${joined}")`
+}
+
 export const searchWorks = async (term: string) => (safe(term) ? works(`${safe(term)} ${ENGLISH}`, 30) : [])
 export const work = async (workId: number): Promise<Work | undefined> => (await works(`key:"/works/${workKey(workId)}"`, 1))[0]
 export const worksOfAuthor = (authorId: number) => works(`author_key:OL${authorId}A ${ENGLISH}`, 500)
-export const worksByName = (author: string) => works(`author:"${safe(author)}" ${ENGLISH}`, 500)
+export const worksByName = (author: string) => works(`${byAuthor(author)} ${ENGLISH}`, 500)
 /** Any language: a book that is not out yet has none. */
-export const worksByTitle = (title: string, author: string | null) => works(`title:"${safe(title)}"${author ? ` author:"${safe(author)}"` : ''}`, 5)
+export const worksByTitle = (title: string, author: string | null) => works(`title:"${safe(title)}"${author ? ` ${byAuthor(author)}` : ''}`, 5)
 
 export async function searchAuthors(term: string): Promise<{ id: number; name: string; works: number }[]> {
   if (!safe(term)) return []
