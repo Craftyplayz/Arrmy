@@ -103,7 +103,7 @@ export default async function TitlePage({ params, searchParams }: {
       {choosing ? <Suspense fallback={<Looking title={title.title} />}><Narrators id={id} title={title.title} /></Suspense> : (
         <>
           {title.owned
-            ? <p className="note">Available. {type === 'manga' ? 'The library already has this manga.' : 'Audiobookshelf already has this podcast.'}</p>
+            ? <p className="note">Available. {type === 'comic' ? 'The library already has this comic.' : type === 'manga' ? 'The library already has this manga.' : 'Audiobookshelf already has this podcast.'}</p>
             : <RequestForm mediaType={type} id={id} title={title.title} seasons={title.seasons} requested={null} term={term} />}
           {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
         </>

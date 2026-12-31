@@ -42,6 +42,7 @@ function requestFor(admin: Account, id: number): RequestDbRow {
   // shortcut: Lidarr's manual import maps files to tracks, a flow of its own; add it when a release has to be given by hand
   if (r.media_type === 'music') throw new Refused('Music takes no magnet or upload yet.')
   if (r.media_type === 'manga') throw new Refused('Manga takes no magnet or upload.')
+  if (r.media_type === 'comic') throw new Refused('Comics take no magnet or upload.')
   return r
 }
 

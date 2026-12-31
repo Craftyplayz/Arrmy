@@ -38,11 +38,13 @@ const { default: handler } = await import('../src/pages/api/device/files/[id].ts
 const { POST: delivered } = await import('../src/app/api/device/files/[id]/delivered/route.ts')
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-devices-')), secret = 'x'.repeat(32)
-Object.assign(process.env, { ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: secret, ADMIN_USERNAME: 'Boss', ADMIN_PASSWORD: 'first password', MANGARR_API_KEY: 'k' })
+Object.assign(process.env, { ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: secret, ADMIN_USERNAME: 'Boss', ADMIN_PASSWORD: 'first password', MANGARR_API_KEY: 'k', KAPOWARR_API_KEY: 'k' })
+let volumes: object[] = []
 let series: object[] = [], down = false
-const server = createServer((_req, res) => (down ? res.writeHead(503).end() : res.end(JSON.stringify(series))))
+const server = createServer((req, res) => (down ? res.writeHead(503).end()
+  : res.end(JSON.stringify(req.url!.startsWith('/api/volumes') ? { error: null, result: volumes } : series))))
 await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
-process.env.MANGARR_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+process.env.MANGARR_URL = process.env.KAPOWARR_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 await adminReady()
 
 let mum: Account, dad: Account, books: string, manga: string, run = 0
@@ -229,6 +231,23 @@ test('waiting: the account\'s own Available ebooks and manga, not yet delivered,
   ebook('mum', 'Frankenstein', 'Mary Shelley')
   down = true
   assert.deepEqual((await list(token)).map((f) => f.path), ['Mary Shelley/Frankenstein.epub'])
+})
+
+test('comics: the account\'s own Available volumes, from inside the comics folder only', async () => {
+  const comics = KINDS.comic!.root = join(dir, `${run}`, 'comics'), at = (folder: string) => `/data/media/comics/comics/${folder}`
+  put(join(comics, 'Invincible', 'Volume 1 (2003)', 'Invincible Issue 1.cbz'))
+  put(join(comics, 'Saga', 'Volume 1 (2012)', 'Saga Issue 1.cbz'))
+  put(join(manga, 'Berserk', 'Ch 1.cbz'))
+  volumes = [{ comicvine_id: 18166, folder: at('Invincible/Volume 1 (2003)') }, { comicvine_id: 46568, folder: at('Saga/Volume 1 (2012)') }]
+  request('mum', 'comic', 'Invincible', { external: 18166 })
+  request('dad', 'comic', 'Saga', { external: 46568 })
+  const token = linked(mum), files = await list(token)
+  assert.deepEqual(files.map(({ kind, path }) => [kind, path]), [['comic', 'Invincible Volume 1 (2003)/Invincible Issue 1.cbz']])
+  assert.equal((await file(as(token), on(files[0]!.id))).status, 200)
+  for (const folder of [at('../manga/Berserk'), '/data/media/comics/manga/Berserk', at(''), 7]) {
+    volumes = [{ comicvine_id: 18166, folder }]
+    assert.deepEqual(await list(token), [], String(folder))
+  }
 })
 
 test('at most 200 files an answer, the rest after some are delivered', async () => {

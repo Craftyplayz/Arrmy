@@ -40,7 +40,7 @@ async function look(action: Ask['action'], target: string): Promise<{ name: stri
       ? `${request.title}, ${albums.length} ${albums.length === 1 ? 'album' : 'albums'}: ${albums.join(', ')}`
       : `${request.title} (${request.year ?? 'no year'})${seasons}`
     // a book Request's files stay: Remove only stops it
-    return { name, text: `Remove the Request for ${code(name)}, ${['audiobook', 'ebook', 'podcast', 'manga'].includes(request.mediaType) ? 'leaving its files where they are' : 'with every file it brought'}.` }
+    return { name, text: `Remove the Request for ${code(name)}, ${['audiobook', 'ebook', 'podcast', 'manga', 'comic'].includes(request.mediaType) ? 'leaving its files where they are' : 'with every file it brought'}.` }
   }
   const item = await arr(action === 'movie' ? 'radarr' : 'sonarr').get<{ title: string; year: number; sizeOnDisk?: number; statistics?: { sizeOnDisk: number } }>(
     `/${action === 'movie' ? 'movie' : 'series'}/${target}`,

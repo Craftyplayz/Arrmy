@@ -8,7 +8,7 @@ export class HttpError extends Error {
 }
 
 /** For anything an app said that is stored or shown: it can quote a URL with a key in it. */
-export const redact = (text: string) => text.replace(/((?:token|apikey)=)[^&\s"']+/gi, '$1***')
+export const redact = (text: string) => text.replace(/((?:token|api_?key)=)[^&\s"']+/gi, '$1***')
 
 function said(body: string): string {
   try {

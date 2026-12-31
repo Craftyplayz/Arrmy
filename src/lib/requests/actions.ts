@@ -7,6 +7,7 @@ import { filerUp } from '../apps/filer.ts'
 import { HttpError } from '../apps/http.ts'
 import { kavita } from '../apps/kavita.ts'
 import { lazylibrarian } from '../apps/lazylibrarian.ts'
+import { kapowarr } from '../apps/kapowarr.ts'
 import { mangarr } from '../apps/mangarr.ts'
 import { audit } from '../audit.ts'
 import { bookGroup, findGroups, type Group } from '../books/catalog.ts'
@@ -16,6 +17,8 @@ import { db } from '../db.ts'
 import { type Problem, resolveProblemsOf } from '../problems.ts'
 import { notSpinoffs, type Work } from './bookrules.ts'
 import { bookFacts, forgetBooks, markOwned, PLACE, searchBooksNow } from './books.ts'
+import { type ComicInfo, isComicId } from './comicrules.ts'
+import { comicOf, findComics, removeVolume, searchComic } from './comics.ts'
 import { narratorKey } from './editionrules.ts'
 import { seriesOf } from './editions.ts'
 import { checkSoon, grab, ready, remove, searchFor } from './loop.ts'
@@ -39,12 +42,12 @@ export type RequestRow = {
   author: string | null; narrator: string | null; books: { available: number; total: number } | null
   /** Of a music Request. */
   albums: { available: number; total: number } | null
-  /** Of a manga Request, once Mangarr has listed the chapters. */
+  /** Of a manga Request, once Mangarr has listed the chapters; of a comic, the released issues. */
   chapters: { available: number; total: number } | null
   status: RequestStatus; percent: number | null; requestedBy: string; requestedAt: string; availableAt: string | null
   /** Safe for a Requester: no release names, no reasons from the apps. stuck() says more. */
   stuckReason: string | null
-  /** Of a podcast or manga that is not Available: what it waits for, in words anyone may read. */
+  /** Of a podcast, manga or comic that is not Available: what it waits for, in words anyone may read. */
   waiting: string | null
 }
 export type SearchResult = Title & { request: { id: number; status: RequestStatus; percent: number | null; seasons: number[] | null } | null }
@@ -65,6 +68,12 @@ const mangaTitle = (m: MangaInfo & { owned?: boolean }): Title => ({
   backdrop: null, rating: null, runtime: null, genres: m.genres, trailer: null,
 })
 
+const comicTitle = (c: ComicInfo & { owned?: boolean }): Title => ({
+  // workId carries the ComicVine volume id
+  mediaType: 'comic', title: c.title, year: c.year, poster: c.cover, workId: c.id, author: c.publisher, owned: c.owned, about: c.about, overview: c.overview, tmdbId: null, tvdbId: null, seasons: null,
+  backdrop: null, rating: null, runtime: null, genres: [], trailer: null,
+})
+
 const bookTitle = (mediaType: BookMedia, w: Pick<Work, 'workId' | 'title' | 'author' | 'year' | 'poster'>): Title => ({
   mediaType, title: w.title, year: w.year, poster: w.poster, workId: w.workId, author: w.author, overview: '', tmdbId: null, tvdbId: null, seasons: null,
   backdrop: null, rating: null, runtime: null, genres: [], trailer: null,
@@ -80,6 +89,7 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
   const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, type === 'all' ? 10 : 30).map((w) => bookTitle(t, w)))
     : t === 'podcast' ? findPodcasts(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(podcastTitle))
     : t === 'manga' ? findManga(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(mangaTitle))
+    : t === 'comic' ? findComics(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(comicTitle))
     : t === 'music' ? findMusic(text).then((list) => list.slice(0, type === 'all' ? 10 : 30))
     : lookup(t, text)).catch((error) => {
     console.error(`[requests] ${(error as Error).message}`)
@@ -108,7 +118,7 @@ function withRequest(title: Title): SearchResult {
 }
 
 export const search = async (term: string, type: MediaType | 'all'): Promise<SearchResult[]> =>
-  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music', 'manga'])).map(withRequest)
+  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music', 'manga'])).map(withRequest) // comics on their own tab only: ComicVine counts every question
 
 /** One title by its id in the app, for its own page. term: a podcast or manga is only found by searching again for what found it. */
 export async function titleFor(mediaType: MediaType, id: number, term = ''): Promise<SearchResult | undefined> {
@@ -119,6 +129,10 @@ export async function titleFor(mediaType: MediaType, id: number, term = ''): Pro
   if (mediaType === 'manga') {
     const found = (await findManga(term)).find((m) => m.id === id)
     return found && withRequest(mangaTitle(found))
+  }
+  if (mediaType === 'comic') {
+    const found = isComicId(id) ? (await findComics(`cv:${id}`)).find((c) => c.id === id) : undefined
+    return found && withRequest(comicTitle(found))
   }
   if (isBook(mediaType)) {
     const book = (await bookGroup('title', id))?.books[0]
@@ -135,8 +149,8 @@ export async function groupFor(mediaType: BookMedia, scope: Scope, id: number): 
 }
 
 export const suggest = async (term: string, type: MediaType | 'all'): Promise<Suggestion[]> =>
-  // without books on All: OpenLibrary is too slow to ask while someone types a movie
-  (await find(term, type, ['movie', 'tv'])).slice(0, 8)
+  // without books on All: OpenLibrary is too slow to ask while someone types a movie. No comics at all: ComicVine counts every question
+  (type === 'comic' ? [] : await find(term, type, ['movie', 'tv'])).slice(0, 8)
     .map(({ mediaType, title, year, poster, tmdbId, tvdbId, workId, mbid, albumMbid }) => ({ mediaType, title, year, poster, tmdbId, tvdbId, workId, mbid, albumMbid }))
 
 // --- Requests
@@ -152,7 +166,7 @@ const problemOf = (id: number) =>
 
 function reasonFor(r: RequestDbRow, detailed: boolean): string | null {
   // waiting is not Stuck for a podcast: only a Problem is
-  if ((r.media_type === 'podcast' || r.media_type === 'manga') && !problemOf(r.id)) return null
+  if ((r.media_type === 'podcast' || r.media_type === 'manga' || r.media_type === 'comic') && !problemOf(r.id)) return null
   const book = isBook(r.media_type)
   const reason = stuckReason(book ? bookFacts(r) : r, downloadsOf(r.id), problemOf(r.id), Date.now(), detailed, isBook(r.media_type) ? PLACE[r.media_type] : undefined)
   const count = reason && booksCount(r)
@@ -184,6 +198,17 @@ function mangaRow(r: RequestDbRow) {
   }
 }
 
+/** As a manga's, from Kapowarr. */
+function comicRow(r: RequestDbRow) {
+  const { have, total, downloading, publisher } = comicOf(r)
+  const status: RequestStatus = r.available_at !== null ? 'available' : downloading ? 'downloading' : 'requested'
+  return {
+    status, percent: status === 'downloading' ? Math.floor((100 * Math.min(have, total)) / Math.max(total, 1)) : null,
+    author: publisher, chapters: total ? { available: have, total } : null,
+    waiting: status !== 'requested' ? null : !r.added ? 'Waiting to start.' : total ? 'Looking for issues.' : 'Waiting for the first issue to come out.',
+  }
+}
+
 function toRow(r: RequestDbRow): RequestRow {
   const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads)
   const row: RequestRow = {
@@ -194,7 +219,7 @@ function toRow(r: RequestDbRow): RequestRow {
     availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false),
     waiting: r.media_type !== 'podcast' || r.available_at !== null ? null : r.added ? 'Waiting for the first episodes.' : 'Waiting to subscribe.',
   }
-  return r.media_type === 'manga' ? { ...row, ...mangaRow(r) } : row
+  return r.media_type === 'manga' ? { ...row, ...mangaRow(r) } : r.media_type === 'comic' ? { ...row, ...comicRow(r) } : row
 }
 
 /** Newest first. */
@@ -394,14 +419,40 @@ async function createMangaRequest(account: Account, id: number, term: unknown): 
   return toRow(row)
 }
 
+/** The volume as ComicVine has it now, so nothing of it comes from a browser. */
+async function createComicRequest(account: Account, id: number): Promise<RequestRow> {
+  if (!isComicId(id)) throw new Error('That title is not known.')
+  const before = rowFor('comic', id)
+  if (before) return toRow(before)
+  let found: Awaited<ReturnType<typeof findComics>>[number] | undefined
+  try {
+    found = (await findComics(`cv:${id}`)).find((c) => c.id === id)
+  } catch (error) {
+    console.error(`[requests] ${(error as Error).message}`)
+    throw new Error('Comics cannot be requested right now. Try again in a few minutes.')
+  }
+  if (!found) throw new Error('That title is not known.')
+  if (found.owned) throw new Error('That comic is in the library already.')
+  const { owned, ...info } = found, now = Date.now()
+  // next_search_at null: Kapowarr does the searching
+  const { changes } = db().prepare(`INSERT INTO requests (media_type, external_id, title, year, poster, comic, requested_by, requested_at, asked_at, next_search_at)
+    VALUES ('comic', ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT DO NOTHING`)
+    .run(id, info.title, info.year, info.cover, JSON.stringify({ ...info, have: 0, total: 0, downloading: false, started: false, seen: '', movedAt: now, searched: now, searches: 0 }), account.username, now, now)
+  const row = rowFor('comic', id)!
+  if (changes) logMoment(row.id, 'requested', `Requested by ${account.username}`)
+  checkSoon()
+  return toRow(row)
+}
+
 /** Its errors are plain words that can be shown to anyone. The loop does the rest within seconds. */
 export async function createRequest(
-  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[]; follow?: boolean } | { mediaType: 'podcast' | 'manga'; id: number; term: string } | { mediaType: 'music'; mbid: string; albums: string[] } | BookInput,
+  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[]; follow?: boolean } | { mediaType: 'podcast' | 'manga'; id: number; term: string } | { mediaType: 'comic'; id: number } | { mediaType: 'music'; mbid: string; albums: string[] } | BookInput,
 ): Promise<RequestRow> {
   // callers pass on what a browser sent
   if (isBook(input?.mediaType)) return createBookRequest(account, input as BookInput)
   if (input?.mediaType === 'podcast') return createPodcastRequest(account, input.id, input.term)
   if (input?.mediaType === 'manga') return createMangaRequest(account, input.id, input.term)
+  if (input?.mediaType === 'comic') return createComicRequest(account, input.id)
   if (input?.mediaType === 'music') return createMusicRequest(account, input.mbid, input.albums)
   if (input?.mediaType !== 'movie' && input?.mediaType !== 'tv') throw new Error('That cannot be requested.')
   const type = input.mediaType, externalId = input.mediaType === 'movie' ? input.tmdbId : input.tvdbId
@@ -467,6 +518,8 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
       ? [says(() => podcastLibrary(5_000), 'Arrmy cannot read the Podcasts library of Audiobookshelf, so podcasts are waiting.')] : []),
     ...(db().prepare("SELECT 1 FROM requests WHERE media_type = 'manga' AND available_at IS NULL").get()
       ? [says(() => mangarr(5_000).get('/system/status'), 'Mangarr is not answering, so manga is waiting.')] : []),
+    ...(db().prepare("SELECT 1 FROM requests WHERE media_type = 'comic' AND available_at IS NULL").get()
+      ? [says(() => kapowarr(5_000).get('/system/about'), 'Kapowarr is not answering, so comics are waiting.')] : []),
     ...(waiting('ebook') ? [says(() => kavita.version(5_000), 'Kavita is not answering, so ebooks are waiting.')] : []),
   ])
   const rows = db().prepare('SELECT * FROM requests WHERE available_at IS NULL ORDER BY asked_at').all() as RequestDbRow[]
@@ -503,6 +556,9 @@ export async function searchAgain(admin: Account, id: number): Promise<void> {
   } else if (r.media_type === 'manga') {
     await searchManga(r)
     checkSoon()
+  } else if (r.media_type === 'comic') {
+    await searchComic(r)
+    checkSoon()
   } else if (isBook(r.media_type)) searchBooksNow(id)
   else searchNow(id)
 }
@@ -510,6 +566,7 @@ export async function searchAgain(admin: Account, id: number): Promise<void> {
 const BOOKS_PICKED = 'LazyLibrarian picks the releases of books itself, and Arrmy those of a chosen narrator.'
 const NO_RELEASES = 'Audiobookshelf downloads podcast episodes itself: there are no releases to choose.'
 const MANGA_PICKED = 'Mangarr picks the releases of manga itself: there are none to choose.'
+const COMICS_PICKED = 'Kapowarr picks the releases of comics itself: there are none to choose.'
 
 /** Drops the downloads that are not moving, or all of them if every one moves. */
 export async function tryAnotherRelease(admin: Account, id: number): Promise<void> {
@@ -517,6 +574,7 @@ export async function tryAnotherRelease(admin: Account, id: number): Promise<voi
   if (isBook(r.media_type)) throw new Error(BOOKS_PICKED)
   if (r.media_type === 'podcast') throw new Error(NO_RELEASES)
   if (r.media_type === 'manga') throw new Error(MANGA_PICKED)
+  if (r.media_type === 'comic') throw new Error(COMICS_PICKED)
   audit(admin.username, 'Tried another release', { request: id, title: r.title })
   logMoment(id, 'admin', `${whoAsked(admin)} asked for another release`)
   const active = downloadsOf(id).filter((d) => d.state === 'active')
@@ -540,7 +598,7 @@ async function dropDownloads(type: MediaType, ours: Set<number>, artistId?: numb
   return { hashes: new Set(mine.keys()), keep }
 }
 
-/** The only code that deletes media files. A book or podcast Request is only forgotten: its files, downloads and torrents stay. A manga's series leaves Mangarr; its files stay. */
+/** The only code that deletes media files. A book or podcast Request is only forgotten: its files, downloads and torrents stay. A manga's series leaves Mangarr and a comic's volume Kapowarr; their files stay. */
 export async function removeRequest(admin: Account, id: number): Promise<void> {
   adminOnly(admin, id)
   // the loop leaves it alone from here on, and lock() waits for what it is doing
@@ -549,9 +607,10 @@ export async function removeRequest(admin: Account, id: number): Promise<void> {
     await lock(id, async () => {
       const r = requestRow(id)
       if (!r) return
-      if (isBook(r.media_type) || r.media_type === 'podcast' || r.media_type === 'manga') {
+      if (isBook(r.media_type) || r.media_type === 'podcast' || r.media_type === 'manga' || r.media_type === 'comic') {
         if (isBook(r.media_type)) await forgetBooks(r)
         if (r.media_type === 'manga') await removeSeries(r)
+        if (r.media_type === 'comic') await removeVolume(r)
         resolveProblemsOf(id, 'The Request was removed')
         db().prepare('DELETE FROM requests WHERE id = ?').run(id)
         audit(admin.username, 'Request removed', { request: id, title: r.title, mediaType: r.media_type, requestedBy: r.requested_by, files: 'kept' })
@@ -616,6 +675,7 @@ function notABook(requestId: number) {
   if (r && isBook(r.media_type)) throw new Error(BOOKS_PICKED)
   if (r?.media_type === 'podcast') throw new Error(NO_RELEASES)
   if (r?.media_type === 'manga') throw new Error(MANGA_PICKED)
+  if (r?.media_type === 'comic') throw new Error(COMICS_PICKED)
 }
 
 /** A fresh search: every release, with why it was turned down. Takes as long as the indexers do. */

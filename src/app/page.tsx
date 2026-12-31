@@ -9,7 +9,7 @@ import { SearchField } from './search/SearchField.tsx'
 
 export const metadata = { title: 'Search · Arrmy' }
 
-const TABS = [['all', 'All'], ['movie', 'Movies'], ['tv', 'TV'], ['audiobook', 'Audiobooks'], ['ebook', 'Ebooks'], ['podcast', 'Podcasts'], ['music', 'Music'], ['manga', 'Manga']] as const
+const TABS = [['all', 'All'], ['movie', 'Movies'], ['tv', 'TV'], ['audiobook', 'Audiobooks'], ['ebook', 'Ebooks'], ['podcast', 'Podcasts'], ['music', 'Music'], ['manga', 'Manga'], ['comic', 'Comics']] as const
 
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string | string[]; type?: string | string[] }> }) {
   const account = await requireAccount()

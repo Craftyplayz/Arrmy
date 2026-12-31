@@ -45,7 +45,7 @@ export const fits = (free: number, needed: number, reserved: number) => free - r
 
 const VIDEO = ['mkv', 'mp4', 'm4v', 'avi', 'ts']
 const AUDIO = ['m4b', 'mp3', 'm4a', 'flac', 'opus', 'ogg']
-export const EXTENSIONS: Record<MediaType, string[]> = { movie: VIDEO, tv: VIDEO, ebook: ['epub', 'pdf', 'mobi', 'azw3'], audiobook: AUDIO, podcast: [], music: [], manga: [] }
+export const EXTENSIONS: Record<MediaType, string[]> = { movie: VIDEO, tv: VIDEO, ebook: ['epub', 'pdf', 'mobi', 'azw3'], audiobook: AUDIO, podcast: [], music: [], manga: [], comic: [] }
 
 export const extension = (name: string) => /\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase() ?? ''
 

@@ -13,6 +13,7 @@ import { endManual, fileVideo, manualStep, refusal } from '../manual/import.ts'
 import { sweepUploads } from '../manual/uploads.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
 import { bookMagnetStuck, bookMoves, bookOf, bookSearches, reconcileBooks } from './books.ts'
+import { comicRound } from './comics.ts'
 import { dropEdition, isEdition, reconcileEditions } from './editions.ts'
 import { mangaRound } from './manga.ts'
 import { reconcilePodcasts } from './podcasts.ts'
@@ -48,6 +49,7 @@ export function startRequests(): void {
       void attempt('music searches', musicSearches)
       void attempt('book searches', bookSearches)
       void attempt('manga', mangaRound)
+      void attempt('comics', comicRound)
       await new Promise<void>((ok) => void setTimeout(ok, TICK).unref())
     }
   }
@@ -400,7 +402,7 @@ async function follow(r: RequestDbRow, d: Download, lines: QueueItem[], history:
 
 async function inPlex(id: number, media: Media): Promise<void> {
   const r = requestRow(id), type = r?.media_type
-  if (!r || r.available_at !== null || isBook(type) || type === 'podcast' || type === 'manga' || !type) return
+  if (!r || r.available_at !== null || isBook(type) || type === 'podcast' || type === 'manga' || type === 'comic' || !type) return
   const without = media.items.filter((i) => isSpecial(i) && i.aired && !i.hasFile).length
   if (!env.PLEX_TOKEN) return available(r, without, `PLEX_TOKEN is not set, so this is the moment ${appName(r.media_type)} imported it`)
   const step = openStepOf(id, 'plex') ?? openStep(id, 'plex', 'Waiting for it to show in Plex')

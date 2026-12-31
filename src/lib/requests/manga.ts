@@ -10,10 +10,14 @@ import { backoff, ERROR_BACKOFF, MAX_FAILED_SEARCHES } from './rules.ts'
 import { attempt, counts, lock, logMoment, type RequestDbRow, requestRow, shared, updateRequest } from './store.ts'
 
 export const MANGA_ROOT = '/data/media/comics/manga'
+/** How long an add that got no answer is left to finish before it is sent again. */
+const ADD_WAIT = 10 * 60_000
 
 /** requests.manga: what the search said, and where the chapters stand. seen and movedAt tell how long nothing moved. */
 export type MangaData = MangaInfo & {
   have: number; total: number; downloading: boolean; started: boolean; seen: string; movedAt: number
+  /** When an add was sent that has had no answer. */
+  adding?: number
   /** Mangarr had the series before this Request: Remove leaves it there. */
   adopted?: boolean
 }
@@ -38,13 +42,14 @@ async function adopt(s: Series): Promise<void> {
 
 const searchSeries = (id: number) => mangarr().post('/series/editor/refresh', { series_ids: [id], search_missing: true })
 
-async function addSeries(r: RequestDbRow, info: MangaData, have: Series | undefined): Promise<{ series: Series; adopted: boolean }> {
+async function addSeries(r: RequestDbRow, info: MangaData, have: Series | undefined, sending: (at?: number) => void): Promise<{ series: Series; adopted: boolean }> {
   if (have) {
     await adopt(have)
     return { series: have, adopted: true }
   }
   const root = (await mangarr().get<{ id: number; path: string }[]>('/rootfolders')).find((f) => f.path?.replace(/\/$/, '') === MANGA_ROOT)
   if (!root) throw new Error('Mangarr has no manga folder yet: waiting for the Wiring')
+  sending(Date.now())
   try {
     // it asks MangaUpdates before it answers
     return { adopted: false, series: readSeries(await mangarr(90_000).post('/series', {
@@ -52,7 +57,10 @@ async function addSeries(r: RequestDbRow, info: MangaData, have: Series | undefi
       english_title: info.englishTitle, alt_titles: info.altTitles,
     })) }
   } catch (error) {
-    if (!(error instanceof HttpError && error.status === 409)) throw error
+    // no answer: it may still be adding
+    if (!(error instanceof HttpError)) throw error
+    sending(undefined)
+    if (error.status !== 409) throw error
     const found = (await seriesList()).find((s) => s.muId === r.external_id)
     if (!found) throw error
     await adopt(found)
@@ -68,10 +76,12 @@ async function follow(r: RequestDbRow, read: Read): Promise<void> {
   let s = (await read.series()).find((x) => x.muId === r.external_id)
   // once Available it stays so: only the count follows the new chapters
   if (r.available_at !== null) return s && save({ have: s.have, total: s.total })
-  if (!r.added || !s) {
-    const { series, adopted } = await addSeries(r, data, s)
+  if (!r.added || !s || data.adding) {
+    if (!s && data.adding && now - data.adding < ADD_WAIT) return
+    // one that turns up after an add without an answer is Arrmy's own
+    const { series, adopted } = s && data.adding ? { series: s, adopted: false } : await addSeries(r, data, s, (adding) => save({ adding }))
     updateRequest(r.id, { added: 1, app_id: series.id })
-    save({ movedAt: now, adopted })
+    save({ movedAt: now, adopted, adding: undefined })
     if (!r.added) logMoment(r.id, 'added', 'Looking for chapters', {}, r.asked_at)
     return
   }
@@ -157,9 +167,14 @@ export async function searchManga(r: RequestDbRow): Promise<void> {
  * Its files stay: Arrmy cannot and must not delete them.
  */
 export async function removeSeries(r: RequestDbRow): Promise<void> {
-  if (!r.added || mangaOf(r).adopted) return
-  const s = (await seriesList()).find((x) => x.muId === r.external_id && x.id === r.app_id)
-  if (!s) return
+  const { adopted, adding } = mangaOf(r)
+  if (adopted || (!r.added && !adding)) return
+  const s = (await seriesList()).find((x) => x.muId === r.external_id && (adding || x.id === r.app_id))
+  if (!s) {
+    // forgetting it now would leave it in Mangarr
+    if (adding && Date.now() - adding < ADD_WAIT) throw new Error('Mangarr is still adding this manga. Try again in a few minutes.')
+    return
+  }
   // unmonitored first, so nothing new is grabbed meanwhile
   await mangarr().put('/series/editor', { series_ids: [s.id], monitored: false })
   const ids = (await queue()).filter((e) => e.seriesId === s.id && (isActive(e) || e.status === 'failed')).map((e) => e.id)

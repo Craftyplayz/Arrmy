@@ -21,9 +21,9 @@ mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T12:00:00Z') })
 
 const result = { provider_id: String(ID), title: 'Berserk', preferred_title: '', english_title: 'Berserk', alt_titles: ['ベルセルク'], year: 1989, status: 'releasing',
   cover_url: 'https://cdn.mangaupdates.com/image/b.jpg', description: 'd', genres: ['Action'], total_chapters: 3, total_volumes: 1, in_library: false }
-let series: any[], queue: any[], writes: { method: string; path: string; data: any }[], down: number, refreshing: boolean, conflict: boolean, nonsense: boolean
+let series: any[], queue: any[], writes: { method: string; path: string; data: any }[], down: number, refreshing: boolean, conflict: boolean, nonsense: boolean, slow: boolean
 beforeEach(() => {
-  series = [], queue = [], writes = [], down = 0, refreshing = false, conflict = false, nonsense = false
+  series = [], queue = [], writes = [], down = 0, refreshing = false, conflict = false, nonsense = false, slow = false
   db().exec('DELETE FROM requests; DELETE FROM problems')
 })
 const made = (have = 0, total = 0, monitored = true) => ({ monitored, id: 7, mangaupdates_id: ID, downloaded_count: have, chapter_count: total })
@@ -34,6 +34,7 @@ const server = createServer((req, res) => {
     if (down) return void res.writeHead(down).end()
     assert.equal(req.headers['x-api-key'], 'k')
     if (method !== 'GET') writes.push({ method, path, data: body ? JSON.parse(body) : null })
+    if (slow && method === 'POST' && path === '/series') return
     if (method === 'POST' && path === '/series') {
       if (conflict) return void ((series = [made()]), res.writeHead(409).end())
       series = [made()]
@@ -209,4 +210,20 @@ test('an app that is down is waited for; one that answers nonsense becomes a Pro
   assert.deepEqual(kinds(), [])
   assert.equal(getRequest(id)!.status, 'requested')
   assert.equal(writes.length, 1)
+})
+
+test('an add without an answer is waited for, and the series is Arrmy\'s own', async () => {
+  const { id } = await ask()
+  slow = true
+  const timeout = AbortSignal.timeout.bind(AbortSignal), short = mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 90_000 ? 50 : ms))
+  await reconcileManga()
+  short.mock.restore()
+  await reconcileManga()
+  assert.deepEqual(paths(), ['POST /series'])
+  await assert.rejects(removeRequest(admin, id), /still adding/)
+  series = [made()], writes = []
+  await reconcileManga()
+  assert.equal(writes.length, 0)
+  await removeRequest(admin, id)
+  assert.deepEqual(paths(), ['PUT /series/editor', 'DELETE /series/7'])
 })

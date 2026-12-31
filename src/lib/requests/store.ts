@@ -18,6 +18,8 @@ export type RequestDbRow = RequestFacts & {
   mbid: string; albums: string | null
   /** Of a manga Request; see manga.ts. */
   manga: string | null
+  /** Of a comic Request; see comics.ts. */
+  comic: string | null
 }
 /** One chosen album. id is Lidarr's, known once Lidarr lists it. */
 export type Album = { mbid: string; title: string; year: number | null; id?: number; available?: boolean }
@@ -128,13 +130,13 @@ export function allSteps(requestId: number): LogStep[] {
 
 // --- Shared in memory. On globalThis because Next bundles the loop and the pages apart. Losing it loses nothing.
 
-type Shared = { started: boolean; reconcileAt: number; newSeasonsAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
+type Shared = { started: boolean; reconcileAt: number; newSeasonsAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; readingComics: boolean; comicsAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
 const globals = globalThis as { arrmyRequests?: Shared }
 export const shared = (): Shared =>
-  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, newSeasonsAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
+  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, newSeasonsAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, readingComics: false, comicsAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
 
 /** The next tick reads the apps again instead of waiting its 30 seconds. */
-export const checkSoon = () => { shared().reconcileAt = shared().mangaAt = 0 }
+export const checkSoon = () => { shared().reconcileAt = shared().mangaAt = shared().comicsAt = 0 }
 
 /** One at a time per Request: everything that grabs, removes or reads the app to decide on it. */
 export async function lock<T>(requestId: number, work: () => Promise<T>): Promise<T> {
@@ -151,7 +153,7 @@ export async function lock<T>(requestId: number, work: () => Promise<T>): Promis
 export const isLocked = (requestId: number) => shared().locks.has(requestId)
 
 /** The app is up but cannot do it: that counts. An app that is down doesn't: Arrmy waits for it. */
-export const counts = (error: unknown) => error instanceof HttpError && ![502, 503, 504].includes(error.status)
+export const counts = (error: unknown) => error instanceof HttpError && ![502, 503, 504, 509].includes(error.status)
 
 /** Runs work; an error is said once per change and swallowed: the loop simply comes back later. */
 export async function attempt(what: string, work: () => Promise<unknown>): Promise<void> {

@@ -12,9 +12,10 @@ export function appFor(type: MediaType) {
   if (isBook(type)) throw new Error('LazyLibrarian looks after books')
   if (type === 'podcast') throw new Error('Audiobookshelf looks after podcasts')
   if (type === 'manga') throw new Error('Mangarr looks after manga')
+  if (type === 'comic') throw new Error('Kapowarr looks after comics')
   return type === 'movie' ? 'radarr' : type === 'music' ? 'lidarr' : 'sonarr'
 }
-export const appName = (type: MediaType) => (isBook(type) ? 'LazyLibrarian' : type === 'podcast' ? 'Audiobookshelf' : type === 'manga' ? 'Mangarr' : type === 'movie' ? 'Radarr' : type === 'music' ? 'Lidarr' : 'Sonarr')
+export const appName = (type: MediaType) => (isBook(type) ? 'LazyLibrarian' : type === 'podcast' ? 'Audiobookshelf' : type === 'manga' ? 'Mangarr' : type === 'comic' ? 'Kapowarr' : type === 'movie' ? 'Radarr' : type === 'music' ? 'Lidarr' : 'Sonarr')
 const upper = (id?: string) => id?.toUpperCase() || null
 // a search asks every indexer and can take minutes; just under fetch's own 5 minute limit
 const SEARCH_TIMEOUT = 280_000
@@ -23,13 +24,13 @@ const GRAB_TIMEOUT = 60_000
 // --- Lookup
 
 export type Title = {
-  /** Of a podcast or manga: the library has it already. */
+  /** Of a podcast, manga or comic: the library has it already. */
   owned?: boolean
-  /** Of a manga: ongoing or complete, and the chapters and volumes known. */
+  /** Of a manga: ongoing or complete, and the chapters and volumes known. Of a comic: its issues. */
   about?: string
   mediaType: MediaType; title: string; year: number | null; poster: string | null; overview: string
   tmdbId: number | null; tvdbId: number | null; seasons: number[] | null
-  /** Of a book: OpenLibrary's number. Of a podcast iTunes', of a manga MangaUpdates'. */
+  /** Of a book: OpenLibrary's number. Of a podcast iTunes', of a manga MangaUpdates', of a comic ComicVine's. */
   workId?: number; author?: string | null
   /** Of music: the artist's MusicBrainz id, and the album's when the result is one album. */
   mbid?: string; albumMbid?: string

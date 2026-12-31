@@ -4,10 +4,12 @@ import { constants, type Stats } from 'node:fs'
 import { type FileHandle, open, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
 import type { Account } from '../accounts.ts'
+import { kapowarr } from '../apps/kapowarr.ts'
 import { mangarr } from '../apps/mangarr.ts'
 import { audit } from '../audit.ts'
 import { db } from '../db.ts'
 import { plain, sameBook, surname, words } from '../requests/bookrules.ts'
+import { COMIC_ROOT } from '../requests/comics.ts'
 import { MANGA_ROOT } from '../requests/manga.ts'
 import { attempt } from '../requests/store.ts'
 import { forgetWaiting, sends, waitingCache } from './index.ts'
@@ -49,28 +51,47 @@ async function findEbooks(account: Account) {
   return { found, missing: books.length - found.length }
 }
 
-async function findManga(account: Account) {
-  const requests = db().prepare(`SELECT r.id, r.external_id FROM requests r WHERE r.media_type = 'manga' AND r.available_at IS NOT NULL AND ${MINE} ORDER BY r.id`)
-    .all(account.username) as { id: number; external_id: number }[]
+/**
+ * The .cbz of the account's Available manga or comics. folders asks the app and gives, per Request's external id, the folder
+ * below the kind's root; named: what the device calls it.
+ */
+async function findSeries(account: Account, kind: 'manga' | 'comic', folders: () => Promise<(id: number) => unknown>, named: (folder: string) => string) {
+  const requests = db().prepare(`SELECT r.id, r.external_id FROM requests r WHERE r.media_type = ? AND r.available_at IS NOT NULL AND ${MINE} ORDER BY r.id`)
+    .all(kind, account.username) as { id: number; external_id: number }[]
   if (!requests.length) return { found: [] }
-  const series = await mangarr().get<{ mangaupdates_id?: unknown; folder_name?: unknown }[]>('/series'), found: Found[] = []
+  const folderOf = await folders(), found: Found[] = []
   for (const { id, external_id } of requests) {
-    const folder = series.find((s) => s.mangaupdates_id === external_id)?.folder_name
+    const folder = folderOf(external_id)
     // it may be a folder in a folder, but never the root or a way out of it
     if (typeof folder !== 'string' || folder.split(/[/\\]/).some((part) => !part || part === '.' || part === '..')) continue
     await attempt(`device files of request ${id}`, async () => {
-      for (const path of await filesIn(KINDS.manga!.root, folder, '.cbz')) {
-        found.push({ path, folder: basename(folder), name: basename(path, extname(path)), requestId: id })
+      for (const path of await filesIn(KINDS[kind]!.root, folder, '.cbz')) {
+        found.push({ path, folder: named(folder), name: basename(path, extname(path)), requestId: id })
       }
     })
   }
   return { found }
 }
 
+const findManga = (account: Account) => findSeries(account, 'manga', async () => {
+  const series = await mangarr().get<{ mangaupdates_id?: unknown; folder_name?: unknown }[]>('/series')
+  return (id) => series.find((s) => s.mangaupdates_id === id)?.folder_name
+}, (folder) => basename(folder))
+
+// Kapowarr gives the whole path, and names it <Series>/Volume N (year): the last part alone says nothing
+const findComics = (account: Account) => findSeries(account, 'comic', async () => {
+  const volumes = await kapowarr().get<{ comicvine_id?: unknown; folder?: unknown }[]>('/volumes')
+  return (id) => {
+    const folder = volumes.find((v) => v.comicvine_id === id)?.folder
+    return typeof folder === 'string' && folder.startsWith(`${COMIC_ROOT}/`) ? folder.slice(COMIC_ROOT.length + 1).replace(/\/$/, '') : null
+  }
+}, (folder) => folder.replaceAll('/', ' '))
+
 /** What a device can get; the roots are replaced in tests. */
 export const KINDS: Record<string, Kind> = {
   ebook: { root: '/data/media/books', extension: '.epub', find: findEbooks },
   manga: { root: MANGA_ROOT, extension: '.cbz', find: findManga },
+  comic: { root: COMIC_ROOT, extension: '.cbz', find: findComics },
 }
 
 /** The real path of a library file, and what it was when checked; null for anything but a plain file of that kind inside its root, links followed. */
@@ -94,7 +115,7 @@ async function look(account: Account): Promise<Look> {
   const all = new Map<string, Found & { kind: string }>() // two Requests can have the same book
   let skipped: number | null = null
   for (const [kind, { find }] of Object.entries(KINDS)) {
-    // Mangarr being down holds up no ebooks
+    // Mangarr or Kapowarr being down holds up no ebooks
     await attempt(`device ${kind} files`, async () => {
       const { found, missing } = await find(account)
       for (const file of found) if (!all.has(`${kind}/${file.path}`)) all.set(`${kind}/${file.path}`, { ...file, kind })

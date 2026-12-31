@@ -2,7 +2,7 @@
 import type { RequestRow } from '../../lib/requests/actions.ts'
 import type { BookMedia, LogStep, MediaType, RequestStatus, Scope } from '../../lib/requests/rules.ts'
 
-export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast', music: 'Music', manga: 'Manga' }
+export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast', music: 'Music', manga: 'Manga', comic: 'Comic' }
 export const STATUS: Record<RequestStatus, string> = { requested: 'Requested', downloading: 'Downloading', available: 'Available' }
 
 export const searchType = (value: unknown): MediaType | 'all' => (isMediaType(value) ? value : 'all')
@@ -33,6 +33,8 @@ export function requestInput(form: FormData) {
   }
   if (id === null) return null
   if (mediaType === 'movie') return { mediaType, tmdbId: id } as const
+  // a ComicVine id has 9 digits at most
+  if (mediaType === 'comic') return id < 1e9 ? { mediaType, id } as const : null
   if (mediaType === 'podcast' || mediaType === 'manga') {
     // a MangaUpdates id has 15 digits at most
     if (mediaType === 'manga' && id >= 1e15) return null
@@ -82,7 +84,7 @@ export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author'
   MEDIA_TYPES[r.mediaType] + (r.seasons ? `, ${r.seasons.length === 1 ? 'Season' : 'Seasons'} ${r.seasons.join(', ')}` : '')
   + (r.author ? `, ${r.author}` : '') + (r.narrator ? `, read by ${r.narrator}` : '') + (r.books ? `, ${r.books.available} of ${r.books.total} books Available` : '')
   + (r.albums ? `, ${r.albums.available} of ${r.albums.total} ${r.albums.total === 1 ? 'album' : 'albums'} Available` : '')
-  + (r.chapters ? `, ${r.chapters.available} of ${r.chapters.total} chapters` : '')
+  + (r.chapters ? `, ${r.chapters.available} of ${r.chapters.total} ${r.mediaType === 'comic' ? 'issues' : 'chapters'}` : '')
 
 // --- The four stages a Requester follows
 
