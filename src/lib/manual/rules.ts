@@ -1,4 +1,5 @@
 // What a pasted magnet link or an uploaded file may be, without I/O. The upload box imports this too.
+import { words } from '../requests/bookrules.ts'
 import { isBook, type MediaType } from '../requests/rules.ts'
 
 // shortcut: Next's proxy keeps only the first 10 MB of a body. Larger chunks need src/proxy.ts to skip the upload route.
@@ -71,6 +72,32 @@ export function bookFolder(files: string[], type: 'audiobook' | 'ebook', accepte
   // ".unpack" is what LazyLibrarian calls its own copies, which it deletes
   if (!folders[0] || folders[0].includes('.unpack') || folders[0].split('/').includes('..')) return { refused: 'The torrent has no folder of its own that LazyLibrarian can read. Upload the file instead' }
   return { folder: folders[0] }
+}
+
+/**
+ * Which folder of a torrent LazyLibrarian picked, and then could not match, holds the book; null when none can be told.
+ * accepted: the extensions it files, best first. An audiobook spread over discs is the torrent's whole folder.
+ */
+export function unmatchedFolder(files: string[], type: 'audiobook' | 'ebook', accepted: string[], title: string): string | null {
+  const folderOf = (f: string) => f.split('/').slice(0, -1).join('/')
+  const all = [...new Set(files.filter((f) => accepted.includes(extension(f))).map(folderOf))]
+  // a file without a folder of its own lies among every other download
+  if (all.some((f) => !f || f.includes('.unpack') || f.split('/').includes('..'))) return null
+  if (all.length < 2) return all[0] ?? null
+  if (type === 'audiobook') {
+    const [root, ...more] = [...new Set(all.map((f) => f.split('/')[0]!))]
+    // with some files beside the discs, LazyLibrarian would file only those
+    return more.length || all.includes(root!) ? null : root!
+  }
+  // of several, only one that names the book: a pack can hold other books too
+  const wanted = words(title).split(' ').filter((w) => !['the', 'a', 'an', 'of', 'and', 'or', 'in', 'to'].includes(w))
+  return all.map((folder) => {
+    const inside = files.filter((f) => folderOf(f) === folder), named = words([...folder.split('/').slice(1), ...inside.map((f) => f.split('/').at(-1))].join(' ')).split(' ')
+    return {
+      folder, audio: inside.some((f) => AUDIO.includes(extension(f))), names: wanted.some((w) => named.includes(w)),
+      rank: Math.min(...inside.map((f) => accepted.indexOf(extension(f))).filter((i) => i >= 0)),
+    }
+  }).filter((c) => c.names && !c.audio).sort((a, b) => a.rank - b.rank || (a.folder < b.folder ? -1 : 1))[0]?.folder ?? null
 }
 
 // --- What Radarr or Sonarr makes of the files

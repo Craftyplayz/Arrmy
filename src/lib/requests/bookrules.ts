@@ -2,7 +2,7 @@
 
 export type Named = { title: string; author: string | null }
 
-const words = (text: string) =>
+export const words = (text: string) =>
   text.toLowerCase().normalize('NFKD').replace(/\p{M}|['’‘]/gu, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 const plain = (title: string) => words(title).replace(/^(the|an?) (?=.)/, '')
@@ -62,6 +62,9 @@ export function worthAsking(works: Work[], authorId: number, thisYear: number): 
 
 /** Whether a work starts ticked: an entry with a tiny part of the editions of the author's best-known book is mostly letters, extracts or a mistake. */
 export const wellKnown = (w: Work, all: Work[]) => w.editions * 200 >= Math.max(...all.map((x) => x.editions))
+
+/** What LazyLibrarian says of a finished download it could not file, as opposed to one that failed, or whose contents it turned down. */
+export const notMatched = (reason: string) => /^(matching|destination|metadata): /i.test(reason)
 
 /** releasesOn: a date, or null when it is out or nobody knows. */
 export const isOut = (releasesOn: string | null, now: number) => !releasesOn || Date.parse(releasesOn) <= now

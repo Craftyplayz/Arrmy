@@ -9,15 +9,15 @@ import { type BookType, lazylibrarian } from '../apps/lazylibrarian.ts'
 import { kavitaHas } from '../books/kavita.ts'
 import { workKey } from '../books/openlibrary.ts'
 import { db } from '../db.ts'
-import { endManual, fileBook, manualStep, refusal } from '../manual/import.ts'
+import { endManual, fileBook, manualStep, refusal, unmatchedAt } from '../manual/import.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
-import { isOut, type Named, sameBook } from './bookrules.ts'
+import { isOut, type Named, notMatched, sameBook } from './bookrules.ts'
 import {
   backoff, backoffRanOut, type BookMedia, ERROR_BACKOFF, GONE_AFTER, importStep, MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, PLEX_WAIT, type RequestFacts,
   SEARCH_BACKOFF,
 } from './rules.ts'
 import {
-  attempt, type BookRow, booksOf, checkSoon, closeStep, counts, type Download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock,
+  attempt, type BookRow, booksOf, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock,
   logMoment, openStep, openStepOf, patchStep, type RequestDbRow, requestRow, shared, updateBook, updateDownload, updateRequest,
 } from './store.ts'
 
@@ -153,10 +153,13 @@ export async function reconcileBooks(): Promise<void> {
   }
 }
 
+/** The same torrent failed for this book before, so it will again. Not when it only was not matched, before Arrmy could import such a one itself. */
+const spent = (b: BookRow, g: Grab) => !!g.hash && downloadsFor(b).some((d) => d.hash === g.hash && d.state === 'dead' && (d.path !== null || !notMatched(d.reason ?? '')))
+
 /** Takes on what LazyLibrarian grabbed, in a search of Arrmy's or by itself. */
 function adopt(r: BookRequest, b: BookRow, grabs: Grab[]) {
   for (const g of grabs) {
-    if (!['Snatched', 'Seeding'].includes(g.status) || downloadsFor(b).some((d) => d.guid === g.key && (isLive(d) || d.state === 'imported'))) continue
+    if (!['Snatched', 'Seeding'].includes(g.status) || downloadsFor(b).some((d) => d.guid === g.key && (isLive(d) || d.state === 'imported')) || spent(b, g)) continue
     const { lastInsertRowid } = db().prepare(`INSERT INTO downloads (request_id, state, hash, protocol, guid, title, indexer, size, items, grabbed_at)
       VALUES (?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(r.id, g.hash, g.hash ? 'torrent' : 'direct', g.key, g.title, g.indexer, g.size, JSON.stringify([b.id]), Date.now())
@@ -177,6 +180,7 @@ async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]
         continue
       }
       if (d.finished_at === null) finished(d.id, now, of(r, b))
+      if (d.path && d.import_tries) logMoment(r.id, 'import', `Arrmy filed it itself${of(r, b)}`, { release: d.title, note: 'LazyLibrarian could not match the download.' })
       updateDownload(d.id, { state: 'imported', progress: 1, ended_at: now })
       closeStep(r.id, 'import', {}, d.id)
     }
@@ -184,14 +188,22 @@ async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]
     if (b.problem !== 'not-shown') solved(b.id, 'It was filed')
     return
   }
-  for (const d of live) {
-    if (d.manual) {
+  for (let d of live) {
+    const g = mine.find((x) => x.key === d.guid && !FAILED.includes(x.status)) ?? mine.find((x) => x.key === d.guid)
+    if (!d.manual && d.path === null && d.hash && g && FAILED.includes(g.status) && notMatched(g.reason)) {
+      const path = await unmatchedAt(d, r.media_type, b.title)
+      if (path && d.finished_at === null) finished(d.id, now, of(r, b))
+      updateDownload(d.id, { path, ...(path && { import_tries: 0, import_tried_at: null, reason: null }) })
+      d = download(d.id)
+    }
+    if (d.manual || d.path) {
       const outcome = await manualStep(d, 'LazyLibrarian', async (due) => {
         if (!entry) return { refused: 'LazyLibrarian no longer knows the book' }
         // looked up again: it may have come into the library since the Admin gave this
         return await (await shelf(r.media_type))(b) ? { refused: OWNED } : fileBook(r.media_type, entry.id)(due)
       })
       if (outcome === 'gone') died(r, b, d, 'It was removed from qBittorrent')
+      else if (typeof outcome === 'object' && !d.manual) died(r, b, d, `${g?.reason ?? 'LazyLibrarian could not match it'}. Arrmy tried to import it: ${outcome.refused}`)
       else if (typeof outcome === 'object') {
         await endManual(d, outcome)
         const { summary, detail } = refusal(b.title, 'LazyLibrarian', d, outcome.refused)
@@ -199,7 +211,6 @@ async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]
       }
       continue
     }
-    const g = mine.find((x) => x.key === d.guid && !FAILED.includes(x.status)) ?? mine.find((x) => x.key === d.guid)
     if (g && RUNNING.includes(g.status)) await filing(r, b, d)
     else if (g || now - d.grabbed_at > GONE_AFTER) died(r, b, d, g?.reason ?? 'LazyLibrarian no longer knows this download')
   }
@@ -214,7 +225,7 @@ function died(r: BookRequest, b: BookRow, d: Download, reason: string) {
   updateDownload(d.id, { state: 'dead', reason, ended_at: now })
   endDownloadStep(d, now)
   closeStep(r.id, 'import', {}, d.id)
-  logMoment(r.id, 'swap', `The download failed, trying another${of(r, b)}`, { release: d.title, indexer: d.indexer, reason, ...(!d.manual && { note: 'LazyLibrarian will not pick it again.' }) })
+  logMoment(r.id, 'swap', `The download failed, trying another${of(r, b)}`, { release: d.title, indexer: d.indexer, reason, ...(!d.manual && { note: 'Arrmy will not wait for this torrent again.' }) })
   updateBook(b.id, { next_search_at: 0 })
 }
 

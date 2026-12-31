@@ -7,7 +7,7 @@ import { qbit } from '../apps/qbit.ts'
 import { appFor, appName, readTorrents } from '../requests/media.ts'
 import { type BookMedia, GONE_AFTER, importStep, type MediaType } from '../requests/rules.ts'
 import { checkSoon, closeStep, counts, type Download, download, openStepOf, patchStep, type RequestDbRow, updateDownload } from '../requests/store.ts'
-import { bookFolder, chooseFiles } from './rules.ts'
+import { bookFolder, chooseFiles, unmatchedFolder } from './rules.ts'
 import { clearUpload, putBack } from './uploads.ts'
 
 /** gone: its torrent was taken out of qBittorrent. */
@@ -130,16 +130,25 @@ export const fileVideo = (r: RequestDbRow, appId: number, hasFile: boolean, done
 export const acceptedBooks = async (type: BookMedia) =>
   (await lazylibrarian.readCFG('General', type === 'ebook' ? 'EBOOK_TYPE' : 'AUDIOBOOK_TYPE')).toLowerCase().split(/[\s,]+/).filter(Boolean)
 
+const filesOf = async (hash: string) => (await qbit.get<{ name: string }[]>('/torrents/files', { hash: hash.toLowerCase() })).map((f) => f.name)
+const inside = (savePath: string, folder: string) => `${savePath.replace(/\/$/, '')}/${folder}`
+
+/** Where a book lies in a finished torrent LazyLibrarian could not match; '' when there is nothing to import. */
+export async function unmatchedAt(d: Download, type: BookMedia, title: string): Promise<string> {
+  const t = await torrentAt(d)
+  const folder = t && unmatchedFolder(await filesOf(d.hash!), type, await acceptedBooks(type), title)
+  return folder ? inside(t.save_path!, folder) : ''
+}
+
 /** Has LazyLibrarian file it as this book. Whether it did shows in its list of books, which the loop reads. */
 export const fileBook = (type: BookMedia, bookId: string) => async (d: Download): Promise<Outcome> => {
   let dir = d.path
   if (!dir) {
     const t = await torrentAt(d)
     if (!t) return 'wait'
-    const files = await qbit.get<{ name: string }[]>('/torrents/files', { hash: d.hash!.toLowerCase() })
-    const found = bookFolder(files.map((f) => f.name), type, await acceptedBooks(type))
+    const found = bookFolder(await filesOf(d.hash!), type, await acceptedBooks(type))
     if ('refused' in found) return found
-    dir = `${t.save_path!.replace(/\/$/, '')}/${found.folder}`
+    dir = inside(t.save_path!, found.folder)
     updateDownload(d.id, { path: dir })
   }
   updateDownload(d.id, { import_tries: d.import_tries + 1, import_tried_at: Date.now() })

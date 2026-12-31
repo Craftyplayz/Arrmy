@@ -9,9 +9,10 @@ import { after, beforeEach, mock, test } from 'node:test'
 import type { Account } from '../src/lib/accounts.ts'
 import { auditLog } from '../src/lib/audit.ts'
 import { db } from '../src/lib/db.ts'
-import { bookFolder, chooseFiles, cleanMagnet, fits, magnetHash, safeName } from '../src/lib/manual/rules.ts'
+import { bookFolder, chooseFiles, cleanMagnet, fits, magnetHash, safeName, unmatchedFolder } from '../src/lib/manual/rules.ts'
 import { sweepUploads } from '../src/lib/manual/uploads.ts'
 import { listProblems } from '../src/lib/problems.ts'
+import { bookSearches } from '../src/lib/requests/books.ts'
 import { createRequest, getRequest, requestLog, tryAnotherRelease } from '../src/lib/requests/index.ts'
 import { checkSoon, tick } from '../src/lib/requests/loop.ts'
 import { booksOf, downloadsOf } from '../src/lib/requests/store.ts'
@@ -86,6 +87,8 @@ class World {
   deletes = 0
   books: any[] = []
   bookImports: string[] = []
+  grabs: any[] = []
+  searches = 0
   shelf: any[] = []
   arr = (tv: boolean) => ({ method, path, query, data }: Call): unknown => {
     const base = tv ? '/series' : '/movie'
@@ -149,7 +152,13 @@ class World {
   ll = ({ form }: Call): unknown => {
     const cmd = form.get('cmd')!, id = form.get('id')!
     if (cmd === 'getAllBooks') return this.books
-    if (cmd === 'getHistory') return []
+    if (cmd === 'getHistory') return this.grabs
+    if (cmd === 'queueBook') return 'OK'
+    if (cmd === 'searchBook') {
+      this.searches++ // the same torrent each time, from another indexer
+      this.grabs.push({ BookID: id, NZBurl: `u${this.searches}`, NZBtitle: 'Austen', NZBprov: `Idx${this.searches}`, NZBmode: 'torrent', AuxInfo: form.get('type'), DownloadID: HASH.toLowerCase(), Status: 'Snatched' })
+      return 'OK'
+    }
     if (cmd === 'readCFG') return form.get('name') === 'EBOOK_TYPE' ? '[epub, mobi, pdf]' : '[mp3, m4b]'
     if (cmd === 'addBook') return this.books.push({ BookID: id, BookName: id === 'OL1W' ? 'Emma' : 'Persuasion', AuthorName: 'Jane Austen', Status: 'Skipped', AudioStatus: 'Skipped' }), 'true'
     if (cmd === 'importBook') {
@@ -386,6 +395,61 @@ test('a book that came into the library meanwhile is not overwritten', async () 
   const [d] = downloadsOf(id)
   assert.deepEqual([d!.state, readdirSync(d!.path!)], ['dead', ['Emma.m4b']])
   assert.match(d!.reason!, /already has this book/)
+})
+
+test('the folder of a book LazyLibrarian could not match', () => {
+  const pick = (files: string[], type: 'ebook' | 'audiobook' = 'ebook') => unmatchedFolder(files, type, type === 'ebook' ? ['epub', 'mobi', 'pdf'] : ['mp3', 'm4b'], 'Frankenstein or The Modern Prometheus')
+  const editions = ['S/Frankenstein [ed. Robinson]/a.epub', 'S/Frankenstein [ed. Karbiener]/a.epub', 'S/Frankenstein [ed. Karbiener]/a.jpg', 'S/Frankenstein [ed. Abbot]/a.pdf']
+  assert.equal(pick(editions), 'S/Frankenstein [ed. Karbiener]')
+  assert.equal(pick(['S/any.pdf']), 'S')
+  assert.equal(pick(['S/A Last Man/a.epub', 'S/Frankenstein/a.pdf']), 'S/Frankenstein', 'not another book of a pack')
+  for (const files of [['a.epub'], ['S/a.txt'], ['S/Lodore/a.epub', 'S/Valperga/a.epub'], ['../a.epub']]) assert.equal(pick(files), null, files.join())
+  assert.equal(pick(['S/CD1/1.mp3', 'S/CD2/1.mp3'], 'audiobook'), 'S')
+  assert.equal(pick(['S/mp3/1.mp3', 'S/cover.jpg'], 'audiobook'), 'S/mp3')
+  assert.equal(pick(['S/intro.mp3', 'S/CD1/1.mp3'], 'audiobook'), null, 'only the intro would be filed')
+})
+
+/** LazyLibrarian grabbed a torrent of three editions, and its postprocessor could not match it. */
+async function unmatched() {
+  const { id } = await createRequest(admin, { mediaType: 'ebook', scope: 'title', id: 1 })
+  await bookSearches()
+  world.torrent({ category: 'books' })
+  world.torrentFiles = ['Austen/Emma [ed. B]/e.epub', 'Austen/Emma [ed. A]/e.epub', 'Austen/Emma [ed. C]/e.pdf']
+  world.finish()
+  Object.assign(world.grabs[0], { Status: 'Failed', DLResult: 'matching: No matches' })
+  return id
+}
+
+test('a finished book LazyLibrarian could not match is filed by Arrmy', async () => {
+  const id = await unmatched()
+  await round()
+  assert.deepEqual(world.bookImports, ['OL1W eBook /data/torrents/books/Austen/Emma [ed. A]'])
+  await round()
+  assert.deepEqual([downloadsOf(id).map((d) => d.state), world.bookImports.length, world.searches, world.deletes], [['imported'], 1, 1, 0])
+  assert.ok(labels(id).includes('Arrmy filed it itself'))
+  assert.ok(!labels(id).some((l) => /trying another/.test(l)))
+})
+
+test('when that fails too another is searched, and the same torrent again counts as nothing found', async () => {
+  const id = await unmatched()
+  world.imports = false
+  await round()
+  assert.equal(downloadsOf(id)[0]!.state, 'dead')
+  assert.ok(labels(id).some((l) => /trying another/.test(l)))
+  await bookSearches()
+  await round()
+  assert.deepEqual([world.searches, downloadsOf(id).length, world.bookImports.length], [2, 1, 1])
+  await bookSearches()
+  assert.equal(world.searches, 2, 'the backoff holds')
+  assert.equal(booksOf(id)[0]!.empty_searches, 1)
+  assert.deepEqual(listProblems().map((p) => p.kind), ['out-of-releases'])
+})
+
+test('a download that failed by itself is not imported', async () => {
+  const id = await unmatched()
+  world.grabs[0].DLResult = 'Austen extension exe'
+  await round()
+  assert.deepEqual([world.bookImports, downloadsOf(id)[0]!.state], [[], 'dead'])
 })
 
 test('an ebook magnet: a folder of its own, and what LazyLibrarian refuses is told and left alone', async () => {

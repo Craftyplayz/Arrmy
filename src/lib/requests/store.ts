@@ -20,7 +20,10 @@ export type Download = DownloadFacts & {
   best_seeders: number; best_peers: number; import_tries: number; import_tried_at: number | null; removing_at: number | null
   forced: number; blocklisted: number; reason: string | null; ended_at: number | null
   /** Given by the Admin. Arrmy never swaps or deletes a magnet's torrent. */
-  manual: 'magnet' | 'upload' | null; path: string | null; command: number | null
+  manual: 'magnet' | 'upload' | null
+  /** Where Arrmy imports it from. Of a book LazyLibrarian could not match: set once Arrmy looked, '' when there was nothing to import. */
+  path: string | null
+  command: number | null
 }
 
 export const requestRow = (id: number) => db().prepare('SELECT * FROM requests WHERE id = ?').get(id) as RequestDbRow | undefined
