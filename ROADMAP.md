@@ -40,6 +40,8 @@ Decided for the reset (2026-12-31): Tautulli's data is wiped; qBittorrent keeps 
 
 Defaults chosen: Prometheus keeps 30 days, Loki 14; updates at 04:30 server time, after the 04:00 backup.
 
+## Later stages
+
 3. Reorganising the existing media: nothing left to do for movies and TV, which were deleted. Audiobooks, ebooks and podcasts are reorganised in stage 4, by the Admin's decision.
 4. Audiobooks (with Editions), ebooks and podcasts, with Kavita and the shared accounts.
 5. Music.
