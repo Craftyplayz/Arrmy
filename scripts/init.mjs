@@ -56,6 +56,16 @@ download_dir = /data/usenet/incomplete
 complete_dir = /data/usenet/complete
 `
 
+// Login required from the first start; Tautulli hashes the password itself. Its own wizard then asks for the Plex sign-in.
+export const tautulliConfig = (username, password) => `[General]
+http_username = "${username}"
+http_password = "${password}"
+
+[PMS]
+pms_ip = plex
+pms_port = 32400
+`
+
 // Login required; the Wiring sets the username and password (together) through the API.
 export const bazarrConfig = (apiKey) => `---
 auth:
@@ -110,7 +120,7 @@ export function ensureDir(path, uid, gid) {
 }
 
 export function init(environment, { data = '/data', config = '/config' } = {}) {
-  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD']
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD']
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
@@ -119,7 +129,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
 
   for (const dir of ['torrents/movies', 'torrents/tv', 'usenet', 'media/movies', 'media/tv']) ensureDir(join(data, dir), uid, gid)
   // never plex or audiobookshelf: their data is kept as it is
-  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd']) ensureDir(join(config, app), uid, gid)
+  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'tautulli']) ensureDir(join(config, app), uid, gid)
 
   const files = {
     'radarr/config.xml': servarrConfig(environment.RADARR_API_KEY),
@@ -128,6 +138,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
     'qbittorrent/qBittorrent/qBittorrent.conf': qbitConf(environment.QBIT_PASSWORD),
     'sabnzbd/sabnzbd.ini': sabIni(environment.SABNZBD_API_KEY),
     'bazarr/config/config.yaml': bazarrConfig(environment.BAZARR_API_KEY),
+    'tautulli/config.ini': tautulliConfig(environment.ADMIN_USERNAME, environment.ADMIN_PASSWORD),
     'gluetun/auth/config.toml': gluetunAuth(environment.GLUETUN_API_KEY),
   }
   for (const [name, content] of Object.entries(files)) {

@@ -28,6 +28,8 @@ services:
       BAZARR_API_KEY: ${BAZARR_API_KEY}
       SABNZBD_API_KEY: ${SABNZBD_API_KEY}
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     volumes:
       - ${DATA_DIR:?}:/data
       - ${CONFIG_DIR:?}:/config
@@ -160,6 +162,16 @@ services:
       - ${DATA_DIR:?}:/data
     ports:
       - ${BAZARR_PORT:-7664}:6767
+    depends_on: *after-init
+
+  # Plex statistics: who watched what. init presets its login and Plex's address; its own wizard asks for the Plex sign-in.
+  tautulli:
+    <<: *linuxserver
+    image: lscr.io/linuxserver/tautulli:latest
+    volumes:
+      - ${CONFIG_DIR:?}/tautulli:/config
+    ports:
+      - ${TAUTULLI_PORT:-7660}:8181
     depends_on: *after-init
 
   # Usenet is a plain encrypted download with no peers, so it stays outside the VPN. Idle until a provider is added.

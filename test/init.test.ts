@@ -4,10 +4,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { bazarrConfig, gluetunAuth, init, qbitConf, sabIni, servarrConfig, writeNew } from '../scripts/init.mjs'
+import { bazarrConfig, gluetunAuth, init, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
 
 const keys = Object.fromEntries(
-  ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD'].map((n) => [n, `${n}-value`]),
+  ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD'].map((n) => [n, `${n}-value`]),
 )
 
 test('qBittorrent: 2 MB/s cap, seeds forever, VPN only, correct password hash', () => {
@@ -25,6 +25,7 @@ test('the other apps get their key and require a login', () => {
   assert.match(sabIni('k1'), /api_key = k1\n[\s\S]*complete_dir = \/data\/usenet\/complete/)
   assert.match(bazarrConfig('k1'), /type: form\n {2}apikey: "k1"/)
   assert.match(gluetunAuth('k1'), /apikey = "k1"/)
+  assert.match(tautulliConfig('me', 'pw'), /http_username = "me"\nhttp_password = "pw"/)
 })
 
 test('an existing file is never rewritten', () => {
