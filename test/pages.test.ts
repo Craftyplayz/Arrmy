@@ -47,6 +47,7 @@ test('the request form takes only plain ids, known Media Types and whole seasons
   const form = (entries: [string, string][]) => entries.reduce((f, [k, v]) => (f.append(k, v), f), new FormData())
   assert.deepEqual(requestInput(form([['mediaType', 'movie'], ['id', '603']])), { mediaType: 'movie', tmdbId: 603 })
   assert.deepEqual(requestInput(form([['mediaType', 'tv'], ['id', '5'], ['season', '1'], ['season', '2']])), { mediaType: 'tv', tvdbId: 5, seasons: [1, 2] })
+  assert.deepEqual(requestInput(form([['mediaType', 'tv'], ['id', '5'], ['season', '1'], ['follow', 'yes']])), { mediaType: 'tv', tvdbId: 5, seasons: [1], follow: true })
   assert.equal(requestInput(form([['mediaType', 'book'], ['id', '1']])), null)
   assert.equal(requestInput(form([['mediaType', 'tv'], ['id', '1'], ['season', '1.5']])), null)
   for (const bad of ['0', '-1', '1e3', ' 1', '', '99999999999999999999', null]) assert.equal(positiveId(bad), null)

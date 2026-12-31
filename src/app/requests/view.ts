@@ -55,7 +55,8 @@ export function requestInput(form: FormData) {
   if (mediaType !== 'tv') return null
   const seasons = form.getAll('season')
   if (!seasons.every((s) => typeof s === 'string' && /^\d{1,4}$/.test(s))) return null
-  return { mediaType, tvdbId: id, seasons: seasons.map(Number) } as const
+  // follow: every season, and the ones that come out later
+  return { mediaType, tvdbId: id, seasons: seasons.map(Number), ...(form.get('follow') === 'yes' && { follow: true }) } as const
 }
 
 /** A show's seasons split into those already requested and those that can still be. Specials start unticked. */

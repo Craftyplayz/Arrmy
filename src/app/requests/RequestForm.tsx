@@ -4,7 +4,8 @@ import type { BookMedia, MediaType, Scope } from '../../lib/requests/rules.ts'
 import { ActionForm } from '../sign-in/ActionForm.tsx'
 import { requestAction } from './actions.ts'
 import { AllNone } from './AllNone.tsx'
-import { seasonChoices, seasonName } from './view.ts'
+import { Seasons, SeasonsMenu } from './Seasons.tsx'
+import { seasonChoices } from './view.ts'
 
 /** The books of a series or author that are not requested yet. */
 export function BookForm({ mediaType, scope, id, group, narrators }: {
@@ -102,22 +103,23 @@ export function RequestForm({ mediaType, id, title, seasons, requested, term }: 
 }) {
   const choices = seasonChoices(seasons ?? [], requested)
   if (mediaType === 'tv' && !choices.open.length) return null
+  // a show's button opens a menu of its seasons; the Request is made by the button in it
+  if (mediaType === 'tv') return (
+    <div className="block">
+      <SeasonsMenu button={requested ? 'Add seasons' : 'Request'} title={title}>
+        <ActionForm button="btn go" action={requestAction} submit={requested ? 'Add seasons' : 'Request'}>
+          <input type="hidden" name="mediaType" value={mediaType} />
+          <input type="hidden" name="id" value={id} />
+          <Seasons open={choices.open} requested={choices.requested} all={!requested} />
+        </ActionForm>
+      </SeasonsMenu>
+    </div>
+  )
   return (
-    <ActionForm className="block" button="btn go" action={requestAction} submit={requested ? 'Add seasons' : 'Request'}>
+    <ActionForm className="block" button="btn go" action={requestAction} submit="Request">
       <input type="hidden" name="mediaType" value={mediaType} />
       <input type="hidden" name="id" value={id} />
       {term !== undefined && <input type="hidden" name="term" value={term} />}
-      {mediaType === 'tv' && (
-        <fieldset>
-          <legend>{requested ? 'More seasons of' : 'Seasons of'} {title}</legend>
-          {choices.open.length > 2 && <AllNone />}
-          <div className="seasons">
-            {choices.open.map(({ season, ticked }) => (
-              <label key={season}><input type="checkbox" name="season" value={season} defaultChecked={ticked} />{seasonName(season)}</label>
-            ))}
-          </div>
-        </fieldset>
-      )}
     </ActionForm>
   )
 }

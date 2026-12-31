@@ -440,3 +440,23 @@ td.wrap { min-width: 160px; }
 .admin-view > summary:hover, .admin-view > summary:focus-visible, .admin-view[open] > summary { opacity: 1; text-decoration: none; }
 .admin-view > summary::before { display: none; }
 @media (min-width: 900px) { .admin-view > summary { bottom: 16px; right: 16px; } }
+
+/* the menu a show's Request button opens: its seasons, each with a switch */
+.menu { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid #2b2b30; border-radius: var(--r); background: #141416; color: var(--text); box-shadow: 0 24px 80px #000; }
+.menu::backdrop { background: rgb(0 0 0 / .72); }
+.menu-in { padding: 20px; }
+.menu-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 14px; }
+.menu-h h2 { font-size: 24px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; }
+.menu-h p { margin-top: 2px; color: var(--soft); }
+.picks { list-style: none; border: 1px solid #2b2b30; border-radius: var(--r-sm); overflow: hidden; }
+.picks li + li { border-top: 1px solid #2b2b30; }
+.picks li:first-child { background: var(--raise); }
+.picks label, .picks p { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 56px; padding: 8px 14px; cursor: pointer; }
+.picks p { cursor: default; padding-left: 72px; }
+.picks span { color: var(--soft); font-size: 14.5px; }
+.picks li:not(:first-child) span { margin-left: auto; }
+.menu .go { width: 100%; margin-top: 18px; }
+input.switch { appearance: none; flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; background: #4a4a51; cursor: pointer; transition: background .15s; }
+input.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+input.switch:checked { background: var(--amber); }
+input.switch:checked::after { transform: translateX(18px); background: var(--on-amber); }
