@@ -219,6 +219,7 @@ services:
   # Manga: Mangarr finds chapters on manga sites and through Prowlarr, and files CBZ into media/comics/manga. Its login and
   # key come from these variables, so it asks for them from the first start. Pinned to one build: a young app, whose newest
   # release (v0.2.0) is much older. In gluetun's network: it downloads from manga sites itself and ignores proxy settings.
+  # No container name resolves in there.
   mangarr:
     <<: *linuxserver
     image: kirantheram/mangarr:sha-9ad2bc0

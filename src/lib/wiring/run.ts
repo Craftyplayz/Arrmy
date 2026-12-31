@@ -26,7 +26,7 @@ const STEPS: [string, () => Promise<void>][] = [
   ['lazylibrarian', lazylibrarian],
   ['prowlarr', prowlarr],
   ['indexers', indexers],
-  ['mangarr', mangarr], // after the indexers: it copies them from Prowlarr
+  ['mangarr', mangarr],
 ]
 
 /** Runs every step, whatever the others did; true if all succeeded. */

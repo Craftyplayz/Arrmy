@@ -20,7 +20,7 @@ import { wiringStatus } from '../src/lib/wiring/status.ts'
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 Object.assign(process.env, {
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', ADMIN_USERNAME: 'admin', ADMIN_PASSWORD: 'pw',
-  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', PROWLARR_API_KEY: 'pk', LIDARR_API_KEY: 'lk', SABNZBD_API_KEY: 'sk',
+  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', LIDARR_API_KEY: 'lk', SABNZBD_API_KEY: 'sk',
 })
 const servers: Server[] = []
 after(() => {
@@ -222,10 +222,10 @@ test('Lidarr: lossless first, albums and EPs only, then nothing more to write', 
   assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
 })
 
-test('Mangarr: root folder, qBittorrent and Prowlarr are set once, and a new password again', async () => {
+test('Mangarr: root folder, qBittorrent and Nyaa are set once, Prowlarr is disconnected, and a new password is given again', async () => {
   const settings: Record<string, string> = { qbittorrent_url: 'http://localhost:8080', qbittorrent_category: 'mangarr', qbittorrent_password: '' }
   const folders: { path: string }[] = []
-  let given = '', prowlarr = { connected: false, url: '', error: '', indexers: [] as unknown[] }
+  let given = '', prowlarr = { connected: true }
   const calls: Call[] = []
   process.env.MANGARR_URL = await serve(({ method, path, body }) => {
     const data = body ? JSON.parse(body) : undefined
@@ -240,15 +240,15 @@ test('Mangarr: root folder, qBittorrent and Prowlarr are set once, and a new pas
       }
       return settings
     }
-    if (method === 'PUT') prowlarr = { connected: true, url: data.url, error: '', indexers: [{}] }
+    if (method === 'DELETE') prowlarr = { connected: false }
     return prowlarr
   }, calls)
   const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
 
   await mangarr()
-  assert.deepEqual(writes(), ['POST /api/v1/rootfolders', 'PUT /api/v1/settings', 'PUT /api/v1/prowlarr'])
+  assert.deepEqual(writes(), ['POST /api/v1/rootfolders', 'PUT /api/v1/settings', 'DELETE /api/v1/prowlarr'])
   assert.equal(folders[0]!.path, '/data/media/comics/manga')
-  assert.deepEqual([settings.qbittorrent_enabled, settings.qbittorrent_category, settings.downloads_dir, settings.import_mode, given], ['true', 'manga', '/data/torrents', 'hardlink', 'qpw'])
+  assert.deepEqual([settings.qbittorrent_enabled, settings.qbittorrent_url, settings.qbittorrent_category, settings.downloads_dir, settings.import_mode, settings.source_nyaa_enabled, given], ['true', 'http://127.0.0.1:8080', 'manga', '/data/torrents', 'hardlink', 'true', 'qpw'])
 
   calls.length = 0
   await mangarr()
