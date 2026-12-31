@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { allowed, isPicture, sized } from '../src/lib/imgrules.ts'
 
 test('only https addresses on the known art sites are fetched', () => {
-  for (const ok of ['https://image.tmdb.org/t/p/w500/a.jpg', 'https://artworks.thetvdb.com/banners/x.jpg', 'https://ia800100.us.archive.org/1/items/x.jpg', 'https://archive.org/download/x/a.jpg', 'https://is1-ssl.mzstatic.com/image/a.jpg'])
+  for (const ok of ['https://image.tmdb.org/t/p/w500/a.jpg', 'https://artworks.thetvdb.com/banners/x.jpg', 'https://ia800100.us.archive.org/1/items/x.jpg', 'https://archive.org/download/x/a.jpg', 'https://comicvine.gamespot.com/a/uploads/scale_medium/1/a.jpg', 'https://is1-ssl.mzstatic.com/image/a.jpg'])
     assert.ok(allowed(ok), ok)
   for (const bad of [
     '', null, 'nonsense', 'http://image.tmdb.org/a.jpg', 'https://image.tmdb.org:8443/a.jpg', 'https://user@image.tmdb.org/a.jpg',

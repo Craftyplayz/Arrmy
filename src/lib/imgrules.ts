@@ -4,7 +4,7 @@
  * Of archive.org only its download servers: the rest of it holds anyone's uploads and copies of other sites. */
 const HOSTS = [
   /^image\.tmdb\.org$/, /^artworks\.thetvdb\.com$/, /^covers\.openlibrary\.org$/, /^archive\.org$/, /^[a-z0-9-]+\.(us|ca)\.archive\.org$/, /(^|\.)mzstatic\.com$/,
-  /^cdn\.mangaupdates\.com$/, /^imagecache\.lidarr\.audio$/, /^assets\.fanart\.tv$/, /^coverartarchive\.org$/, /^assets\.hardcover\.app$/,
+  /^cdn\.mangaupdates\.com$/, /^imagecache\.lidarr\.audio$/, /^assets\.fanart\.tv$/, /^coverartarchive\.org$/, /^assets\.hardcover\.app$/, /^comicvine\.gamespot\.com$/,
 ]
 
 /** The address when it is one of those sites over plain https, or null. */
