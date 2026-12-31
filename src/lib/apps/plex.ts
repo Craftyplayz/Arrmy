@@ -11,16 +11,23 @@ export async function plexVersion(timeout?: number): Promise<string | null> {
 const plex = async (path: string): Promise<any> =>
   (await body<any>(await http('plex', env.PLEX_URL + path, { headers: { Accept: 'application/json', 'X-Plex-Token': env.PLEX_TOKEN ?? '' } })))?.MediaContainer
 
-const sections = async (type: 'movie' | 'tv'): Promise<any[]> =>
-  ((await plex('/library/sections'))?.Directory ?? []).filter((s: any) => s.type === (type === 'movie' ? 'movie' : 'show'))
+type Kind = 'movie' | 'tv' | 'music'
+const SECTION: Record<Kind, string> = { movie: 'movie', tv: 'show', music: 'artist' }
+const sections = async (type: Kind): Promise<any[]> =>
+  ((await plex('/library/sections'))?.Directory ?? []).filter((s: any) => s.type === SECTION[type])
 
 const filesIn = (item: any): string[] => (item.Media ?? []).flatMap((m: any) => (m.Part ?? []).map((p: any) => p.file))
 
-/** Whether Plex shows the movie, or every one of these episodes. Matched by TMDB or TVDB id, or by the file itself. */
-export async function plexHas(type: 'movie' | 'tv', id: number, wanted: { season: number | null; number: number | null; file: string | null }[]): Promise<boolean> {
+/** Whether Plex shows the movie, or every one of these episodes or tracks. Matched by TMDB or TVDB id, or by the file itself. */
+export async function plexHas(type: Kind, id: number, wanted: { season: number | null; number: number | null; file: string | null }[]): Promise<boolean> {
   const guid = `${type === 'movie' ? 'tmdb' : 'tvdb'}://${id}`
   const files = new Set<string>(), episodes = new Set<string>()
   for (const section of await sections(type)) {
+    // shortcut: every track of the library, matched by file alone (Plex shares no id with Lidarr); page it if a big library makes this slow
+    if (type === 'music') {
+      for (const file of ((await plex(`/library/sections/${section.key}/all?type=10`))?.Metadata ?? []).flatMap(filesIn)) files.add(file)
+      continue
+    }
     const items: any[] = (await plex(`/library/sections/${section.key}/all?type=${type === 'movie' ? 1 : 2}&includeGuids=1`))?.Metadata ?? []
     const matches = items.filter((i) => i.Guid?.some((g: any) => g.id === guid))
     if (type === 'movie') {
@@ -36,7 +43,7 @@ export async function plexHas(type: 'movie' | 'tv', id: number, wanted: { season
   return wanted.length > 0 && wanted.every((w) => (w.file !== null && files.has(w.file)) || episodes.has(`${w.season}x${w.number}`))
 }
 
-/** Asks Plex to look for new files in its movie or show libraries. */
-export async function plexScan(type: 'movie' | 'tv'): Promise<void> {
+/** Asks Plex to look for new files in its movie, show or music libraries. */
+export async function plexScan(type: Kind): Promise<void> {
   for (const section of await sections(type)) await plex(`/library/sections/${section.key}/refresh`)
 }

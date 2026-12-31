@@ -55,6 +55,7 @@ export const env = {
   /** An admin's API key. Without it Arrmy cannot tell which audiobooks exist, so none is downloaded. */
   get ABS_API_KEY() { return opt('ABS_API_KEY') },
   get OPENLIBRARY_URL() { return or('OPENLIBRARY_URL', 'https://openlibrary.org') },
+  get MUSICBRAINZ_URL() { return or('MUSICBRAINZ_URL', 'https://musicbrainz.org') },
   /** Without it a whole series cannot be requested. */
   get HARDCOVER_TOKEN() { return opt('HARDCOVER_TOKEN') },
   get HARDCOVER_URL() { return or('HARDCOVER_URL', 'https://api.hardcover.app/v1/graphql') },

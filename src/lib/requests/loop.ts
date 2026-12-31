@@ -24,7 +24,7 @@ import {
   MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch,
 } from './rules.ts'
 import {
-  attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
+  albumsOf, attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
   requestRow, seasonsOf, shared, updateDownload, updateRequest,
 } from './store.ts'
 
@@ -43,6 +43,7 @@ export function startRequests(): void {
     for (;;) {
       await attempt('loop', tick)
       void attempt('searches', searches)
+      void attempt('music searches', musicSearches)
       void attempt('book searches', bookSearches)
       await new Promise<void>((ok) => void setTimeout(ok, TICK).unref())
     }
@@ -193,10 +194,10 @@ function died(d: Download) {
 
 export async function reconcile(): Promise<void> {
   // not added yet: that is the search's first step
-  const ids = new Set(db().prepare(`SELECT id FROM requests r WHERE added = 1 AND media_type IN ('movie', 'tv') AND (available_at IS NULL OR next_search_at IS NOT NULL
+  const ids = new Set(db().prepare(`SELECT id FROM requests r WHERE added = 1 AND media_type IN ('movie', 'tv', 'music') AND (available_at IS NULL OR next_search_at IS NOT NULL
     OR EXISTS (SELECT 1 FROM downloads WHERE request_id = r.id AND state IN ('grabbing', 'active', 'removing')))`).all().map((r) => r.id as number))
   // downloads the apps started by themselves for Available Requests: upgrades and new episodes
-  for (const type of ['movie', 'tv'] as const) {
+  for (const type of ['movie', 'tv', 'music'] as const) {
     if (!db().prepare('SELECT 1 FROM requests WHERE media_type = ? AND available_at IS NOT NULL').get(type)) continue
     await attempt(`${appName(type)} queue`, async () => {
       for (const { appId } of await readQueue(type)) {
@@ -238,6 +239,11 @@ async function look(id: number): Promise<Seen | null> {
   const ours = new Set(media.items.map((i) => i.id))
   const queue = (await readQueue(r.media_type)).filter((q) => ours.has(q.itemId))
   if (r.app_id !== media.appId) updateRequest(id, { app_id: media.appId })
+  if (media.albums) {
+    // read again: more albums may have been asked for meanwhile
+    const read = new Map(media.albums.map((a) => [a.mbid, a]))
+    updateRequest(id, { albums: JSON.stringify(albumsOf(requestRow(id)!).map((a) => read.get(a.mbid) ?? a)) })
+  }
   const live = () => downloadsOf(id).filter(isLive)
   if (live().length || queue.length) {
     const history = await readHistory(r.media_type, media.appId)
@@ -250,7 +256,12 @@ async function look(id: number): Promise<Seen | null> {
     }
   }
 
-  const { phase, uncovered, releasesOn } = phaseOf(media.items, new Set(live().flatMap(itemsOf)))
+  let { phase, uncovered, releasesOn } = phaseOf(media.items, new Set(live().flatMap(itemsOf)))
+  // a show is Available without the episodes still to come, but chosen albums all have to be in
+  const later = r.media_type === 'music' && phase === 'imported' ? media.items.filter((i) => !i.hasFile) : []
+  if (later.length) [phase, releasesOn] = ['unreleased', later.flatMap((i) => i.airsOn ?? []).sort()[0] ?? null]
+  // nor is it Available while Lidarr lacks one of them; there is nothing to search for it
+  if (media.unlisted && (phase === 'imported' || !media.items.length)) phase = 'covered'
   updateRequest(id, { phase, releases_on: releasesOn })
   if (r.available_at !== null && phase !== 'missing') updateRequest(id, { next_search_at: null })
   if (phase === 'imported' && r.phase !== 'imported' && !db().prepare("SELECT 1 FROM request_steps WHERE request_id = ? AND kind = 'import' AND started_at >= ?").get(id, r.asked_at)) {
@@ -265,6 +276,11 @@ function confirmGrabs(rows: Download[], history: HistoryItem[]) {
     const grabbed = history.find((h) => h.event === 'grabbed' && h.hash && h.at >= d.grabbed_at - 5_000 && ((h.guid && h.guid === d.guid) || h.title === d.title))
     if (grabbed) {
       updateDownload(d.id, { state: 'active', hash: grabbed.hash })
+      // a discography brings more albums than the one searched: Lidarr's history names them all
+      if (requestRow(d.request_id)?.media_type === 'music') {
+        const all = history.filter((h) => h.event === 'grabbed' && h.hash === grabbed.hash).map((h) => h.itemId)
+        updateDownload(d.id, { items: JSON.stringify([...new Set([...itemsOf(d), ...all])]) })
+      }
       closeStep(d.request_id, 'grab', {}, d.id)
       openStep(d.request_id, 'download', 'Downloading', { release: d.title }, d.id)
     } else if (Date.now() - d.grabbed_at > GRAB_TIMEOUT) {
@@ -382,23 +398,30 @@ function available(r: RequestDbRow, note?: string) {
 
 // --- Searches
 
-/** Searches every Request that is due, one after the other. */
-export async function searches(): Promise<void> {
+/** Searches every movie and show Request that is due, one after the other. */
+export const searches = () => searchDue('searching', "<>")
+/** Music beside them: one Request can have hundreds of albums, each a search of minutes. */
+export const musicSearches = () => searchDue('searchingMusic', '=')
+
+async function searchDue(lane: 'searching' | 'searchingMusic', is: '=' | '<>'): Promise<void> {
   const state = shared()
-  if (state.searching) return
-  state.searching = true
+  if (state[lane]) return
+  state[lane] = true
   try {
-    const due = db().prepare("SELECT id FROM requests WHERE removing = 0 AND (phase = 'missing' OR added = 0) AND next_search_at <= ? ORDER BY next_search_at, id").all(Date.now())
+    const due = db().prepare(`SELECT id FROM requests WHERE media_type ${is} 'music' AND removing = 0 AND (phase = 'missing' OR added = 0) AND next_search_at <= ? ORDER BY next_search_at, id`).all(Date.now())
     for (const { id } of due) await attempt(`search for request ${id}`, () => searchRequest(id as number))
   } finally {
-    state.searching = false
+    state[lane] = false
   }
 }
 
+/** How many albums of one Request are searched before the next Request has its turn. */
+const ALBUMS_A_TURN = 3
+
 async function add(r: RequestDbRow) {
-  await ensureAdded(r)
-  // seasons asked for meanwhile still need it
-  db().prepare('UPDATE requests SET added = 1 WHERE id = ? AND seasons IS ?').run(r.id, r.seasons)
+  if (!(await ensureAdded(r))) return
+  // seasons or albums asked for meanwhile still need it
+  db().prepare('UPDATE requests SET added = 1 WHERE id = ? AND seasons IS ? AND asked_at = ?').run(r.id, r.seasons, r.asked_at)
 }
 
 function searchFailed(id: number, error: unknown, always = false) {
@@ -427,13 +450,23 @@ async function searchRequest(id: number): Promise<void> {
   } catch (error) {
     return searchFailed(id, error)
   }
-  // null right after adding a show: Sonarr is still fetching its episodes
+  // null right after adding a show or an artist: Sonarr or Lidarr is still fetching what is in it
   if (!seen) return updateRequest(id, { next_search_at: Date.now() + 15_000 })
   if (seen.phase !== 'missing') return
 
   let empty = false
   let refused: unknown
-  for (const season of new Set(seen.uncovered.map((i) => i.season))) {
+  let seasons = [...new Set(seen.uncovered.map((i) => i.season))]
+  // albums take turns: what is left of this round is kept in memory, and the Request goes to the back of the line
+  const { rounds } = shared(), asked = requestRow(id)
+  if (!asked) return
+  const music = asked.media_type === 'music'
+  let round = rounds.get(id)
+  if (music) {
+    if (round?.asked !== asked.asked_at) rounds.set(id, round = { asked: asked.asked_at, left: [...seasons] as number[], empty: false })
+    seasons = round.left.splice(0, ALBUMS_A_TURN).filter((album) => seasons.includes(album))
+  }
+  for (const season of seasons) {
     let releases: Release[]
     try {
       releases = await searchFor(id, seen.media, season)
@@ -447,6 +480,12 @@ async function searchRequest(id: number): Promise<void> {
     if (result === 'empty') empty = true
     if (result instanceof Error) refused = result
   }
+  if (round && music) {
+    round.empty ||= empty
+    if (!refused && round.left.length) return updateRequest(id, { next_search_at: Date.now() })
+    empty = round.empty
+    rounds.delete(id)
+  }
   if (refused) return searchFailed(id, refused, true)
 
   const r = requestRow(id)
@@ -457,10 +496,14 @@ async function searchRequest(id: number): Promise<void> {
   resolveProblemsOf(id, 'The search works again', { kind: 'search-failing' })
 }
 
+/** A season of a show, or an album by its Lidarr id. */
+const partOf = (r: RequestDbRow, season: number) =>
+  r.media_type === 'music' ? albumsOf(r).find((a) => a.id === season)?.title ?? 'an album' : `season ${season}`
+
 /** Asks the app for every release and logs all of them with why each was turned down. */
 export async function searchFor(id: number, media: Media, season: number | null): Promise<Release[]> {
   const r = requestRow(id)!
-  const step = openStep(id, 'search', season === null ? 'Searching for a release' : `Searching for a release of season ${season}`)
+  const step = openStep(id, 'search', season === null ? 'Searching for a release' : `Searching for a release of ${partOf(r, season)}`)
   try {
     const releases = markTried(await readReleases(r.media_type, media.appId, season), downloadsOf(id), Date.now())
     const acceptable = releases.filter((x) => x.acceptable).length
@@ -498,7 +541,7 @@ async function grabBest(id: number, season: number | null, releases: Release[]):
   // only when the whole backoff found nothing. Only released titles are ever searched.
   const tried = downloadsOf(id).filter((d) => !d.manual && ['dead', 'refused'].includes(d.state) && d.ended_at && itemsOf(d).some((i) => needed.has(i)))
   if (r.available_at !== null) return 'empty'
-  const what = `${r.title}${season === null ? '' : ` season ${season}`}`
+  const what = `${r.title}${season === null ? '' : ` ${partOf(r, season)}`}`
   const lastSearch = { found: releases.length, turnedDown: commonestReasons(releases, 5) }
   if (tried.length) {
     openProblem('out-of-releases', `Every acceptable release of ${what} was tried and none worked`,
@@ -545,8 +588,8 @@ export async function ready(id: number): Promise<{ media: Media; seasons: (numbe
     if (!r || r.removing) throw new Error('That Request no longer exists.')
     await add(r)
     const seen = await look(id)
-    if (!seen) throw new Error('Sonarr is still loading this show. Try again in a minute.')
+    if (!seen) throw new Error(r.media_type === 'music' ? 'Lidarr is still loading this artist. Try again in a minute.' : 'Sonarr is still loading this show. Try again in a minute.')
     const missing = [...new Set(seen.uncovered.map((i) => i.season))]
-    return { media: seen.media, seasons: missing.length ? missing : seasonsOf(r) ?? [null] }
+    return { media: seen.media, seasons: missing.length ? missing : seasonsOf(r) ?? (r.media_type === 'music' ? seen.media.items.map((i) => i.season) : [null]) }
   })
 }

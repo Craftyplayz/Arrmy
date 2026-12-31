@@ -1,6 +1,6 @@
 // Every decision about a Request, without I/O.
-export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook' | 'podcast'
-/** Filled through LazyLibrarian; the other two through Radarr and Sonarr. */
+export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook' | 'podcast' | 'music'
+/** Filled through LazyLibrarian; movies, TV and music through Radarr, Sonarr and Lidarr. */
 export type BookMedia = 'audiobook' | 'ebook'
 export const isBook = (type: unknown): type is BookMedia => type === 'audiobook' || type === 'ebook'
 /** What a book Request asks for: one book, a series, or everything by an author. */
@@ -38,7 +38,7 @@ export const REFUSED_FOR = DAY
 /** In one search, give up after this many releases could not be fetched. */
 export const MAX_REFUSALS = 5
 
-export const CATEGORY: Record<MediaType, string> = { movie: 'movies', tv: 'tv', audiobook: 'books', ebook: 'books', podcast: '' }
+export const CATEGORY: Record<MediaType, string> = { movie: 'movies', tv: 'tv', audiobook: 'books', ebook: 'books', podcast: '', music: 'music' }
 
 /** The wait after the nth in a row (from 1). */
 export const backoff = (waits: number[], n: number) => waits[Math.min(Math.max(n, 1), waits.length) - 1]
@@ -51,7 +51,7 @@ export const backoffRanOut = (emptySearches: number) => emptySearches > SEARCH_B
 export type Release = {
   guid: string; indexerId: number; title: string; indexer: string; size: number; quality: string
   languages: string[]; seeders: number | null; peers: number | null; protocol: string; infoHash: string | null
-  /** The episode ids it brings; for a movie its id. Radarr's or Sonarr's own. */
+  /** The episode or album ids it brings; for a movie its id. The app's own. */
   items: number[]
   acceptable: boolean
   /** Why it was turned down, by the app or because it was tried already. */

@@ -6,6 +6,7 @@ import { audit } from '../audit.ts'
 import { db } from '../db.ts'
 import { discordReady } from '../discord/rest.ts'
 import { getRequest, removeRequest } from '../requests/index.ts'
+import { albumsOf, requestRow } from '../requests/store.ts'
 import { code, size } from './rules.ts'
 import { addAsk, type Ask, pendingAsks, setOutcome } from './store.ts'
 
@@ -32,7 +33,12 @@ async function look(action: Ask['action'], target: string): Promise<{ name: stri
     if (!request) throw new Error('That Request no longer exists')
     // the seasons are part of the name: ones added after the question must not be deleted with it
     const seasons = request.seasons ? `, seasons ${request.seasons.toSorted((a, b) => a - b).join(', ')}` : ''
-    const name = `${request.title} (${request.year ?? 'no year'})${seasons}`
+    // the albums too, for the same reason
+    // their number first: a long list is cut off in Discord
+    const albums = request.mediaType === 'music' ? albumsOf(requestRow(request.id)!).map((a) => a.title) : []
+    const name = request.mediaType === 'music'
+      ? `${request.title}, ${albums.length} ${albums.length === 1 ? 'album' : 'albums'}: ${albums.join(', ')}`
+      : `${request.title} (${request.year ?? 'no year'})${seasons}`
     // a book Request's files stay: Remove only stops it
     return { name, text: `Remove the Request for ${code(name)}, ${['audiobook', 'ebook', 'podcast'].includes(request.mediaType) ? 'leaving its files where they are' : 'with every file it brought'}.` }
   }

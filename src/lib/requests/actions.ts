@@ -18,19 +18,22 @@ import { bookFacts, forgetBooks, markOwned, PLACE, searchBooksNow } from './book
 import { narratorKey } from './editionrules.ts'
 import { seriesOf } from './editions.ts'
 import { checkSoon, grab, ready, remove, searchFor } from './loop.ts'
-import { appFor, connection, deleteTorrents, lookup, lookupOne, readQueue, readTorrents, type Title } from './media.ts'
+import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, readQueue, readTorrents, type Title } from './media.ts'
+import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
   type BookMedia, CATEGORY, isBook, type LogStep, type MediaType, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
 import {
-  allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
+  type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
 } from './store.ts'
 
 export type RequestRow = {
   id: number; mediaType: MediaType; title: string; year: number | null; poster: string | null; seasons: number[] | null
   /** Of a book Request; books only when it asks for a series or author. */
   author: string | null; narrator: string | null; books: { available: number; total: number } | null
+  /** Of a music Request. */
+  albums: { available: number; total: number } | null
   status: RequestStatus; percent: number | null; requestedBy: string; requestedAt: string; availableAt: string | null
   /** Safe for a Requester: no release names, no reasons from the apps. stuck() says more. */
   stuckReason: string | null
@@ -38,7 +41,7 @@ export type RequestRow = {
   waiting: string | null
 }
 export type SearchResult = Title & { request: { id: number; status: RequestStatus; percent: number | null; seasons: number[] | null } | null }
-export type Suggestion = Pick<Title, 'mediaType' | 'title' | 'year' | 'poster' | 'tmdbId' | 'tvdbId' | 'workId'>
+export type Suggestion = Pick<Title, 'mediaType' | 'title' | 'year' | 'poster' | 'tmdbId' | 'tvdbId' | 'workId' | 'mbid' | 'albumMbid'>
 export { findGroups }
 
 // --- Search
@@ -63,6 +66,7 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
   const works = types.some(isBook) ? searchWorks(text).then(notSpinoffs) : Promise.resolve([])
   const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, type === 'all' ? 10 : 30).map((w) => bookTitle(t, w)))
     : t === 'podcast' ? findPodcasts(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(podcastTitle))
+    : t === 'music' ? findMusic(text).then((list) => list.slice(0, type === 'all' ? 10 : 30))
     : lookup(t, text)).catch((error) => {
     console.error(`[requests] ${(error as Error).message}`)
     return []
@@ -78,13 +82,19 @@ function withRequest(title: Title): SearchResult {
     const downloads = book ? downloadsOf(book.request_id).filter((d) => itemsOf(d).includes(book.id)) : []
     return { ...title, request: book ? { id: book.request_id, status: statusOf(book.available_at, downloads), percent: null, seasons: null } : null }
   }
+  if (title.mediaType === 'music') {
+    const artist = artistRow(title.mbid!)
+    // an album that was not chosen is not requested, whatever else of the artist is
+    const found = artist && (!title.albumMbid || albumsOf(artist).some((a) => a.mbid === title.albumMbid)) ? toRow(artist) : undefined
+    return { ...title, request: found ? { id: found.id, status: found.status, percent: found.percent, seasons: null } : null }
+  }
   const row = rowFor(title.mediaType, (title.mediaType === 'movie' ? title.tmdbId : title.mediaType === 'tv' ? title.tvdbId : title.workId)!)
   const request = row && toRow(row)
   return { ...title, request: request ? { id: request.id, status: request.status, percent: request.percent, seasons: request.seasons } : null }
 }
 
 export const search = async (term: string, type: MediaType | 'all'): Promise<SearchResult[]> =>
-  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook', 'podcast'])).map(withRequest)
+  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music'])).map(withRequest)
 
 /** One title by its id in the app, for its own page. term: a podcast is only found by searching again for what found it. */
 export async function titleFor(mediaType: MediaType, id: number, term = ''): Promise<SearchResult | undefined> {
@@ -108,13 +118,16 @@ export async function groupFor(mediaType: BookMedia, scope: Scope, id: number): 
 
 export const suggest = async (term: string, type: MediaType | 'all'): Promise<Suggestion[]> =>
   // without books on All: OpenLibrary is too slow to ask while someone types a movie
-  (await find(term, type, ['movie', 'tv'])).slice(0, 8).map(({ mediaType, title, year, poster, tmdbId, tvdbId, workId }) => ({ mediaType, title, year, poster, tmdbId, tvdbId, workId }))
+  (await find(term, type, ['movie', 'tv'])).slice(0, 8)
+    .map(({ mediaType, title, year, poster, tmdbId, tvdbId, workId, mbid, albumMbid }) => ({ mediaType, title, year, poster, tmdbId, tvdbId, workId, mbid, albumMbid }))
 
 // --- Requests
 
 /** narrator: '' for any. */
 const rowFor = (type: MediaType, externalId: number, scope: Scope = 'title', narrator = '') =>
   db().prepare('SELECT * FROM requests WHERE media_type = ? AND scope = ? AND external_id = ? AND narrator = ?').get(type, scope, externalId, narrator) as RequestDbRow | undefined
+
+const artistRow = (mbid: string) => db().prepare("SELECT * FROM requests WHERE media_type = 'music' AND mbid = ?").get(mbid) as RequestDbRow | undefined
 
 const problemOf = (id: number) =>
   db().prepare("SELECT summary, status FROM problems WHERE request_id = ? AND status <> 'resolved' ORDER BY id LIMIT 1").get(id) as Pick<Problem, 'summary' | 'status'> | undefined
@@ -125,7 +138,15 @@ function reasonFor(r: RequestDbRow, detailed: boolean): string | null {
   const book = isBook(r.media_type)
   const reason = stuckReason(book ? bookFacts(r) : r, downloadsOf(r.id), problemOf(r.id), Date.now(), detailed, isBook(r.media_type) ? PLACE[r.media_type] : undefined)
   const count = reason && booksCount(r)
-  return count ? `${count.available} of ${count.total} books are Available. ${reason}` : reason
+  if (count) return `${count.available} of ${count.total} books are Available. ${reason}`
+  const albums = reason && albumsCount(r)
+  return albums && albums.total > 1 ? `${albums.available} of ${albums.total} albums are Available. ${reason}` : reason
+}
+
+function albumsCount(r: RequestDbRow) {
+  if (r.media_type !== 'music') return null
+  const albums = albumsOf(r)
+  return { available: albums.filter((a) => a.available).length, total: albums.length }
 }
 
 function booksCount(r: RequestDbRow) {
@@ -138,7 +159,7 @@ function toRow(r: RequestDbRow): RequestRow {
   const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads)
   return {
     id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r),
-    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r),
+    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r), albums: albumsCount(r),
     status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
     availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false),
@@ -156,6 +177,70 @@ export function getRequest(id: number): RequestRow | null {
 }
 
 export const requestLog = (id: number, viewer: Account): LogStep[] => stepsFor(allSteps(id), viewer.role)
+
+/** Each album of a music Request and where it stands. */
+export function albumStates(requestId: number): (Pick<Album, 'mbid' | 'title' | 'year'> & { state: string })[] {
+  const r = requestRow(requestId), downloads = downloadsOf(requestId).filter((d) => d.state === 'active')
+  return (r ? albumsOf(r) : []).map(({ mbid, title, year, id, available }) => {
+    const download = downloads.find((d) => id !== undefined && itemsOf(d).includes(id))
+    return { mbid, title, year, state: available ? 'Available' : download ? `Downloading ${Math.floor(download.progress * 100)}%` : 'Requested' }
+  })
+}
+
+export type ChoosableAlbum = Awaited<ReturnType<typeof artistAlbums>>[number] & { requested: boolean }
+
+/** An artist for its page: the albums and EPs, and which are requested or in the library. */
+export async function artistFor(mbid: string): Promise<{ title: Title; albums: ChoosableAlbum[]; requestId: number | null } | undefined> {
+  const [title, albums] = await Promise.all([artistOf(mbid), artistAlbums(mbid)])
+  const row = artistRow(mbid), requested = new Set(row ? albumsOf(row).map((a) => a.mbid) : [])
+  return title && { title, albums: albums.map((a) => ({ ...a, requested: requested.has(a.mbid) })), requestId: row?.id ?? null }
+}
+
+/** The most albums that can be asked for at once. */
+const MAX_ALBUMS = 200
+const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const isMbid = (x: unknown): x is string => typeof x === 'string' && MBID.test(x)
+
+/** Chosen albums of one artist; asking again adds the ones that were not chosen before. */
+async function createMusicRequest(account: Account, mbid: unknown, chosen: unknown): Promise<RequestRow> {
+  if (!isMbid(mbid)) throw new Error('That title is not known.')
+  if (!Array.isArray(chosen) || !chosen.length) throw new Error('Choose at least one album.')
+  if (chosen.length > MAX_ALBUMS) throw new Error(`At most ${MAX_ALBUMS} albums can be requested at once.`)
+  if (!chosen.every(isMbid)) throw new Error('That album is not on the list. Load the page again.')
+  let found: Awaited<ReturnType<typeof artistFor>>
+  try {
+    found = await artistFor(mbid)
+  } catch (error) {
+    console.error(`[requests] ${(error as Error).message}`)
+    throw new Error('Requests are not working right now. Try again in a few minutes.')
+  }
+  if (!found) throw new Error('That title is not known.')
+  const known = new Map(found.albums.map((a) => [a.mbid, a]))
+  if (!chosen.every((c) => known.has(c))) throw new Error('That album is not on the list. Load the page again.')
+
+  // no waiting from here on, so two people asking at once cannot get in between
+  const row = artistRow(mbid), had = row ? albumsOf(row) : []
+  if (row?.removing) throw new Error('This artist is being removed. Try again in a minute.')
+  const added: Album[] = [...new Set(chosen)].filter((c) => !had.some((a) => a.mbid === c)).map((c) => known.get(c)!)
+    .filter((a) => !a.available).map(({ mbid, title, year }) => ({ mbid, title, year }))
+  if (!added.length) {
+    if (row) return toRow(row)
+    throw new Error('Those albums are in the library already.')
+  }
+  const now = Date.now(), albums = JSON.stringify([...had, ...added]), titles = added.map((a) => a.title)
+  if (!row) {
+    const { lastInsertRowid } = db().prepare(`INSERT INTO requests (media_type, external_id, mbid, albums, title, poster, requested_by, requested_at, asked_at)
+      VALUES ('music', 0, ?, ?, ?, ?, ?, ?, ?)`).run(mbid, albums, found.title.title, found.title.poster, account.username, now, now)
+    logMoment(Number(lastInsertRowid), 'requested', `Requested by ${account.username}`, { albums: titles })
+  } else {
+    updateRequest(row.id, {
+      albums, asked_at: now, available_at: null, added: 0, phase: 'missing', next_search_at: 0, empty_searches: 0, failed_searches: 0, plex_tries: 0, plex_tried_at: null,
+    })
+    logMoment(row.id, 'requested', `${account.username} added ${added.length} ${added.length === 1 ? 'album' : 'albums'}`, { albums: titles })
+  }
+  checkSoon()
+  return toRow(artistRow(mbid)!)
+}
 
 const seasonList = (seasons: number[]) => `season${seasons.length === 1 ? '' : 's'} ${seasons.join(', ')}`
 
@@ -256,11 +341,12 @@ async function createPodcastRequest(account: Account, id: number, term: unknown)
 
 /** Its errors are plain words that can be shown to anyone. The loop does the rest within seconds. */
 export async function createRequest(
-  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[] } | { mediaType: 'podcast'; id: number; term: string } | BookInput,
+  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[] } | { mediaType: 'podcast'; id: number; term: string } | { mediaType: 'music'; mbid: string; albums: string[] } | BookInput,
 ): Promise<RequestRow> {
   // callers pass on what a browser sent
   if (isBook(input?.mediaType)) return createBookRequest(account, input as BookInput)
   if (input?.mediaType === 'podcast') return createPodcastRequest(account, input.id, input.term)
+  if (input?.mediaType === 'music') return createMusicRequest(account, input.mbid, input.albums)
   if (input?.mediaType !== 'movie' && input?.mediaType !== 'tv') throw new Error('That cannot be requested.')
   const type = input.mediaType, externalId = input.mediaType === 'movie' ? input.tmdbId : input.tvdbId
   if (!Number.isSafeInteger(externalId) || externalId < 1) throw new Error('That title is not known.')
@@ -311,14 +397,15 @@ export async function createRequest(
 
 export async function stuck(): Promise<{ notices: string[]; requests: { request: RequestRow; reason: string }[] }> {
   const says = (ask: () => Promise<unknown>, notice: string) => ask().then(() => [], () => [notice])
-  const up = (app: 'radarr' | 'sonarr', notice: string) => says(() => arr(app, 5_000).get('/system/status'), notice)
-  const waiting = (type: BookMedia) => !!db().prepare('SELECT 1 FROM requests WHERE media_type = ? AND available_at IS NULL').get(type)
+  const up = (app: 'radarr' | 'sonarr' | 'lidarr', notice: string) => says(() => arr(app, 5_000).get('/system/status'), notice)
+  const waiting = (type: BookMedia | 'music') => !!db().prepare('SELECT 1 FROM requests WHERE media_type = ? AND available_at IS NULL').get(type)
   const notices = await Promise.all([
     connection(5_000).then(
       (status) => (status === 'disconnected' ? ['qBittorrent has no connection, so nothing can download. The VPN can say it is fine all the same.'] : []),
       () => ['qBittorrent is not answering, so nothing can download.']),
     up('radarr', 'Radarr is not answering, so movies are waiting.'),
     up('sonarr', 'Sonarr is not answering, so shows are waiting.'),
+    ...(waiting('music') ? [up('lidarr', 'Lidarr is not answering, so music is waiting.')] : []),
     ...(waiting('audiobook') || waiting('ebook') ? [says(() => lazylibrarian.version(5_000), 'LazyLibrarian is not answering, so books are waiting.')] : []),
     ...(waiting('audiobook') ? [says(() => audiobookLibrary(5_000), 'Arrmy cannot read the AudioBooks library of Audiobookshelf, so audiobooks are waiting. Check ABS_API_KEY.')] : []),
     ...(db().prepare('SELECT 1 FROM request_books WHERE narrator IS NOT NULL AND available_at IS NULL').get()
@@ -378,6 +465,21 @@ export async function tryAnotherRelease(admin: Account, id: number): Promise<voi
   searchNow(id)
 }
 
+/** The torrents' hashes: what goes, and what stays because it holds something outside this Request too. */
+type Dropped = { hashes: Set<string>; keep: Set<string> }
+
+/**
+ * Once they are unmonitored: drops what the app is downloading for these items. artistId: of music, where one torrent can
+ * bring a whole discography, so one holding other albums is left alone.
+ */
+async function dropDownloads(type: MediaType, ours: Set<number>, artistId?: number): Promise<Dropped> {
+  const queue = await readQueue(type), others = artistId === undefined ? [] : [...queue, ...await readHistory(type, artistId)]
+  const keep = new Set(others.flatMap((x) => (x.hash && !ours.has(x.itemId) ? [x.hash] : [])))
+  const mine = new Map(queue.filter((q) => ours.has(q.itemId) && !keep.has(q.hash)).map((q) => [q.hash, q]))
+  for (const q of mine.values()) await arr(appFor(type)).del(`/queue/${q.id}?removeFromClient=true&blocklist=false&skipRedownload=true`).catch(gone)
+  return { hashes: new Set(mine.keys()), keep }
+}
+
 /** The only code that deletes media files. A book or podcast Request is only forgotten: its files, downloads and torrents stay. */
 export async function removeRequest(admin: Account, id: number): Promise<void> {
   adminOnly(admin, id)
@@ -394,18 +496,19 @@ export async function removeRequest(admin: Account, id: number): Promise<void> {
         audit(admin.username, 'Request removed', { request: id, title: r.title, mediaType: r.media_type, requestedBy: r.requested_by, files: 'kept' })
         return
       }
-      const hashes = await removeFromApp(r)
+      const { hashes, keep } = await removeFromApp(r)
       const elsewhere = db().prepare("SELECT 1 FROM downloads WHERE hash = ? AND request_id <> ? AND state <> 'dead'")
       for (const d of downloadsOf(id)) if (d.hash && d.protocol === 'torrent') hashes.add(d.hash)
       // a magnet the Admin pasted stays in qBittorrent: it may have been there before the Request
       const pasted = new Set(downloadsOf(id).filter((d) => d.manual === 'magnet').map((d) => d.hash))
-      const mine = [...hashes].filter((hash) => !pasted.has(hash) && !elsewhere.get(hash, id))
+      const mine = [...hashes].filter((hash) => !pasted.has(hash) && !keep.has(hash) && !elsewhere.get(hash, id))
       const torrents = mine.length ? (await readTorrents(mine)).filter((t) => t.category === CATEGORY[r.media_type]) : []
       if (torrents.length) await deleteTorrents(torrents)
       resolveProblemsOf(id, 'The Request was removed')
       db().prepare('DELETE FROM requests WHERE id = ?').run(id)
       audit(admin.username, 'Request removed', {
         request: id, title: r.title, year: r.year, mediaType: r.media_type, seasons: seasonsOf(r), requestedBy: r.requested_by, torrents: torrents.length,
+        ...(r.media_type === 'music' && { albums: albumsOf(r).map((a) => a.title) }),
       })
     })
   } catch (error) {
@@ -416,11 +519,13 @@ export async function removeRequest(admin: Account, id: number): Promise<void> {
 
 const gone = (error: unknown) => { if (!(error instanceof HttpError && error.status === 404)) throw error }
 
-/** Takes the title and its files out of Radarr or Sonarr; the hashes of what it was downloading. */
-async function removeFromApp(r: RequestDbRow): Promise<Set<string>> {
+/** Takes the title and its files out of Radarr, Sonarr or Lidarr; the hashes of what it was downloading. */
+async function removeFromApp(r: RequestDbRow): Promise<Dropped> {
+  const nothing: Dropped = { hashes: new Set(), keep: new Set() }
+  if (r.media_type === 'music') return await removeAlbums(r, (artistId, ours) => dropDownloads('music', ours, artistId)) ?? nothing
   const movie = r.media_type === 'movie', api = arr(appFor(r.media_type))
   const [found] = await api.get<any[]>(movie ? `/movie?tmdbId=${r.external_id}` : `/series?tvdbId=${r.external_id}`)
-  if (!found) return new Set()
+  if (!found) return nothing
   const seasons = seasonsOf(r) ?? []
   const episodes = movie ? [] : (await api.get<any[]>(`/episode?seriesId=${found.id}`)).filter((e) => seasons.includes(e.seasonNumber))
   const ours = new Set<number>(movie ? [found.id] : episodes.map((e) => e.id))
@@ -431,8 +536,7 @@ async function removeFromApp(r: RequestDbRow): Promise<Set<string>> {
     await api.put(`/series/${found.id}`, { ...found, seasons: found.seasons.map((s: any) => (seasons.includes(s.seasonNumber) ? { ...s, monitored: false } : s)) })
     if (ours.size) await api.put('/episode/monitor', { episodeIds: [...ours], monitored: false })
   }
-  const queue = new Map((await readQueue(r.media_type)).filter((q) => ours.has(q.itemId)).map((q) => [q.hash, q]))
-  for (const q of queue.values()) await api.del(`/queue/${q.id}?removeFromClient=true&blocklist=false&skipRedownload=true`).catch(gone)
+  const dropped = await dropDownloads(r.media_type, ours)
 
   if (movie) await api.del(`/movie/${found.id}?deleteFiles=true`).catch(gone)
   else {
@@ -441,7 +545,7 @@ async function removeFromApp(r: RequestDbRow): Promise<Set<string>> {
     if (!others) await api.del(`/series/${found.id}?deleteFiles=true`).catch(gone)
     else for (const f of files) if (seasons.includes(f.seasonNumber)) await api.del(`/episodefile/${f.id}`).catch(gone)
   }
-  return new Set(queue.keys())
+  return dropped
 }
 
 // --- For the Doctarr

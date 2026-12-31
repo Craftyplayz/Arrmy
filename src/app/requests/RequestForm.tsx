@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { groupFor } from '../../lib/requests/index.ts'
+import type { ChoosableAlbum, groupFor } from '../../lib/requests/index.ts'
 import type { BookMedia, MediaType, Scope } from '../../lib/requests/rules.ts'
 import { ActionForm } from '../sign-in/ActionForm.tsx'
 import { requestAction } from './actions.ts'
@@ -57,6 +57,39 @@ export function NarratorForm({ id, title, narrators }: { id: number; title: stri
           {['', ...narrators].map((n) => <label key={n}><input type="radio" name={`narrator-${id}`} value={n} defaultChecked={!n} />{n || 'Any narrator'}</label>)}
         </div>
       </fieldset>
+    </ActionForm>
+  )
+}
+
+/** An artist's albums and EPs. Only the one that was searched for is ticked, since a discography can be huge. */
+export function AlbumForm({ id, name, albums, requested, asked }: {
+  id: string; name: string; albums: ChoosableAlbum[]
+  /** The artist has a Request already. */
+  requested: boolean
+  asked: string | null
+}) {
+  if (!albums.length) return <p className="note">{requested ? 'There are no more albums to request.' : 'No albums to request were found.'}</p>
+  const open = albums.filter((a) => !a.available && !a.requested)
+  const list = (
+    <fieldset>
+      <legend>{requested ? 'More albums of' : 'Albums of'} {name}</legend>
+      {open.length > 2 && <AllNone />}
+      <div className="seasons">
+        {albums.map((a) => (
+          <label key={a.mbid}>
+            <input type="checkbox" name="album" value={a.mbid} defaultChecked={a.mbid === asked && !a.available && !a.requested} disabled={a.available || a.requested} />
+            {a.title}{a.year ? ` (${a.year})` : ''}{a.available ? ', Available' : a.requested ? ', Requested' : a.releasesOn ? ', not released yet' : ''}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+  if (!open.length) return <div className="block">{list}</div>
+  return (
+    <ActionForm className="block" button="btn go" action={requestAction} submit={requested ? 'Add albums' : 'Request'}>
+      <input type="hidden" name="mediaType" value="music" />
+      <input type="hidden" name="id" value={id} />
+      {list}
     </ActionForm>
   )
 }

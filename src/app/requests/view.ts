@@ -2,7 +2,7 @@
 import type { RequestRow } from '../../lib/requests/actions.ts'
 import type { BookMedia, LogStep, MediaType, RequestStatus, Scope } from '../../lib/requests/rules.ts'
 
-export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast' }
+export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast', music: 'Music' }
 export const STATUS: Record<RequestStatus, string> = { requested: 'Requested', downloading: 'Downloading', available: 'Available' }
 
 export const searchType = (value: unknown): MediaType | 'all' => (isMediaType(value) ? value : 'all')
@@ -12,8 +12,11 @@ export const isBookType = (value: unknown): value is BookMedia => value === 'aud
 export const scopeOf = (value: unknown): Scope => (value === 'series' || value === 'author' ? value : 'title')
 
 /** The id a title goes by in its source. */
-export const titleId = (t: { mediaType: MediaType; tmdbId: number | null; tvdbId: number | null; workId?: number }) =>
-  (t.mediaType === 'movie' ? t.tmdbId : t.mediaType === 'tv' ? t.tvdbId : t.workId)!
+export const titleId = (t: { mediaType: MediaType; tmdbId: number | null; tvdbId: number | null; workId?: number; mbid?: string }) =>
+  (t.mediaType === 'movie' ? t.tmdbId : t.mediaType === 'tv' ? t.tvdbId : t.mediaType === 'music' ? t.mbid : t.workId)!
+
+/** A MusicBrainz id, or null. */
+export const mbidOf = (value: unknown) => (typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) ? value : null)
 
 /** A positive whole number written plainly, or null. */
 export function positiveId(value: unknown): number | null {
@@ -24,6 +27,10 @@ export function positiveId(value: unknown): number | null {
 /** The request form as createRequest takes it, or null when a browser sent something else. */
 export function requestInput(form: FormData) {
   const mediaType = form.get('mediaType'), id = positiveId(form.get('id'))
+  if (mediaType === 'music') {
+    const mbid = mbidOf(form.get('id')), albums = form.getAll('album').map(mbidOf)
+    return mbid && albums.length <= 200 && !albums.includes(null) ? { mediaType, mbid, albums: albums as string[] } as const : null
+  }
   if (id === null) return null
   if (mediaType === 'movie') return { mediaType, tmdbId: id } as const
   if (mediaType === 'podcast') {
@@ -61,16 +68,17 @@ export const STUCK_FOR_REQUESTER = 'This Request is Stuck. Please notify the Adm
 
 /** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. Why it is Stuck is the Admin's alone. */
 export const safeRequest = (r: RequestRow): RequestRow => ({
-  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, narrator: r.narrator, books: r.books, status: r.status, percent: r.percent,
+  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, narrator: r.narrator, books: r.books, albums: r.albums, status: r.status, percent: r.percent,
   requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER, waiting: r.waiting,
 })
 
 /** safeRequest, with the reason a Request is Stuck put back for the Admin. */
 export const requestFor = (admin: boolean) => (r: RequestRow): RequestRow => (admin ? { ...safeRequest(r), stuckReason: r.stuckReason } : safeRequest(r))
 
-export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'narrator' | 'books'>) =>
+export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'narrator' | 'books' | 'albums'>) =>
   MEDIA_TYPES[r.mediaType] + (r.seasons ? `, ${r.seasons.length === 1 ? 'Season' : 'Seasons'} ${r.seasons.join(', ')}` : '')
   + (r.author ? `, ${r.author}` : '') + (r.narrator ? `, read by ${r.narrator}` : '') + (r.books ? `, ${r.books.available} of ${r.books.total} books Available` : '')
+  + (r.albums ? `, ${r.albums.available} of ${r.albums.total} ${r.albums.total === 1 ? 'album' : 'albums'} Available` : '')
 
 // --- The four stages a Requester follows
 

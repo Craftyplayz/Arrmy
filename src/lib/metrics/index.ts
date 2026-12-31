@@ -12,7 +12,7 @@ export function metricsToken(): string {
   return createHmac('sha256', env.SESSION_SECRET).update('metrics').digest('base64url')
 }
 
-const MEDIA = ['movie', 'tv', 'audiobook', 'ebook', 'podcast']
+const MEDIA = ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music']
 export const BUCKETS = [300, 900, 1800, 3600, 7200, 21_600, 43_200, 86_400, 259_200, 604_800]
 
 const METRICS = {

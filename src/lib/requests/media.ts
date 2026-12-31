@@ -1,17 +1,19 @@
-// Radarr and Sonarr behind one shape: a movie is a Request with one item, a show has one item per episode.
+// Radarr, Sonarr and Lidarr behind one shape: a movie is a Request with one item, a show has one item per episode, an
+// artist one per chosen album. What only Lidarr needs is in music.ts.
 import { arr } from '../apps/arr.ts'
 import { HttpError } from '../apps/http.ts'
 import { qbit } from '../apps/qbit.ts'
 import { PROFILE_NAME } from '../wiring/qualityrules.ts'
+import { ensureArtist, readArtist, trackFiles } from './music.ts'
 import { CATEGORY, isBook, type Item, type MediaType, type Release, type Torrent } from './rules.ts'
-import { type RequestDbRow, seasonsOf } from './store.ts'
+import { type Album, type RequestDbRow, seasonsOf } from './store.ts'
 
 export function appFor(type: MediaType) {
   if (isBook(type)) throw new Error('LazyLibrarian looks after books')
   if (type === 'podcast') throw new Error('Audiobookshelf looks after podcasts')
-  return type === 'movie' ? 'radarr' : 'sonarr'
+  return type === 'movie' ? 'radarr' : type === 'music' ? 'lidarr' : 'sonarr'
 }
-export const appName = (type: MediaType) => (isBook(type) ? 'LazyLibrarian' : type === 'podcast' ? 'Audiobookshelf' : type === 'movie' ? 'Radarr' : 'Sonarr')
+export const appName = (type: MediaType) => (isBook(type) ? 'LazyLibrarian' : type === 'podcast' ? 'Audiobookshelf' : type === 'movie' ? 'Radarr' : type === 'music' ? 'Lidarr' : 'Sonarr')
 const upper = (id?: string) => id?.toUpperCase() || null
 // a search asks every indexer and can take minutes; just under fetch's own 5 minute limit
 const SEARCH_TIMEOUT = 280_000
@@ -26,6 +28,8 @@ export type Title = {
   tmdbId: number | null; tvdbId: number | null; seasons: number[] | null
   /** Of a book: OpenLibrary's number. */
   workId?: number; author?: string | null
+  /** Of music: the artist's MusicBrainz id, and the album's when the result is one album. */
+  mbid?: string; albumMbid?: string
   // for the title page; each is missing when the app does not give it
   backdrop: string | null; rating: number | null; runtime: number | null; genres: string[]; trailer: string | null
 }
@@ -61,8 +65,9 @@ export async function lookupOne(mediaType: MediaType, id: number): Promise<Title
 const find = async (r: RequestDbRow): Promise<any> =>
   (await arr(appFor(r.media_type)).get<any[]>(r.media_type === 'movie' ? `/movie?tmdbId=${r.external_id}` : `/series?tvdbId=${r.external_id}`))[0]
 
-/** Adds it with the Arrmy profile, monitored, without the app's own search; or puts an existing one right. */
-export async function ensureAdded(r: RequestDbRow): Promise<void> {
+/** Adds it with the Arrmy profile, monitored, without the app's own search; or puts an existing one right. False: not ready yet. */
+export async function ensureAdded(r: RequestDbRow): Promise<boolean> {
+  if (r.media_type === 'music') return ensureArtist(r)
   const movie = r.media_type === 'movie'
   const api = arr(appFor(r.media_type)), path = movie ? '/movie' : '/series'
   const existing = await find(r)
@@ -86,7 +91,7 @@ export async function ensureAdded(r: RequestDbRow): Promise<void> {
           addOptions: { monitor: 'skip', searchForMissingEpisodes: false, searchForCutoffUnmetEpisodes: false },
         }),
     })
-    return
+    return true
   }
   const change: any = { monitored: true }
   // set when first requested, then left alone in case the Admin picks another profile in the app
@@ -99,12 +104,14 @@ export async function ensureAdded(r: RequestDbRow): Promise<void> {
     const episodeIds = episodes.filter((e) => wanted.includes(e.seasonNumber) && !e.monitored).map((e) => e.id)
     if (episodeIds.length) await api.put('/episode/monitor', { episodeIds, monitored: true })
   }
+  return true
 }
 
-export type Media = { appId: number; items: Item[]; movieFile?: string }
+export type Media = { appId: number; items: Item[]; movieFile?: string; albums?: Album[]; unlisted?: number }
 
 /** Null when the app doesn't have it, or is still loading its episodes. */
 export async function readMedia(r: RequestDbRow): Promise<Media | null> {
+  if (r.media_type === 'music') return readArtist(r)
   const found = await find(r)
   if (!found) return null
   if (r.media_type === 'movie') {
@@ -132,6 +139,10 @@ export async function readMedia(r: RequestDbRow): Promise<Media | null> {
 /** What Plex must show: each item with its file. */
 export async function filesOf(r: RequestDbRow, media: Media): Promise<{ season: number | null; number: number | null; file: string | null }[]> {
   if (r.media_type === 'movie') return [{ season: null, number: null, file: media.movieFile ?? null }]
+  if (r.media_type === 'music') {
+    const ours = new Set(media.items.map((i) => i.id))
+    return (await trackFiles(media.appId)).filter((f) => ours.has(f.albumId)).map((f) => ({ season: null, number: null, file: f.path }))
+  }
   const files = new Map((await arr('sonarr').get<any[]>(`/episodefile?seriesId=${media.appId}`)).map((f) => [f.id, f.path as string]))
   return media.items.filter((i) => i.hasFile).map((i) => ({ season: i.season, number: i.number, file: files.get(i.fileId!) ?? null }))
 }
@@ -145,12 +156,15 @@ export type QueueItem = {
   messages: string[]
 }
 
-// a season pack has one line per episode, all with the same hash
+/** Lidarr says TorrentDownloadProtocol where the others say torrent. */
+const protocolOf = (p: string) => (/torrent/i.test(p) ? 'torrent' : /usenet/i.test(p) ? 'usenet' : p)
+
+// a season pack has one line per episode, all with the same hash; a discography one per album
 export async function readQueue(type: MediaType): Promise<QueueItem[]> {
   const { records } = await arr(appFor(type)).get<{ records: any[] }>('/queue?page=1&pageSize=5000')
-  return records.filter((q) => q.downloadId && (q.movieId ?? q.episodeId)).map((q) => ({
-    id: q.id, appId: q.movieId ?? q.seriesId, itemId: q.movieId ?? q.episodeId, hash: upper(q.downloadId)!, downloadId: q.downloadId,
-    title: q.title, size: q.size, left: q.sizeleft, status: q.status, state: q.trackedDownloadState, protocol: q.protocol,
+  return records.filter((q) => q.downloadId && (q.movieId ?? q.episodeId ?? q.albumId)).map((q) => ({
+    id: q.id, appId: q.movieId ?? q.seriesId ?? q.artistId, itemId: q.movieId ?? q.episodeId ?? q.albumId, hash: upper(q.downloadId)!, downloadId: q.downloadId,
+    title: q.title, size: q.size, left: q.sizeleft, status: q.status, state: q.trackedDownloadState, protocol: protocolOf(q.protocol),
     indexer: q.indexer ?? null, quality: q.quality?.quality?.name ?? null, path: q.outputPath ?? null,
     messages: (q.statusMessages ?? []).flatMap((m: any) => (m.messages?.length ? m.messages : [m.title])).concat(q.errorMessage ?? []),
   }))
@@ -161,10 +175,12 @@ export type HistoryItem = {
 }
 
 export async function readHistory(type: MediaType, appId: number): Promise<HistoryItem[]> {
-  const rows = await arr(appFor(type)).get<any[]>(type === 'movie' ? `/history/movie?movieId=${appId}` : `/history/series?seriesId=${appId}`)
+  const path = type === 'movie' ? `/history/movie?movieId=${appId}` : type === 'music' ? `/history/artist?artistId=${appId}` : `/history/series?seriesId=${appId}`
+  const rows = await arr(appFor(type)).get<any[]>(path)
   return rows.map((h) => ({
-    event: h.eventType, at: Date.parse(h.date), hash: upper(h.downloadId), title: h.sourceTitle, guid: h.data?.guid, file: h.data?.importedPath,
-    itemId: h.movieId ?? h.episodeId, quality: h.quality?.quality?.name ?? null, languages: (h.languages ?? []).map((l: any) => l.name),
+    // Lidarr's word for a download that was imported whole, once per album
+    event: h.eventType === 'downloadImported' ? 'downloadFolderImported' : h.eventType, at: Date.parse(h.date), hash: upper(h.downloadId), title: h.sourceTitle, guid: h.data?.guid, file: h.data?.importedPath,
+    itemId: h.movieId ?? h.episodeId ?? h.albumId, quality: h.quality?.quality?.name ?? null, languages: (h.languages ?? []).map((l: any) => l.name),
   }))
 }
 
@@ -178,26 +194,29 @@ export const refreshQueue = (type: MediaType) => arr(appFor(type)).post('/comman
 export const importAgain = (type: MediaType, q: QueueItem | undefined) =>
   q?.path
     ? arr(appFor(type)).post('/command', {
-      name: type === 'movie' ? 'DownloadedMoviesScan' : 'DownloadedEpisodesScan', path: q.path, downloadClientId: q.downloadId, importMode: 'copy',
+      name: type === 'movie' ? 'DownloadedMoviesScan' : type === 'music' ? 'DownloadedAlbumsScan' : 'DownloadedEpisodesScan', path: q.path, downloadClientId: q.downloadId, importMode: 'copy',
     })
     : refreshQueue(type)
 
 // --- Releases
 
-/** Every release the app finds, in its own order. season: of a show. */
+/** Every release the app finds, in its own order. season: of a show, or the album's id for music. */
 export async function readReleases(type: MediaType, appId: number, season: number | null): Promise<Release[]> {
   const found = await arr(appFor(type), SEARCH_TIMEOUT)
-    .get<any[]>(type === 'movie' ? `/release?movieId=${appId}` : `/release?seriesId=${appId}&seasonNumber=${season}`)
+    .get<any[]>(type === 'movie' ? `/release?movieId=${appId}` : type === 'music' ? `/release?albumId=${season}` : `/release?seriesId=${appId}&seasonNumber=${season}`)
   return found.map((x) => ({
     guid: x.guid, indexerId: x.indexerId, title: x.title, indexer: x.indexer, size: x.size, quality: x.quality?.quality?.name ?? 'Unknown',
-    languages: (x.languages ?? []).map((l: any) => l.name), seeders: x.seeders ?? null, peers: x.leechers ?? null, protocol: x.protocol,
-    infoHash: upper(x.infoHash), items: type === 'movie' ? [appId] : (x.mappedEpisodeInfo ?? []).map((e: any) => e.id),
+    languages: (x.languages ?? []).map((l: any) => l.name), seeders: x.seeders ?? null, peers: x.leechers ?? null, protocol: protocolOf(x.protocol),
+    infoHash: upper(x.infoHash), items: type === 'movie' ? [appId] : type === 'music' ? [season!] : (x.mappedEpisodeInfo ?? []).map((e: any) => e.id),
     acceptable: !x.rejected && !x.temporarilyRejected, reasons: x.rejections ?? [],
   }))
 }
 
-export const sendRelease = (type: MediaType, appId: number, release: Pick<Release, 'guid' | 'indexerId'>) =>
-  arr(appFor(type), GRAB_TIMEOUT).post('/release', { guid: release.guid, indexerId: release.indexerId, [type === 'movie' ? 'movieId' : 'seriesId']: appId })
+export const sendRelease = (type: MediaType, appId: number, release: Pick<Release, 'guid' | 'indexerId' | 'items'>) =>
+  arr(appFor(type), GRAB_TIMEOUT).post('/release', {
+    guid: release.guid, indexerId: release.indexerId,
+    ...(type === 'movie' ? { movieId: appId } : type === 'music' ? { artistId: appId, albumId: release.items[0] } : { seriesId: appId }),
+  })
 
 // --- qBittorrent
 

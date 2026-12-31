@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAccount } from '../../../lib/auth/session.ts'
 import { listProblems } from '../../../lib/problems.ts'
-import { bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
+import { albumStates, artistFor, bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
 import { booksOf, requestRow } from '../../../lib/requests/store.ts'
 import { Cases } from '../../admin/Problems.tsx'
 import { TitleHead } from '../../TitleHead.tsx'
@@ -10,23 +10,28 @@ import { CopyLog } from '../CopyLog.tsx'
 import { LiveStatus } from '../live.tsx'
 import { Manage } from '../Manage.tsx'
 import { ManualBox } from '../ManualBox.tsx'
-import { RequestForm } from '../RequestForm.tsx'
+import { AlbumForm, RequestForm } from '../RequestForm.tsx'
 import { FullLog } from '../Steps.tsx'
-import { duration, logText, positiveId, requestFor, seasonChoices } from '../view.ts'
+import { duration, logText, mbidOf, positiveId, requestFor, seasonChoices } from '../view.ts'
 
 export const metadata = { title: 'Request · Arrmy' }
 
-export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function RequestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ album?: string | string[] }> }) {
   const account = await requireAccount()
   const id = positiveId((await params).id)
   const request = id === null ? null : getRequest(id)
   if (!request) notFound()
   const admin = account.role === 'admin'
   const steps = requestLog(request.id, account)
-  const { external_id: externalId, scope } = requestRow(request.id)!
+  const { external_id: externalId, scope, mbid } = requestRow(request.id)!
   // the backdrop, facts and seasons come from the app; without it the page shows what the Request itself holds
   const podcast = request.mediaType === 'podcast'
-  const found = scope !== 'title' || podcast ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
+  const music = request.mediaType === 'music'
+  const artist = !music ? undefined : await artistFor(mbid).catch((error) => {
+    console.error(`[pages] ${(error as Error).message}`)
+    return undefined
+  })
+  const found = music ? artist?.title : scope !== 'title' || podcast ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return undefined
   })
@@ -43,6 +48,23 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         ? seasonChoices(found.seasons!, request.seasons).open.length > 0
           && <RequestForm mediaType="tv" id={externalId} title={request.title} seasons={found.seasons} requested={request.seasons} />
         : <p className="note">The seasons cannot be listed right now. Try again in a few minutes.</p>)}
+
+      {music && (
+        <section className="block" aria-labelledby="albums">
+          <h2 id="albums">Albums</h2>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Albums of this Request">
+            <table>
+              <thead><tr><th scope="col">Album</th><th scope="col">Status</th></tr></thead>
+              <tbody>
+                {albumStates(request.id).map((a) => <tr key={a.mbid}><td className="wrap">{a.title}{a.year ? ` (${a.year})` : ''}</td><td>{a.state}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      {music && (artist
+        ? <AlbumForm id={mbid} name={request.title} albums={artist.albums.filter((a) => !a.requested)} requested asked={mbidOf((await searchParams).album)} />
+        : <p className="note">The albums cannot be listed right now. Try again in a few minutes.</p>)}
 
       {request.mediaType === 'audiobook' && scope === 'title' && (
         <p className="block"><Link className="btn" href={`/title/audiobook/${externalId}?narrators=choose`}>Request another narrator</Link></p>
@@ -75,7 +97,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
               <section>
                 <h3>Problems</h3>
                 {problems.length ? <Cases problems={problems} /> : <p className="muted">No Problems with this Request.</p>}
-                {request.status !== 'available' && !podcast && (
+                {request.status !== 'available' && !podcast && !music && (
                   <ManualBox id={request.id} mediaType={request.mediaType}
                     books={scope === 'title' ? undefined : booksOf(request.id).filter((b) => b.available_at === null).map(({ id, title }) => ({ id, title }))} />
                 )}

@@ -2,10 +2,10 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { requireAccount } from '../../../../lib/auth/session.ts'
-import { groupFor, narratorsFor, titleFor } from '../../../../lib/requests/index.ts'
+import { artistFor, groupFor, narratorsFor, titleFor } from '../../../../lib/requests/index.ts'
 import type { BookMedia, Scope } from '../../../../lib/requests/rules.ts'
-import { BookForm, NarratorForm, RequestForm } from '../../../requests/RequestForm.tsx'
-import { isBookType, MEDIA_TYPES, positiveId, scopeOf, searchType } from '../../../requests/view.ts'
+import { AlbumForm, BookForm, NarratorForm, RequestForm } from '../../../requests/RequestForm.tsx'
+import { isBookType, MEDIA_TYPES, mbidOf, positiveId, scopeOf, searchType } from '../../../requests/view.ts'
 import { TitleHead } from '../../../TitleHead.tsx'
 
 export const metadata = { title: 'Title · Arrmy' }
@@ -53,13 +53,35 @@ async function GroupPage({ type, scope, id, choosing }: { type: BookMedia; scope
   )
 }
 
+/** An artist nobody has requested yet. Once it is, its Request page takes over, the album searched for still ticked. */
+async function ArtistPage({ mbid, album }: { mbid: string; album: string | null }) {
+  const found = await artistFor(mbid).catch((error) => {
+    console.error(`[pages] ${(error as Error).message}`)
+    return null
+  })
+  if (found === null) return <NotNow />
+  if (!found) notFound()
+  if (found.requestId) redirect(`/requests/${found.requestId}${album ? `?album=${album}` : ''}`)
+  return (
+    <main id="content" tabIndex={-1} className="plain">
+      <TitleHead title={found.title} />
+      <AlbumForm id={mbid} name={found.title.title} albums={found.albums} requested={false} asked={album} />
+    </main>
+  )
+}
+
 /** A title nobody has requested yet. Once it is, its Request page takes over. */
 export default async function TitlePage({ params, searchParams }: {
-  params: Promise<{ type: string; id: string }>; searchParams: Promise<{ scope?: string | string[]; narrators?: string | string[]; q?: string | string[] }>
+  params: Promise<{ type: string; id: string }>; searchParams: Promise<{ scope?: string | string[]; narrators?: string | string[]; q?: string | string[]; album?: string | string[] }>
 }) {
   await requireAccount()
   const { type: rawType, id: rawId } = await params, asked = await searchParams
   const type = searchType(rawType), id = positiveId(rawId), scope = scopeOf(asked.scope), choosing = type === 'audiobook' && asked.narrators === 'choose'
+  if (type === 'music') {
+    const mbid = mbidOf(rawId)
+    if (!mbid) notFound()
+    return <ArtistPage mbid={mbid} album={mbidOf(asked.album)} />
+  }
   if (type === 'all' || id === null) notFound()
   if (isBookType(type) && scope !== 'title') return <GroupPage type={type} scope={scope} id={id} choosing={choosing} />
   const term = type === 'podcast' && typeof asked.q === 'string' ? asked.q.slice(0, 200) : undefined
