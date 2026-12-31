@@ -84,7 +84,7 @@ export default async function TitlePage({ params, searchParams }: {
   }
   if (type === 'all' || id === null) notFound()
   if (isBookType(type) && scope !== 'title') return <GroupPage type={type} scope={scope} id={id} choosing={choosing} />
-  const term = type === 'podcast' && typeof asked.q === 'string' ? asked.q.slice(0, 200) : undefined
+  const term = (type === 'podcast' || type === 'manga') && typeof asked.q === 'string' ? asked.q.slice(0, 200) : undefined
   const title = await titleFor(type, id, term).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return null
@@ -99,7 +99,7 @@ export default async function TitlePage({ params, searchParams }: {
       {choosing ? <Suspense fallback={<Looking title={title.title} />}><Narrators id={id} title={title.title} /></Suspense> : (
         <>
           {title.owned
-            ? <p className="note">Available. Audiobookshelf already has this podcast.</p>
+            ? <p className="note">Available. {type === 'manga' ? 'The library already has this manga.' : 'Audiobookshelf already has this podcast.'}</p>
             : <RequestForm mediaType={type} id={id} title={title.title} seasons={title.seasons} requested={null} term={term} />}
           {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
         </>

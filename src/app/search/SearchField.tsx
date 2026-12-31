@@ -26,7 +26,7 @@ export function SearchField({ q, type }: { q: string; type: string }) {
   }, [term, type])
   return (
     <>
-      <input type="search" name="q" id="q" placeholder="Movie, TV show, book, podcast or music" value={term} onChange={(e) => setTerm(e.target.value)} list="suggestions" autoComplete="off" minLength={2} maxLength={200} required />
+      <input type="search" name="q" id="q" placeholder="Movie, TV show, book, podcast, music or manga" value={term} onChange={(e) => setTerm(e.target.value)} list="suggestions" autoComplete="off" minLength={2} maxLength={200} required />
       <datalist id="suggestions">
         {suggestions.map((s) => (
           <option key={`${s.mediaType}${s.albumMbid ?? titleId(s)}`} value={s.title}>{[s.year, MEDIA_TYPES[s.mediaType]].filter(Boolean).join(', ')}</option>

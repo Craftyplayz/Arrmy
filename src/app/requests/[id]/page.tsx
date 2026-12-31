@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { requireAccount } from '../../../lib/auth/session.ts'
 import { listProblems } from '../../../lib/problems.ts'
 import { albumStates, artistFor, bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
+import { mangaOf } from '../../../lib/requests/manga.ts'
 import { booksOf, requestRow } from '../../../lib/requests/store.ts'
 import { Cases } from '../../admin/Problems.tsx'
 import { TitleHead } from '../../TitleHead.tsx'
@@ -23,19 +24,20 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
   if (!request) notFound()
   const admin = account.role === 'admin'
   const steps = requestLog(request.id, account)
-  const { external_id: externalId, scope, mbid } = requestRow(request.id)!
+  const row = requestRow(request.id)!, { external_id: externalId, scope, mbid } = row
   // the backdrop, facts and seasons come from the app; without it the page shows what the Request itself holds
   const podcast = request.mediaType === 'podcast'
   const music = request.mediaType === 'music'
+  const manga = request.mediaType === 'manga' ? mangaOf(row) : null
   const artist = !music ? undefined : await artistFor(mbid).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return undefined
   })
-  const found = music ? artist?.title : scope !== 'title' || podcast ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
+  const found = music ? artist?.title : scope !== 'title' || podcast || manga ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return undefined
   })
-  const title = found ?? { ...request, overview: '', backdrop: null, rating: null, runtime: null, genres: [], trailer: null }
+  const title = found ?? { ...request, overview: '', backdrop: null, rating: null, runtime: null, genres: [], trailer: null, ...(manga && { overview: manga.overview, genres: manga.genres, about: manga.about }) }
   const books = scope === 'title' ? [] : bookStates(request.id)
   const problems = admin ? listProblems(true).filter((p) => p.requestId === request.id) : []
   return (
@@ -71,6 +73,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
       )}
 
       {podcast && <p className="note">New episodes arrive by themselves.</p>}
+      {manga && <p className="note">New chapters arrive by themselves.</p>}
 
       {scope !== 'title' && (
         <section className="block" aria-labelledby="books">
@@ -97,7 +100,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
               <section>
                 <h3>Problems</h3>
                 {problems.length ? <Cases problems={problems} /> : <p className="muted">No Problems with this Request.</p>}
-                {request.status !== 'available' && !podcast && !music && (
+                {request.status !== 'available' && !podcast && !music && !manga && (
                   <ManualBox id={request.id} mediaType={request.mediaType}
                     books={scope === 'title' ? undefined : booksOf(request.id).filter((b) => b.available_at === null).map(({ id, title }) => ({ id, title }))} />
                 )}

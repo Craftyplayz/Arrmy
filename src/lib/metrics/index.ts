@@ -12,7 +12,7 @@ export function metricsToken(): string {
   return createHmac('sha256', env.SESSION_SECRET).update('metrics').digest('base64url')
 }
 
-const MEDIA = ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music']
+const MEDIA = ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music', 'manga']
 export const BUCKETS = [300, 900, 1800, 3600, 7200, 21_600, 43_200, 86_400, 259_200, 604_800]
 
 const METRICS = {
@@ -76,7 +76,8 @@ export async function metricsText(): Promise<string> {
   }
 
   const requests = rows(`SELECT media_type, CASE WHEN available_at IS NOT NULL THEN 'available'
-      WHEN EXISTS (SELECT 1 FROM downloads d WHERE d.request_id = r.id AND d.state = 'active') THEN 'downloading'
+      WHEN EXISTS (SELECT 1 FROM downloads d WHERE d.request_id = r.id AND d.state = 'active')
+        OR json_extract(r.manga, '$.downloading') THEN 'downloading'
       ELSE 'requested' END AS status, count(*) AS n FROM requests r GROUP BY 1, 2`)
   family('arrmy_requests', MEDIA.flatMap((media_type) => ['requested', 'downloading', 'available'].map((status) =>
     ({ media_type, status, n: requests.find((r) => r.media_type === media_type && r.status === status)?.n ?? 0 }))))

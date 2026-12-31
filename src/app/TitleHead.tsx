@@ -2,12 +2,12 @@ import type { ReactNode } from 'react'
 import type { SearchResult } from '../lib/requests/index.ts'
 import { duration, MEDIA_TYPES } from './requests/view.ts'
 
-type Facts = Pick<SearchResult, 'author' | 'mediaType' | 'title' | 'year' | 'poster' | 'overview' | 'backdrop' | 'rating' | 'runtime' | 'genres' | 'trailer'> & { narrator?: string | null }
+type Facts = Pick<SearchResult, 'author' | 'mediaType' | 'title' | 'year' | 'poster' | 'overview' | 'backdrop' | 'rating' | 'runtime' | 'genres' | 'trailer' | 'about'> & { narrator?: string | null }
 
 /** The top of a title's page, the same whether it has been requested or not: backdrop, poster, name, then `children`, facts and overview. */
 export function TitleHead({ title: t, children }: { title: Facts; children?: ReactNode }) {
   const facts = [
-    t.rating && `Rated ${t.rating.toFixed(1)} out of 10`, t.runtime && `${duration(t.runtime * 60_000)}${t.mediaType === 'tv' ? ' an episode' : ''}`, t.genres.join(', '),
+    t.about, t.rating && `Rated ${t.rating.toFixed(1)} out of 10`, t.runtime && `${duration(t.runtime * 60_000)}${t.mediaType === 'tv' ? ' an episode' : ''}`, t.genres.join(', '),
   ].filter(Boolean)
   return (
     <>

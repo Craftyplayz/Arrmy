@@ -2,7 +2,7 @@
 import type { RequestRow } from '../../lib/requests/actions.ts'
 import type { BookMedia, LogStep, MediaType, RequestStatus, Scope } from '../../lib/requests/rules.ts'
 
-export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast', music: 'Music' }
+export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast', music: 'Music', manga: 'Manga' }
 export const STATUS: Record<RequestStatus, string> = { requested: 'Requested', downloading: 'Downloading', available: 'Available' }
 
 export const searchType = (value: unknown): MediaType | 'all' => (isMediaType(value) ? value : 'all')
@@ -33,7 +33,9 @@ export function requestInput(form: FormData) {
   }
   if (id === null) return null
   if (mediaType === 'movie') return { mediaType, tmdbId: id } as const
-  if (mediaType === 'podcast') {
+  if (mediaType === 'podcast' || mediaType === 'manga') {
+    // a MangaUpdates id has 15 digits at most
+    if (mediaType === 'manga' && id >= 1e15) return null
     const term = form.get('term')
     return typeof term === 'string' && term.length <= 200 ? { mediaType, id, term } as const : null
   }
@@ -69,16 +71,17 @@ export const STUCK_FOR_REQUESTER = 'This Request is Stuck. Please notify the Adm
 /** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. Why it is Stuck is the Admin's alone. */
 export const safeRequest = (r: RequestRow): RequestRow => ({
   id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, narrator: r.narrator, books: r.books, albums: r.albums, status: r.status, percent: r.percent,
-  requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER, waiting: r.waiting,
+  chapters: r.chapters, requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER, waiting: r.waiting,
 })
 
 /** safeRequest, with the reason a Request is Stuck put back for the Admin. */
 export const requestFor = (admin: boolean) => (r: RequestRow): RequestRow => (admin ? { ...safeRequest(r), stuckReason: r.stuckReason } : safeRequest(r))
 
-export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'narrator' | 'books' | 'albums'>) =>
+export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'narrator' | 'books' | 'albums' | 'chapters'>) =>
   MEDIA_TYPES[r.mediaType] + (r.seasons ? `, ${r.seasons.length === 1 ? 'Season' : 'Seasons'} ${r.seasons.join(', ')}` : '')
   + (r.author ? `, ${r.author}` : '') + (r.narrator ? `, read by ${r.narrator}` : '') + (r.books ? `, ${r.books.available} of ${r.books.total} books Available` : '')
   + (r.albums ? `, ${r.albums.available} of ${r.albums.total} ${r.albums.total === 1 ? 'album' : 'albums'} Available` : '')
+  + (r.chapters ? `, ${r.chapters.available} of ${r.chapters.total} chapters` : '')
 
 // --- The four stages a Requester follows
 

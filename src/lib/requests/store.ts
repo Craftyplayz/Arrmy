@@ -14,6 +14,8 @@ export type RequestDbRow = RequestFacts & {
   podcast: string | null
   /** Of a music Request: the artist's MusicBrainz id ('' otherwise) and its Albums (JSON). */
   mbid: string; albums: string | null
+  /** Of a manga Request; see manga.ts. */
+  manga: string | null
 }
 /** One chosen album. id is Lidarr's, known once Lidarr lists it. */
 export type Album = { mbid: string; title: string; year: number | null; id?: number; available?: boolean }
@@ -115,13 +117,13 @@ export function allSteps(requestId: number): LogStep[] {
 
 // --- Shared in memory. On globalThis because Next bundles the loop and the pages apart. Losing it loses nothing.
 
-type Shared = { started: boolean; reconcileAt: number; searching: boolean; searchingMusic: boolean; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
+type Shared = { started: boolean; reconcileAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
 const globals = globalThis as { arrmyRequests?: Shared }
 export const shared = (): Shared =>
-  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, searching: false, searchingMusic: false, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
+  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
 
 /** The next tick reads the apps again instead of waiting its 30 seconds. */
-export const checkSoon = () => { shared().reconcileAt = 0 }
+export const checkSoon = () => { shared().reconcileAt = shared().mangaAt = 0 }
 
 /** One at a time per Request: everything that grabs, removes or reads the app to decide on it. */
 export async function lock<T>(requestId: number, work: () => Promise<T>): Promise<T> {

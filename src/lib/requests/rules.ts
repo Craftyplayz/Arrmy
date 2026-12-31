@@ -1,5 +1,5 @@
 // Every decision about a Request, without I/O.
-export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook' | 'podcast' | 'music'
+export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook' | 'podcast' | 'music' | 'manga'
 /** Filled through LazyLibrarian; movies, TV and music through Radarr, Sonarr and Lidarr. */
 export type BookMedia = 'audiobook' | 'ebook'
 export const isBook = (type: unknown): type is BookMedia => type === 'audiobook' || type === 'ebook'
@@ -38,7 +38,7 @@ export const REFUSED_FOR = DAY
 /** In one search, give up after this many releases could not be fetched. */
 export const MAX_REFUSALS = 5
 
-export const CATEGORY: Record<MediaType, string> = { movie: 'movies', tv: 'tv', audiobook: 'books', ebook: 'books', podcast: '', music: 'music' }
+export const CATEGORY: Record<MediaType, string> = { movie: 'movies', tv: 'tv', audiobook: 'books', ebook: 'books', podcast: '', music: 'music', manga: 'manga' }
 
 /** The wait after the nth in a row (from 1). */
 export const backoff = (waits: number[], n: number) => waits[Math.min(Math.max(n, 1), waits.length) - 1]

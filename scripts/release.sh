@@ -35,6 +35,12 @@ api() { curl -fsS -H "X-API-Key: $PORTAINER_TOKEN" -H 'Content-Type: application
 PULL="$(api -X POST "$PORTAINER_URL/api/endpoints/$ENDPOINT/docker/images/create?fromImage=ghcr.io/craftyplayz/arrmy&tag=rebuild")"
 if grep -q '"error' <<<"$PULL"; then die "Pulling arrmy:rebuild failed: $PULL"; fi
 
+# Portainer's own 5-minute check may be redeploying the new commit on the old image right now, and would refuse this one
+for _ in $(seq 1 60); do
+  [ "$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).Status)')" = 1 ] && break
+  sleep 10
+done
+
 # keep the stack's variables: a redeploy without them would clear them
 BODY="$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e '
   const stack = JSON.parse(require("fs").readFileSync(0, "utf8"))

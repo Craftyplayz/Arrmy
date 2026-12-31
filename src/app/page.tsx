@@ -7,7 +7,7 @@ import { SearchField } from './search/SearchField.tsx'
 
 export const metadata = { title: 'Search · Arrmy' }
 
-const TABS = [['all', 'All'], ['movie', 'Movies'], ['tv', 'TV'], ['audiobook', 'Audiobooks'], ['ebook', 'Ebooks'], ['podcast', 'Podcasts'], ['music', 'Music']] as const
+const TABS = [['all', 'All'], ['movie', 'Movies'], ['tv', 'TV'], ['audiobook', 'Audiobooks'], ['ebook', 'Ebooks'], ['podcast', 'Podcasts'], ['music', 'Music'], ['manga', 'Manga']] as const
 
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string | string[]; type?: string | string[] }> }) {
   const account = await requireAccount()
@@ -60,7 +60,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
 function Result({ result, q, eager }: { result: SearchResult; q: string; eager: boolean }) {
   const { mediaType, title, author, year, poster, request, owned } = result
   // an album leads to its artist's page with itself ticked
-  const query = mediaType === 'podcast' ? `?${new URLSearchParams({ q })}` : result.albumMbid ? `?album=${result.albumMbid}` : ''
+  const query = mediaType === 'podcast' || mediaType === 'manga' ? `?${new URLSearchParams({ q })}` : result.albumMbid ? `?album=${result.albumMbid}` : ''
   return (
     <li>
       <Link className="t" href={request ? `/requests/${request.id}` : `/title/${mediaType}/${titleId(result)}${query}`}>

@@ -97,7 +97,7 @@ export function AlbumForm({ id, name, albums, requested, asked }: {
 /** A movie's or book's Request button, or a show's seasons: all of them for a new Request, the rest for one that exists. */
 export function RequestForm({ mediaType, id, title, seasons, requested, term }: {
   mediaType: MediaType; id: number; title: string; seasons: number[] | null; requested: number[] | null
-  /** Of a podcast: the search that found it, to look it up again. */
+  /** Of a podcast or manga: the search that found it, to look it up again. */
   term?: string
 }) {
   const choices = seasonChoices(seasons ?? [], requested)
