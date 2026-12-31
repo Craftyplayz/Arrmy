@@ -10,6 +10,7 @@ import { Manage } from '../requests/Manage.tsx'
 import { when } from '../requests/view.ts'
 import { AccountsPanel } from './accounts/AccountsPanel.tsx'
 import { Problems, Runs } from './Problems.tsx'
+import { SettingsLog } from './SettingsLog.tsx'
 
 export const metadata = { title: 'Admin · Arrmy' }
 
@@ -100,6 +101,8 @@ export default async function Admin() {
         </p>
         {runs.length ? <Runs runs={runs} /> : <p>The Doctarr has not run yet.</p>}
       </section>
+
+      <SettingsLog />
 
       <section aria-labelledby="audit">
         <h2 id="audit">Audit log</h2>
