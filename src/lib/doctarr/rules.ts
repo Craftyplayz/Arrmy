@@ -1,4 +1,5 @@
 // Every decision about when the Doctarr runs and what is said about it, without I/O.
+import { isIP } from 'node:net'
 import type { AppStatus } from '../wiring/status.ts'
 
 const MINUTE = 60_000
@@ -10,6 +11,8 @@ const HOUR = 60 * MINUTE
 export const MODELS = ['haiku', 'opus'] as const
 export const MAX_TRIES = 3
 export const DAILY_RUNS = 20
+/** Of the daily runs, how many can go to Requests: many hopeless ones must not leave none for the stack itself. */
+export const DAILY_REQUEST_RUNS = 12
 export const DAILY_REPLIES = 30
 /** After a run, how long its fix gets to show before the next try. */
 export const SETTLE = 5 * MINUTE
@@ -24,6 +27,9 @@ export type Facts = {
   lastEndedAt: number | null
   /** Runs started in the last 24 hours, for all Problems. */
   runsToday: number
+  /** Of those, the ones about Requests. */
+  requestRunsToday: number
+  aboutRequest: boolean
   /** The last run asked the Admin to delete something. */
   asking: boolean
   /** The last run got a release moving, and it still moves. */
@@ -42,6 +48,7 @@ export function decide(f: Facts): { model: string } | { giveUp: string } | 'wait
   if (f.tries >= tries) return { giveUp: tries === 1 ? 'It cannot fix this by itself.' : `It tried ${tries} times.` }
   if (f.silent) return { giveUp: 'The Doctarr itself is not running, so nothing was tried.' }
   if (f.runsToday >= DAILY_RUNS) return { giveUp: `It has used today's ${DAILY_RUNS} investigations.` }
+  if (f.aboutRequest && f.requestRunsToday >= DAILY_REQUEST_RUNS) return { giveUp: `It has used today's ${DAILY_REQUEST_RUNS} investigations for Requests.` }
   return { model: MODELS[Math.min(f.tries, MODELS.length - 1)]! }
 }
 
@@ -49,7 +56,7 @@ export function decide(f: Facts): { model: string } | { giveUp: string } | 'wait
 
 /** bad null: not known right now, so nothing changes. */
 export type Observation = { kind: string; bad: boolean | null; summary: string; detail?: unknown }
-export type Container = { service: string; state: string; status: string; health: string | null }
+export type Container = { service: string; state: string; health: string | null; image: string; startedAt: string }
 
 /** Two in a row either way before anything opens or closes. */
 export const CONFIRM = 2
@@ -79,7 +86,7 @@ export function serviceObservations(apps: AppStatus[], containers: Container[] |
       kind: `app:${service}`,
       bad: !!down || silent || (app || containers ? false : null),
       summary: down ? `${service} ${down}` : `${service} does not answer`,
-      detail: { container: container?.status, error: app?.error },
+      detail: { container, error: app?.error },
     }
   }
   const all = SERVICES.map(observe)
@@ -197,19 +204,33 @@ export function messages(lines: string[]): string[] {
   return out
 }
 
-const PRIVATE = /\b(?:(?:127|10)(?:\.\d{1,3}){3}|(?:192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2})(?::\d+)?\b/g
+const APPS = 'arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|docker-control|doctarr|localhost'
+// Every repeat has a limit, so a very long word cannot make these slow.
+/** Anything with a scheme, or a name with a path behind it (discord.gg/abc). */
+const LINK = /[a-z][a-z0-9+.-]{0,30}:\/\/[^\s<>)\]`*]+|(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}\/[^\s<>)\]`*]*/gi
+const HOME_NAME = /(?:[a-z0-9-]{1,63}\.){1,8}(?:local|lan|home|internal|intranet|localdomain|arpa)(?!\.?[a-z0-9-])(?::\d{1,5})?/gi
+const NAME_AND_PORT = /((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}|(?<![a-z0-9])(?:APPS)):\d{2,5}(?!\d)/.source.replace('APPS', APPS)
+const IPV6 = /[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:(?:\.\d{1,3}){3})?/gi
+const IPV4 = /(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)(?::\d{1,5})?/g
 
-/** Everything posted to Discord goes through here: only links to our own public addresses survive, and no home address does. */
+/** Everything posted to Discord goes through here: only links made by publicUrl() survive, and no address of a machine does. */
 export function publicText(text: string, domain: string | undefined): string {
   const ours = (link: string) => {
     if (!domain || !URL.canParse(link)) return false
-    const { protocol, hostname, username } = new URL(link)
-    return protocol === 'https:' && !username && hostname.endsWith(`.${domain}`)
+    const { protocol, hostname, username, password, port } = new URL(link)
+    return protocol === 'https:' && !username && !password && !port && hostname.endsWith(`.${domain}`)
   }
   return text
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s<>)\]`*]+/gi, (link) => (ours(link) ? link : '(link removed)'))
-    .replace(PRIVATE, '(home address)')
-    .replace(/\b(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|docker-proxy|localhost):\d{2,5}\b/gi, '$1')
+    .replace(LINK, (link) => (ours(link) ? link : '(link removed)'))
+    .replace(IPV6, (found) => {
+      // the pattern also takes a colon that belongs to the sentence, and times like 12:30:00, which are no address
+      const address = found.replace(/^:(?!:)/, '').replace(/(?<!:):$/, '')
+      return address.length > 2 && isIP(address) === 6 ? '(address)' : found
+    })
+    .replace(/\[\(address\)\](?::\d{1,5})?/g, '(address)')
+    .replace(IPV4, '(address)')
+    .replace(HOME_NAME, '(address)')
+    .replace(new RegExp(NAME_AND_PORT, 'gi'), '$1')
 }
 
 // --- What Claude is told

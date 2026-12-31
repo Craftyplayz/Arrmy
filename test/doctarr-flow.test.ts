@@ -7,14 +7,19 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { docker } from '../scripts/docker-control/docker.mjs'
+import { control } from '../scripts/docker-control/server.mjs'
 import { doctarr as makeDoctarr } from '../scripts/doctarr/server.mjs'
 import { db } from '../src/lib/db.ts'
 import { interaction } from '../src/lib/discord/interactions.ts'
+import { doctarrChannel } from '../src/lib/discord/rest.ts'
 import { flushOutbox, QUIET, readReplies } from '../src/lib/discord/threads.ts'
 import { doctarrApi } from '../src/lib/doctarr/api.ts'
 import { doctarrBudget, runsForProblem } from '../src/lib/doctarr/index.ts'
 import { SETTLE } from '../src/lib/doctarr/rules.ts'
-import { startRun } from '../src/lib/doctarr/store.ts'
+import { performAsk, proposeAsk } from '../src/lib/doctarr/asks.ts'
+import { nextJob } from '../src/lib/doctarr/run.ts'
+import { pendingAsks, startRun } from '../src/lib/doctarr/store.ts'
 import { tick } from '../src/lib/doctarr/start.ts'
 import { apply } from '../src/lib/doctarr/watch.ts'
 import { listProblems, openProblem, resolveProblem } from '../src/lib/problems.ts'
@@ -50,6 +55,7 @@ Object.assign(process.env, {
     const data = body ? JSON.parse(body) : null, path = req.url!.split('?')[0]!
     if (path === '/guilds/5/channels' && req.method === 'GET') return Response.json(discord.channels)
     if (path === '/guilds/5/channels') { discord.channels.push({ ...data, id: '50' }); return Response.json({ id: '50' }) }
+    if (path === '/channels/50' && req.method === 'PATCH') { Object.assign(discord.channels[0], data); return Response.json({ id: '50' }) }
     if (path === '/users/@me') return Response.json({ id: '9' })
     if (path === '/channels/50/threads') { const id = String(discord.next++); discord.threads.push({ ...data, id }); return Response.json({ id }) }
     if (req.method === 'POST') { const id = String(discord.next++); discord.posts.push({ ...data, id, thread: path.split('/')[2] }); return Response.json({ id }) }
@@ -84,9 +90,13 @@ const plan = (commands: string[][], answer = 'I could not fix it.', gone = false
 const started = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [])
 
 const arrmy = await listen((req, body) => doctarrApi(new Request(`http://arrmy${req.url}`, { method: 'POST', headers: req.headers as any, body }), req.url!.split('/').at(-1)!))
+// docker-control on a box where Docker does not answer
+const dockerControl = control(TOKEN, docker(() => Promise.reject(new Error('no Docker here'))))
+servers.push(dockerControl)
+await new Promise<void>((ok) => dockerControl.listen(0, '127.0.0.1', ok))
 const PORT = 20_000 + Math.floor(Math.random() * 20_000)
 const doctor = makeDoctarr(
-  { ...process.env, ARRMY_URL: arrmy, DOCKER_HOST: 'tcp://127.0.0.1:1' },
+  { ...process.env, ARRMY_URL: arrmy, DOCKER_CONTROL_TOKEN: TOKEN, DOCKER_CONTROL_URL: `http://127.0.0.1:${(dockerControl.address() as AddressInfo).port}` },
   { claude: [process.execPath, fake], port: PORT, state: dir, stack: dir, backupDir: dir, extraEnv: { TEST_PORT: String(PORT) } },
 )
 await doctor.listen()
@@ -213,6 +223,37 @@ test('a question expires after a day, and a conversation that is gone starts aga
   assert.equal(runsForProblem(id).at(-1)!.answer, 'Fresh start.')
   resolveProblem(id, 'x')
   await tick()
+})
+
+test('a doctarr channel everyone can see is hidden before it is used', async () => {
+  const [channel] = discord.channels, right = channel.permission_overwrites
+  for (const open of [undefined, [], [{ id: '5', type: 0, deny: '2048' }], [{ id: '7', type: 0, deny: '1024' }]]) {
+    channel.permission_overwrites = open
+    assert.equal(await doctarrChannel(), '50')
+    assert.deepEqual(channel.permission_overwrites, right)
+  }
+})
+
+const request = (title: string, seasons: number[]) => Number(db().prepare("INSERT INTO requests (media_type, external_id, title, year, seasons, requested_by, requested_at, asked_at) VALUES ('tv', ?, ?, 2020, ?, 'mum', 1, 1)")
+  .run(Math.floor(Math.random() * 1e9), title, JSON.stringify(seasons)).lastInsertRowid)
+
+test('seasons added after the question are not deleted with it', async () => {
+  const { id } = openProblem('test', 'x', null), show = request('Show', [2, 1])
+  assert.match(await proposeAsk(id, 'request', String(show)), /`Show \(2020\), seasons 1, 2`/)
+  db().prepare('UPDATE requests SET seasons = ? WHERE id = ?').run('[1,2,3]', show)
+  assert.match(await performAsk(pendingAsks(id)[0]!), /^Nothing was deleted: It is not the same thing/)
+  assert.ok(db().prepare('SELECT id FROM requests WHERE id = ?').get(show))
+  resolveProblem(id, 'x')
+})
+
+test('the stack itself is looked at before Requests', async () => {
+  const about = openProblem('request', 'nothing found', null, request('Other', [1]))
+  pass(1)
+  const stack = openProblem('app:bazarr', 'bazarr does not answer', null)
+  const job = await nextJob()
+  assert.equal(job?.problemId, stack.id)
+  db().prepare('DELETE FROM doctarr_runs WHERE id = ?').run(job!.runId)
+  for (const p of [about, stack]) resolveProblem(p.id, 'x')
 })
 
 test('20 investigations a day, then the Admin; and one run at a time', async () => {

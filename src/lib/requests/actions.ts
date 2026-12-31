@@ -161,10 +161,13 @@ function adminOnly(account: Account, id: number): RequestDbRow {
 
 const searchNow = (id: number) => updateRequest(id, { next_search_at: 0, empty_searches: 0, failed_searches: 0 })
 
+/** The Doctarr acts with the Admin's rights under its own name, which no account can have. */
+const whoAsked = (account: Account) => (account.username === 'doctarr' ? 'The Doctarr' : 'The Admin')
+
 export async function searchAgain(admin: Account, id: number): Promise<void> {
   const r = adminOnly(admin, id)
   audit(admin.username, 'Searched again', { request: id, title: r.title })
-  logMoment(id, 'admin', 'The Admin asked for another search')
+  logMoment(id, 'admin', `${whoAsked(admin)} asked for another search`)
   searchNow(id)
 }
 
@@ -172,10 +175,10 @@ export async function searchAgain(admin: Account, id: number): Promise<void> {
 export async function tryAnotherRelease(admin: Account, id: number): Promise<void> {
   const r = adminOnly(admin, id)
   audit(admin.username, 'Tried another release', { request: id, title: r.title })
-  logMoment(id, 'admin', 'The Admin asked for another release')
+  logMoment(id, 'admin', `${whoAsked(admin)} asked for another release`)
   const active = downloadsOf(id).filter((d) => d.state === 'active')
   const still = active.filter((d) => d.finished_at !== null || d.idle_ms >= STALLED_AFTER || !d.has_metadata)
-  for (const d of still.length ? still : active) remove(d, 'The Admin asked for another release', true)
+  for (const d of still.length ? still : active) remove(d, `${whoAsked(admin)} asked for another release`, true)
   searchNow(id)
 }
 

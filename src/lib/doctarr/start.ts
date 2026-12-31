@@ -1,5 +1,6 @@
 import { closeSolved, flushOutbox, readReplies } from '../discord/threads.ts'
 import { env } from '../env.ts'
+import { MIN_TOKEN } from './api.ts'
 import { review } from './run.ts'
 import { look } from './watch.ts'
 
@@ -26,7 +27,8 @@ export async function tick(said = new Map<string, string>()) {
 export function startDoctarrSide(): void {
   if (shared.arrmyDoctarrStarted) return
   shared.arrmyDoctarrStarted = true
-  if (!env.DOCTARR_TOKEN) console.error('[doctarr] DOCTARR_TOKEN is not set: the Doctarr cannot work until it is.')
+  const token = env.DOCTARR_TOKEN?.length ?? 0
+  if (token < MIN_TOKEN) console.error(`[doctarr] DOCTARR_TOKEN is ${token ? `shorter than ${MIN_TOKEN} characters` : 'not set'}: the Doctarr is refused, so every Problem goes to the Admin.`)
   const every = (ms: number, first: number, work: () => Promise<unknown>) => {
     const again = async () => {
       await work().catch((error) => console.error(`[doctarr] ${error.message}`))

@@ -7,7 +7,7 @@ import { apps as makeApps } from './apps.mjs'
 import { PORT } from './cli.mjs'
 import { runClaude } from './claude.mjs'
 import { backups, commands } from './commands.mjs'
-import { docker as makeDocker } from './docker.mjs'
+import { containers as makeContainers } from './containers.mjs'
 import { redactor } from './redact.mjs'
 
 const LIMIT = 28_000 // Claude Code cuts a command's output at about 30,000 characters
@@ -15,7 +15,7 @@ const LIMIT = 28_000 // Claude Code cuts a command's output at about 30,000 char
 export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state', stack = '/stack', backupDir = '/backups', extraEnv = {} } = {}) {
   // the VPN and tunnel logins are not here at all, so they cannot leak
   const redact = redactor(Object.entries(env).filter(([name]) => /KEY|TOKEN|PASSWORD|SECRET/.test(name)).map(([, v]) => v))
-  const docker = makeDocker(env.DOCKER_HOST, state)
+  const docker = makeContainers(env)
   let run = null // the current run's id
   let queue = Promise.resolve() // one command at a time, even when Claude sends several together
 
@@ -64,16 +64,17 @@ export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state
   async function work(job) {
     run = job.runId
     console.log(`[doctarr] run ${job.runId}: Problem ${job.problemId}, ${job.model}`)
-    let used = 0
+    const refusals = []
     const before = queue
     const start = (prompt, resume) => runClaude({
       prompt, resume, model: job.model, state, env, extraEnv, command: claude,
-      onDenied: (what) => { used++; void step('denied', what, false, 'Refused by the permission rules') },
+      onDenied: (what) => { refusals.push(step('denied', what, false, 'Refused by the permission rules')) },
     })
     let outcome = await start(job.prompt, job.resume)
     // the conversation is gone (a new container): start again from the Problem
-    if (job.resume && outcome.error && !used && queue === before) outcome = await start(job.freshPrompt)
+    if (job.resume && outcome.error && !refusals.length && queue === before) outcome = await start(job.freshPrompt)
     await queue // a fix that was still running when Claude stopped finishes first
+    await Promise.all(refusals) // Arrmy takes no more steps once the run is done
     await tell('done', { runId: run, sessionId: outcome.sessionId, answer: outcome.answer && redact(outcome.answer), error: outcome.error && redact(outcome.error) })
     console.log(`[doctarr] run ${job.runId} ended${outcome.error ? `: ${redact(outcome.error)}` : ''}`)
     run = null
@@ -95,18 +96,16 @@ export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state
       if (job) await work(job)
       return !!job
     },
-    recover: () => docker.recover(),
   }
 }
 
 if (import.meta.main) {
   const env = process.env
-  for (const name of ['DOCTARR_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']) if (!env[name]) console.error(`[doctarr] ${name} is not set: no Problem can be investigated until it is.`)
+  for (const name of ['DOCTARR_TOKEN', 'DOCKER_CONTROL_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN']) if (!env[name]) console.error(`[doctarr] ${name} is not set: the Doctarr cannot work properly until it is.`)
   const d = doctarr(env)
   await d.listen()
   const said = new Set() // each error once, not every few seconds
   const quietly = (what) => what().catch((error) => { if (!said.has(error.message)) { said.add(error.message); console.error(`[doctarr] ${error.message}`) } })
-  await quietly(d.recover)
   void quietly(d.report)
   setInterval(() => quietly(d.report), 60_000)
   for (;;) {

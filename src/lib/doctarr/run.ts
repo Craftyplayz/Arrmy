@@ -12,7 +12,7 @@ import {
   code, DAILY_REPLIES, decide, giveUpReport, investigationPrompt, isDisk, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size,
   type Container, type Disk,
 } from './rules.ts'
-import { activeRun, endRun, markSolved, pendingAsks, runsForProblem, runsToday, runsUnchecked, savedReleases, saveReleases, setQueued, startRun, transaction, type DoctarrRun } from './store.ts'
+import { activeRun, endRun, markSolved, pendingAsks, requestRunsToday, runsForProblem, runsToday, runsUnchecked, savedReleases, saveReleases, setQueued, startRun, transaction, type DoctarrRun } from './store.ts'
 
 // on globalThis: Next can load this module once for instrumentation and again for routes
 const shared = globalThis as { arrmyDoctarr?: { seen: number; report?: { at: number; containers: Container[] | null; backup: string | null } } }
@@ -30,6 +30,8 @@ function decision(problem: Problem, runs: DoctarrRun[], now = Date.now()) {
     tries: investigations.length,
     lastEndedAt: last?.endedAt ? Date.parse(last.endedAt) : null,
     runsToday: runsToday('investigation', now),
+    requestRunsToday: requestRunsToday(now),
+    aboutRequest: problem.requestId !== null,
     asking: pendingAsks(problem.id, now).length > 0,
     moving: gotOneMoving && problem.requestId !== null && getRequest(problem.requestId)?.status === 'downloading',
     silent: now - doctarr.seen > SILENT_AFTER,
@@ -65,8 +67,9 @@ export function nextJob(): Job | null {
     const prompt = replyPrompt(replies.map((r) => r.text), nonce())
     return { runId, problemId: problem.id, model, prompt, freshPrompt: `${fresh(problem, runs)}\n\n${prompt}`, resume: runs.findLast((r) => r.sessionId)?.sessionId ?? null }
   }
-  // oldest first; listProblems is newest first
-  for (const problem of problems.filter((p) => p.status === 'open' || p.status === 'doctarr').reverse()) {
+  // the stack itself first, because Requests depend on it; then oldest first (listProblems is newest first)
+  const open = problems.filter((p) => p.status === 'open' || p.status === 'doctarr').reverse()
+  for (const problem of [...open.filter((p) => p.requestId === null), ...open.filter((p) => p.requestId !== null)]) {
     const runs = runsForProblem(problem.id)
     const next = decision(problem, runs)
     if (typeof next === 'string' || 'giveUp' in next) continue
@@ -90,7 +93,7 @@ export function finishRun(runId: number, end: { sessionId: string | null; answer
   setBack(run.problemId)
   if (runsForProblem(run.problemId).at(-1)?.kind !== 'reply' || !problem) return
   transaction(() => {
-    for (const text of messages([end.answer || `I could not finish that: ${code(end.error ?? 'no answer', 300)}`])) enqueue(run.problemId, text)
+    for (const text of messages([end.answer ? `**What it thinks:**\n${end.answer}` : `I could not finish that: ${code(end.error ?? 'no answer', 300)}`])) enqueue(run.problemId, text)
     queueAsks(run.problemId)
   })
 }

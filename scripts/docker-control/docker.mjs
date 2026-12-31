@@ -1,18 +1,18 @@
-// Every Docker call the Doctarr can make, through the socket proxy. Claude picks an action and a service name from fixed
-// lists; everything sent to Docker is built here from the container's own settings.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+// Everything docker-control does with Docker. A caller picks an action and a service name from fixed lists; every call is
+// built here, a new container always from the old one's own settings.
+import { request } from 'node:http'
+import { redactor } from '../doctarr/redact.mjs'
 
 export const PROJECT = 'arrmy'
-/** What may be touched. The Doctarr itself, its socket proxy and init are not in it. Keep docker-proxy's list in the compose file the same. */
+/** What may be touched. The Doctarr, docker-control and init are not in it. */
 export const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared']
 const IN_VPN = ['qbittorrent', 'flaresolverr'] // they live in gluetun's network, and lose it when gluetun restarts
 
 /** Throws when this service may not get this action. */
 export function mayTouch(service, action) {
   if (!SERVICES.includes(service)) throw new Error(`"${service}" is not a container the Doctarr may touch. These are: ${SERVICES.join(', ')}`)
-  if (!['restart', 'recreate', 'rollback'].includes(action)) throw new Error(`Unknown action "${action}"`)
-  if (service === 'audiobookshelf' && action === 'recreate') throw new Error('Audiobookshelf is protected: restart and rollback only')
+  if (!['restart', 'stop', 'start', 'recreate', 'rollback', 'record'].includes(action)) throw new Error(`Unknown action "${action}"`)
+  if (service === 'audiobookshelf' && !['restart', 'rollback', 'record'].includes(action)) throw new Error('Audiobookshelf is protected: restart and rollback only')
 }
 
 /** The same container again: its own settings, as Docker describes them. */
@@ -49,25 +49,38 @@ export function demux(buffer) {
   return Buffer.concat(parts).toString('utf8')
 }
 
-export function docker(host, state, { wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), healthy = 180_000 } = {}) {
-  const root = (host ?? '').replace(/^tcp:/, 'http:')
-  const file = join(state, 'rollback.json')
+/** One request to Docker's socket. */
+export const overSocket = (socketPath) => (method, path, body) => new Promise((ok, fail) => {
+  const req = request({ socketPath, method, path, headers: { Host: 'docker', ...(body && { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }) }, timeout: 90_000 }, (res) => {
+    const parts = []
+    res.on('data', (part) => parts.push(part)).on('end', () => ok({ status: res.statusCode, body: Buffer.concat(parts) })).on('error', fail)
+  })
+  req.on('timeout', () => req.destroy(new Error('no answer'))).on('error', fail).end(body)
+})
+
+/** send(method, path, body): how a request reaches Docker. */
+export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), healthy = 180_000 } = {}) {
+  // shortcut: in memory, because it holds passwords and this service has no storage; a restart of docker-control forgets
+  // them. Stage 2 should record and update in one go, or give it a volume.
+  const records = new Map()
   const nameOf = (service) => `${PROJECT}-${service}-1`
 
-  async function call(method, path, body, ok = []) {
-    const response = await fetch(root + path, {
-      method, signal: AbortSignal.timeout(90_000),
-      ...(body && { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }),
-    }).catch((error) => { throw new Error(`Docker ${method} ${path.split('?')[0]}: ${error.cause?.code ?? error.message}`) })
-    if (response.ok || ok.includes(response.status)) return response
-    throw new Error(`Docker ${method} ${path.split('?')[0]}: ${response.status} ${(await response.text()).slice(0, 300)}`)
+  async function call(method, path, data, ok = []) {
+    const what = `Docker ${method} ${path.split('?')[0]}`
+    const response = await send(method, path, data && JSON.stringify(data)).catch((error) => { throw new Error(`${what}: ${error.code ?? error.message}`) })
+    if (response.status < 300 || ok.includes(response.status)) return response
+    const why = response.body.toString('utf8').slice(0, 300)
+    if (!data) throw new Error(`${what}: ${response.status} ${why}`)
+    // Docker may quote the settings it was sent, passwords included: those stay in this container's own log
+    console.error(`[docker-control] ${what}: ${response.status} ${why}`)
+    throw new Error(`${what}: ${response.status}. The reason is in docker-control's log`)
   }
 
   /** The container of a service, only if it really belongs to this stack. */
   async function inspect(service, suffix = '') {
     const response = await call('GET', `/containers/${nameOf(service)}${suffix}/json`, undefined, [404])
     if (response.status === 404) return null
-    const container = await response.json()
+    const container = JSON.parse(response.body.toString('utf8'))
     const labels = container.Config?.Labels ?? {}
     if (labels['com.docker.compose.project'] !== PROJECT || labels['com.docker.compose.service'] !== service) throw new Error(`${nameOf(service)} is not part of the ${PROJECT} stack`)
     return container
@@ -109,7 +122,6 @@ export function docker(host, state, { wait = (ms) => new Promise((ok) => setTime
     await remove(service, '-old')
   }
 
-  const records = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {})
   const followers = async (service, action) => {
     if (service !== 'gluetun') return ''
     for (const s of IN_VPN) await action(s)
@@ -122,17 +134,24 @@ export function docker(host, state, { wait = (ms) => new Promise((ok) => setTime
   }
 
   return {
+    /** Field by field: a container's settings hold every password in the stack. */
     async list() {
-      const filters = encodeURIComponent(JSON.stringify({ label: [`com.docker.compose.project=${PROJECT}`] }))
-      const all = await (await call('GET', `/containers/json?all=true&filters=${filters}`)).json()
-      return all
-        .filter((c) => c.Labels?.['com.docker.compose.project'] === PROJECT && !c.Names?.[0]?.endsWith('-old'))
-        .map((c) => ({ service: c.Labels['com.docker.compose.service'], state: c.State, status: c.Status, health: /\((healthy|unhealthy|health: starting)\)/.exec(c.Status)?.[1] ?? null, image: c.Image }))
+      const found = await Promise.all(SERVICES.map(async (service) => {
+        const container = await inspect(service).catch((error) => { if (/not part of/.test(error.message)) return null; throw error })
+        return container && {
+          service, state: container.State.Status, health: container.State.Health?.Status ?? null, image: container.Config.Image, startedAt: container.State.StartedAt,
+        }
+      }))
+      return found.filter(Boolean)
     },
     async logs(service, lines) {
       if (!SERVICES.includes(service)) throw new Error(`No logs for "${service}". These have: ${SERVICES.join(', ')}`)
       await need(service)
-      return demux(Buffer.from(await (await call('GET', `/containers/${nameOf(service)}/logs?stdout=1&stderr=1&timestamps=1&tail=${lines}`)).arrayBuffer()))
+      const { body } = await call('GET', `/containers/${nameOf(service)}/logs?stdout=1&stderr=1&timestamps=1&tail=${Math.min(Math.max(Math.trunc(Number(lines)) || 100, 1), 500)}`)
+      // what the stack itself keeps secret is known here, whatever it looks like in a log
+      const settings = (await Promise.all(SERVICES.map((s) => inspect(s).catch(() => null)))).flatMap((c) => c?.Config.Env ?? [])
+      const secrets = settings.filter((e) => /^\w*(KEY|TOKEN|PASS|SECRET|CLAIM|_USER)\w*=/.test(e)).map((e) => e.slice(e.indexOf('=') + 1))
+      return redactor(secrets)(demux(body)).slice(-100_000)
     },
     async restart(service) {
       mayTouch(service, 'restart')
@@ -146,24 +165,30 @@ export function docker(host, state, { wait = (ms) => new Promise((ok) => setTime
     },
     async rollback(service) {
       mayTouch(service, 'rollback')
-      const record = records()[service]
+      const record = records.get(service)
       if (!record) throw new Error(`No earlier image of ${service} is recorded, so there is nothing to roll back to`)
       await replace(service, record.body)
       return `Rolled ${service} back to the image it had on ${record.at}${await followers(service, replace)}`
     },
-    /** For the nightly updates (stage 2): call this right before a container is updated. */
+    /** For the nightly updates (stage 2): right before a container is updated. */
     async record(service) {
+      mayTouch(service, 'record')
       const container = await need(service)
-      const body = createBody(container, { image: container.Image, vpnId: '' })
-      writeFileSync(file, JSON.stringify({ ...records(), [service]: { at: new Date().toISOString(), body } }), { mode: 0o600 })
+      records.set(service, { at: new Date().toISOString(), body: createBody(container, { image: container.Image, vpnId: '' }) })
+      return `Recorded the image ${service} has now`
     },
-    /** While its config file is edited: some apps write their own copy back when they stop. */
-    async whileStopped(service, change) {
-      mayTouch(service, 'restart')
+    async stop(service) {
+      mayTouch(service, 'stop')
       await need(service)
       await act(service, 'stop', '?t=30')
-      try { change() } finally { await act(service, 'start') }
+      return `Stopped ${service}`
+    },
+    async start(service) {
+      mayTouch(service, 'start')
+      await need(service)
+      await act(service, 'start')
       await up(service)
+      return `Started ${service}`
     },
     /** A recreate that was cut off leaves only the old container, stopped and renamed: put it back. */
     async recover() {
@@ -171,7 +196,7 @@ export function docker(host, state, { wait = (ms) => new Promise((ok) => setTime
         if (!(await inspect(service, '-old')) || (await inspect(service))) continue
         await act(service, 'rename', `?name=${nameOf(service)}`, '-old')
         await act(service, 'start')
-        console.log(`[doctarr] put ${service} back after an interrupted recreate`)
+        console.log(`[docker-control] put ${service} back after an interrupted recreate`)
       }
     },
   }

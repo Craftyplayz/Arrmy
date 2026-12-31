@@ -8,7 +8,9 @@ import { after, test } from 'node:test'
 import { apps, checkedPath } from '../scripts/doctarr/apps.mjs'
 import { args, environment, settings } from '../scripts/doctarr/claude.mjs'
 import { commands, REGIONS } from '../scripts/doctarr/commands.mjs'
-import { createBody, demux, docker, mayTouch } from '../scripts/doctarr/docker.mjs'
+import { containers } from '../scripts/doctarr/containers.mjs'
+import { createBody, demux, docker, mayTouch, overSocket } from '../scripts/docker-control/docker.mjs'
+import { control } from '../scripts/docker-control/server.mjs'
 import { allowed } from '../scripts/doctarr/guard.mjs'
 import { qbitConf, servarrConfig } from '../scripts/init.mjs'
 import { redactor } from '../scripts/doctarr/redact.mjs'
@@ -18,7 +20,7 @@ const servers: Server[] = []
 after(() => { for (const s of servers) { s.closeAllConnections(); s.close() } rmSync(dir, { recursive: true }) })
 
 type Call = { method: string; path: string; query: URLSearchParams; body: string }
-async function serve(handle: (call: Call) => unknown, calls: Call[] = []): Promise<string> {
+async function serve(handle: (call: Call) => unknown, calls: Call[] = [], socket?: string): Promise<string> {
   const server = createServer((req, res) => {
     let body = ''
     req.on('data', (d) => (body += d)).on('end', () => {
@@ -30,8 +32,12 @@ async function serve(handle: (call: Call) => unknown, calls: Call[] = []): Promi
       res.end(typeof answer === 'string' ? answer : JSON.stringify(answer ?? null))
     })
   })
+  return listen(server, socket)
+}
+async function listen(server: Server, socket?: string): Promise<string> {
   servers.push(server)
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  await new Promise<void>((ok) => (socket ? server.listen(socket, ok) : server.listen(0, '127.0.0.1', ok)))
+  if (socket) return socket
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
 const wait = () => Promise.resolve()
@@ -53,8 +59,8 @@ test('Claude Code starts locked down, and without the apps\' keys', () => {
   assert.doesNotMatch(line, /bypass(?!PermissionsMode)|dangerously|--mcp-config|allowedTools/)
   assert.equal(settings.hooks.PreToolUse[0]!.hooks[0]!.onFailure, 'block')
   assert.equal((settings.hooks.PreToolUse[0] as any).matcher, undefined, 'the guard sees every tool')
-  const env = environment({ PATH: '/bin', RADARR_API_KEY: 'k', DOCTARR_TOKEN: 't', QBIT_PASSWORD: 'p', DOCKER_HOST: 'd', CLAUDE_CODE_OAUTH_TOKEN: 'o' }, '/state')
-  assert.deepEqual(['RADARR_API_KEY', 'DOCTARR_TOKEN', 'QBIT_PASSWORD', 'DOCKER_HOST'].filter((k) => k in env), [])
+  const env = environment({ PATH: '/bin', RADARR_API_KEY: 'k', DOCTARR_TOKEN: 't', QBIT_PASSWORD: 'p', DOCKER_CONTROL_TOKEN: 'd', CLAUDE_CODE_OAUTH_TOKEN: 'o' }, '/state')
+  assert.deepEqual(['RADARR_API_KEY', 'DOCTARR_TOKEN', 'QBIT_PASSWORD', 'DOCKER_CONTROL_TOKEN'].filter((k) => k in env), [])
 })
 
 test('no secret leaves get', () => {
@@ -77,6 +83,19 @@ test('no secret leaves get', () => {
   hidden('https://bob:hunter2@host/x', 'hunter2')
   hidden('TUNNEL eyJhIjoiYWJjZGVmZ2hpamtsbW5v', 'eyJhIjoi')
   hidden('https://t.example/0123456789abcdef0123456789abcdef/announce', '0123456789abcdef')
+  hidden('{"settings":{"captcha_key":["abc123"],"pwd":{"a":"zzz999"},"pre-shared":5551234}}', 'abc123')
+  hidden('{"settings":{"captcha_key":["abc123"],"pwd":{"a":"zzz999"},"x":{"preshared_key":5551234}}}', 'zzz999')
+  hidden('{"x":{"preshared_key":5551234}}', '5551234')
+  hidden('{"cookies":[{"domain":".t.example","name":"uid","value":"zzz999"}]}', 'zzz999')
+  hidden('{"jar":[{"domain":".t.example","name":"uid","value":"zzz999"}]}', 'zzz999')
+  hidden('[server]\npass = hunter2\n', 'hunter2')
+  hidden('pwd=hunter2', 'hunter2')
+  hidden('https://t.example/announce/abc123', 'abc123')
+  hidden('https://t.example/rss.php?k=abc123&x=1', 'abc123')
+  assert.equal(redact('The Passenger: 2012'), 'The Passenger: 2012')
+  const started = Date.now()
+  for (const long of ['a', 'token', 'a-', '<', 'pass ', '/announce', 'eyJ-', 'token="']) redact(long.repeat(200_000 / long.length))
+  assert.ok(Date.now() - started < 3000, 'a very long word does not hang it')
   const kept = '{"title":"The Passenger","hash":"0123456789abcdef0123456789abcdef01234567","size":5}'
   assert.deepEqual(JSON.parse(redact(kept)), JSON.parse(kept))
 })
@@ -95,23 +114,29 @@ test('get reads the apps and cannot change them', async () => {
   calls.length = 0
   for (const [app, path] of [['plex', '/library/sections'], ['audiobookshelf', '/api/users'], ['sabnzbd', '/?mode=queue&name=delete&value=all'], ['sabnzbd', '/?mode=shutdown'], ['sabnzbd', '/?mode=queue&mode=shutdown'], ['toString', '/x'], ['arrmy', '/api/doctarr/job']])
     await assert.rejects(read(app!, path!), Error, `${app} ${path}`)
+  // qBittorrent obeys these as GETs
+  for (const path of ['/app/setPreferences?json=%7B%22up_limit%22:0%7D', '/transfer/setUploadLimit?limit=0', '/transfer/toggleSpeedLimitsMode', '/torrents/delete?hashes=all&deleteFiles=true', '/torrents/info/', '/torrents/Info', '/auth/logout'])
+    await assert.rejects(read('qbittorrent', path), /only \/app\/version/, path)
+  await assert.rejects(read('bazarr', '/system/settings'), /bazarr: only/)
+  await assert.rejects(read('gluetun', '/v1/openvpn/portforwarded'), /gluetun: only/)
   assert.deepEqual(calls, [])
 })
 
 const container = (service: string, over: any = {}) => ({
   Id: `${service}`.padEnd(64, '0'), Name: `/arrmy-${service}-1`, Image: `sha256:${service}-old`,
-  Config: { Hostname: `${service}`.padEnd(12, '0'), Image: `img/${service}:latest`, Env: ['A=1'], ExposedPorts: { '80/tcp': {} }, Labels: { 'com.docker.compose.project': 'arrmy', 'com.docker.compose.service': service } },
+  Config: { Hostname: `${service}`.padEnd(12, '0'), Image: `img/${service}:latest`, Env: ['A=1', 'SESSION_SECRET=very-secret-env'], ExposedPorts: { '80/tcp': {} }, Labels: { 'com.docker.compose.project': 'arrmy', 'com.docker.compose.service': service } },
   HostConfig: { Binds: [`/c/${service}:/config:rw`], NetworkMode: ['qbittorrent', 'flaresolverr'].includes(service) ? 'container:oldvpn' : 'arrmy_default', RestartPolicy: { Name: 'unless-stopped' } },
   NetworkSettings: { Networks: ['qbittorrent', 'flaresolverr'].includes(service) ? {} : { arrmy_default: { Aliases: [service, `${service}`.padEnd(12, '0')], IPAddress: '172.18.0.3' } } },
-  State: { Running: true, ExitCode: 0 }, ...over,
+  State: { Status: 'running', Health: { Status: 'healthy' }, Running: true, ExitCode: 0, StartedAt: '2027-01-01T00:00:00Z' }, ...over,
 })
 
-/** Enough of Docker to rename, create, remove and start. */
+const CONTROL = 'a-docker-control-token'
+/** Enough of Docker to rename, create, remove and start, behind a real socket, docker-control and its client. */
 async function fakeDocker(services: string[], broken = () => false) {
   const all = new Map<string, any>(services.map((s) => [`arrmy-${s}-1`, container(s)]))
   const calls: Call[] = []
-  const url = await serve(({ method, path, query, body }) => {
-    if (path === '/containers/json') return [...all.values()].map((c) => ({ Names: [c.Name], Labels: c.Config.Labels, State: 'running', Status: 'Up 2 hours (healthy)', Image: c.Config.Image }))
+  const socket = process.platform === 'win32' ? `\\\\.\\pipe\\doctarr-${process.pid}-${servers.length}` : join(dir, `docker-${servers.length}.sock`)
+  await serve(({ method, path, query, body }) => {
     if (path === '/containers/create') {
       const made = JSON.parse(body)
       const { HostConfig, NetworkingConfig, ...Config } = made
@@ -124,16 +149,19 @@ async function fakeDocker(services: string[], broken = () => false) {
     if (!c) return 404
     if (method === 'DELETE') all.delete(name!)
     if (action === 'json') return c
+    if (action === 'logs') return 'started with very-secret-env and password=hunter2\n'
     if (action === 'rename') { all.delete(name!); all.set(query.get('name')!, c) }
     return ''
-  }, calls)
+  }, calls, socket)
+  const does = docker(overSocket(socket), { wait })
+  const url = await listen(control(CONTROL, does))
   const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path.replace('/containers/', '')}`)
-  return { url: url.replace('http:', 'tcp:'), all, writes, calls, docker: docker(url.replace('http:', 'tcp:'), dir, { wait }) }
+  return { url, all, writes, calls, docker: does, client: containers({ DOCKER_CONTROL_URL: url, DOCKER_CONTROL_TOKEN: CONTROL }) }
 }
 
 test('containers: only this stack\'s, never the Doctarr\'s own; Audiobookshelf only restarts and rolls back', async () => {
-  for (const service of ['doctarr', 'docker-proxy', 'init', 'portainer', '../x', 'constructor', '']) assert.throws(() => mayTouch(service, 'restart'), /may touch/, service)
-  assert.throws(() => mayTouch('audiobookshelf', 'recreate'), /protected/)
+  for (const service of ['doctarr', 'docker-control', 'init', 'portainer', '../x', 'constructor', '']) assert.throws(() => mayTouch(service, 'restart'), /may touch/, service)
+  for (const action of ['recreate', 'stop', 'start']) assert.throws(() => mayTouch('audiobookshelf', action), /protected/)
   for (const action of ['restart', 'rollback']) mayTouch('audiobookshelf', action)
   assert.throws(() => mayTouch('radarr', 'remove'), /Unknown action/)
 
@@ -142,7 +170,7 @@ test('containers: only this stack\'s, never the Doctarr\'s own; Audiobookshelf o
   await assert.rejects(fake.docker.restart('sonarr'), /not part of the arrmy stack/)
   await assert.rejects(fake.docker.restart('plex'), /no plex container/)
   await assert.rejects(fake.docker.logs('doctarr', 5), /No logs/)
-  assert.deepEqual((await fake.docker.list()).map((c: any) => [c.service, c.health]), [['radarr', 'healthy']])
+  assert.deepEqual(await fake.docker.list(), [{ service: 'radarr', state: 'running', health: 'healthy', image: 'img/radarr:latest', startedAt: '2027-01-01T00:00:00Z' }])
   await assert.rejects(fake.docker.rollback('radarr'), /nothing to roll back to/)
   assert.deepEqual(fake.writes(), [])
 })
@@ -150,7 +178,7 @@ test('containers: only this stack\'s, never the Doctarr\'s own; Audiobookshelf o
 test('recreate: the same settings, the old one back when it fails, and followers join the new VPN', async () => {
   const body = createBody(container('radarr'), {}) as any
   assert.deepEqual(body.HostConfig, container('radarr').HostConfig)
-  assert.deepEqual([body.Image, body.Hostname, body.Env], ['img/radarr:latest', undefined, ['A=1']])
+  assert.deepEqual([body.Image, body.Hostname, body.Env], ['img/radarr:latest', undefined, ['A=1', 'SESSION_SECRET=very-secret-env']])
   assert.deepEqual(body.NetworkingConfig.EndpointsConfig.arrmy_default.Aliases, ['radarr'])
 
   const fake = await fakeDocker(['gluetun', 'qbittorrent', 'flaresolverr'])
@@ -178,27 +206,69 @@ test('recreate: the same settings, the old one back when it fails, and followers
   assert.deepEqual([...cut.all.keys()], ['arrmy-radarr-1'])
 })
 
-test('the socket proxy\'s list in the compose file lets exactly these calls through', async () => {
-  const compose = readFileSync('docker-compose.yml', 'utf8')
-  const rules = [...compose.matchAll(/^ +- -allow(GET|POST|DELETE|PUT|HEAD)=(.+?)\r?$/gm)].map(([, method, path]) => ({ method, path: new RegExp(`^${path}$`) }))
-  const passes = (method: string, path: string) => rules.some((r) => r.method === method && r.path.test(path))
-  const fake = await fakeDocker(['gluetun', 'qbittorrent', 'flaresolverr', 'radarr'])
-  await fake.docker.list()
-  await fake.docker.logs('radarr', 5)
-  await fake.docker.restart('radarr')
-  await fake.docker.recreate('gluetun')
-  await fake.docker.recover()
-  for (const c of fake.calls) assert.ok(passes(c.method, c.path), `${c.method} ${c.path}`)
-  for (const [method, path] of [['POST', '/containers/arrmy-radarr-1/exec'], ['POST', '/exec/1/start'], ['POST', '/containers/arrmy-doctarr-1/restart'], ['POST', '/containers/arrmy-docker-proxy-1/stop'], ['POST', '/containers/portainer/stop'],
-    ['DELETE', '/containers/portainer'], ['GET', '/containers/arrmy-radarr-1/archive'], ['PUT', '/containers/arrmy-radarr-1/archive'], ['POST', '/images/create'], ['POST', '/volumes/create'], ['GET', '/info'], ['POST', '/containers/arrmy-radarr-1/update'],
-    ['DELETE', '/volumes/x'], ['GET', '/containers/portainer/json'], ['POST', '/v1.45/containers/arrmy-radarr-1/restart']])
-    assert.equal(passes(method!, path!), false, `${method} ${path}`)
-  assert.match(compose, /-allowbindmountfrom=\$\{CONFIG_DIR:\?\},\$\{DATA_DIR:\?\},\$\{BACKUP_DIR:\?\}/)
-  assert.equal(compose.match(/^ +- \/var\/run\/docker\.sock:/gm)!.length, 1, 'one container has the socket')
-  const doctarr = compose.slice(compose.indexOf('\n  doctarr:'), compose.indexOf('\n  docker-proxy:'))
-  assert.deepEqual([...doctarr.matchAll(/- \$\{(\w+):\?\}([^:]*):/g)].map((m) => m[1] + m[2]),
-    [...['radarr', 'sonarr', 'prowlarr', 'qbittorrent', 'bazarr', 'sabnzbd', 'gluetun'].map((a) => `CONFIG_DIR/${a}`), 'BACKUP_DIR'])
+test('docker-control: somebody hostile with the token still only gets its fixed list', async () => {
+  const fake = await fakeDocker(['radarr', 'audiobookshelf', 'arrmy', 'backup'])
+  fake.all.set('arrmy-doctarr-1', container('doctarr'))
+  const before = structuredClone([...fake.all])
+  const send = async (path: string, { method = 'POST', token = CONTROL, body = undefined as string | undefined } = {}) => {
+    const answer = await fetch(fake.url + path, { method, body, headers: { Authorization: `Bearer ${token}` } })
+    return { status: answer.status, text: await answer.text() }
+  }
+  const evil = JSON.stringify({ Image: 'alpine', HostConfig: { Privileged: true, Binds: ['/:/host'] } })
+  for (const path of ['/create/backup', '/containers/create?name=arrmy-backup-1', '/containers/arrmy-backup-1/json', '/containers/json', '/delete/backup', '/remove/backup', '/inspect/arrmy', '/exec/arrmy', '/whileStopped/radarr', '/recover', '/constructor', '/toString/radarr', '/__proto__',
+    '/restart', '/restart/doctarr', '/restart/docker-control', '/stop/doctarr', '/recreate/init', '/restart/portainer', '/logs/doctarr/5', '/logs/docker-control/5', '/restart/arrmy-radarr-1', '/restart/..%2f..%2finfo', '/restart/radarr?x=1', '/restart/radarr/1',
+    '/recreate/audiobookshelf', '/stop/audiobookshelf', '/start/audiobookshelf', '/rollback/backup']) {
+    const { status, text } = await send(path, { body: evil })
+    assert.ok(status >= 400, `${path} -> ${status}`)
+    assert.doesNotMatch(text, /very-secret-env/, path)
+  }
+  assert.deepEqual(fake.writes(), [])
+  assert.deepEqual([...fake.all], before)
+
+  // what a body says never reaches Docker: the new container is the old one's settings
+  assert.equal((await send('/recreate/backup', { body: evil })).status, 200)
+  const made = JSON.parse(fake.calls.find((c) => c.path === '/containers/create')!.body)
+  assert.deepEqual([made.Image, made.HostConfig], ['img/backup:latest', container('backup').HostConfig])
+
+  const list = await send('/list')
+  assert.deepEqual(Object.keys(JSON.parse(list.text).result[0]), ['service', 'state', 'health', 'image', 'startedAt'])
+  const logs = await send('/logs/arrmy/999')
+  assert.match(logs.text, /started with \*\*\*/)
+  assert.doesNotMatch(list.text + logs.text, /very-secret-env|hunter2/)
+  assert.equal(fake.calls.findLast((c) => c.path.endsWith('/logs'))!.query.get('tail'), '500')
+
+  const calls = fake.calls.length
+  assert.equal((await send('/list', { token: `${CONTROL}x` })).status, 404)
+  assert.equal((await send('/list', { method: 'GET' })).status, 404)
+  assert.equal(fake.calls.length, calls)
+  for (const token of ['', undefined, 'short']) {
+    const closed = await listen(control(token, fake.docker))
+    assert.equal((await fetch(`${closed}/list`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })).status, 404, 'no proper token, no service')
+  }
+})
+
+test('the compose file: one container has the socket, and the Doctarr gets only its folders', () => {
+  const compose = readFileSync('docker-compose.yml', 'utf8').replaceAll('\r', '')
+  const service = (name: string) => new RegExp(`^  ${name}:\n(?:(?:    .*)?\n)*`, 'm').exec(compose)![0]
+  assert.equal(compose.match(/^ +- .*docker\.sock/gm)!.length, 1)
+  assert.doesNotMatch(compose, /DOCKER_HOST|docker-proxy|privileged/)
+  const control = service('docker-control')
+  for (const part of ['cap_drop: [ALL]', 'no-new-privileges:true', 'read_only: true', 'networks: [docker-control]\n']) assert.ok(control.includes(part), part)
+  assert.deepEqual(control.match(/^      - .*$/gm), ['      - /var/run/docker.sock:/var/run/docker.sock'])
+  assert.deepEqual(control.match(/\$\{\w+/g), ['${DOCKER_CONTROL_TOKEN'])
+  assert.doesNotMatch(control, /ports:|env_file/)
+  assert.match(compose, /^  docker-control:\n    internal: true$/m)
+  assert.equal(compose.match(/networks: .*docker-control/g)!.length, 2)
+  assert.equal(compose.match(/DOCKER_CONTROL_TOKEN: /g)!.length, 2, 'Arrmy, which faces the internet, does not have it')
+
+  const doctarr = service('doctarr')
+  assert.deepEqual([...doctarr.matchAll(/- \$\{(\w+):\?\}([^:]*):/g)].map((m) => m[1]! + m[2]),
+    [...['radarr', 'sonarr', 'prowlarr', 'qbittorrent', 'bazarr', 'sabnzbd'].map((a) => `CONFIG_DIR/${a}`), 'BACKUP_DIR'])
+  assert.match(doctarr, /\/backups:ro/)
   assert.doesNotMatch(doctarr, /DISCORD|ports:|DATA_DIR|SESSION_SECRET|ADMIN_/)
+  const script = service('backup')
+  assert.ok(script.indexOf('umask 077') > 0 && script.indexOf('umask 077') < script.indexOf('tar -czf'))
+  assert.match(script, /chmod 600/)
 })
 
 test('Docker\'s framed logs are unpacked', () => {
@@ -227,14 +297,16 @@ async function setup() {
   const fake = await fakeDocker(['radarr', 'qbittorrent', 'flaresolverr', 'gluetun', 'audiobookshelf'])
   const does = commands({
     apps: apps({ QBIT_URL: url, RADARR_URL: url, SONARR_URL: url, PROWLARR_URL: url, GLUETUN_URL: url }),
-    docker: fake.docker, stack, backupDir: dir, wait, ask: async (op: string, data: any) => { asked.push([op, data]); return 'ok' },
+    docker: fake.client, stack, backupDir: dir, wait, ask: async (op: string, data: any) => { asked.push([op, data]); return 'ok' },
   })
   const writes = () => calls.filter((c) => c.method !== 'GET' && !c.path.endsWith('login')).map((c) => `${c.method} ${c.path} ${decodeURIComponent(c.body)}`)
   return { does, writes, asked, stack, fake, HASH, fix: (...words: string[]) => does.fix(words) }
 }
 
 test('nothing can raise the upload cap', async () => {
-  const { fix, writes, stack } = await setup()
+  const { fix, does, writes, stack } = await setup()
+  for (const path of ['/app/setPreferences?json={"up_limit":0}', '/transfer/setUploadLimit?limit=0', '/transfer/toggleSpeedLimitsMode', '/torrents/delete?hashes=all&deleteFiles=true'])
+    await assert.rejects(does.get(['qbittorrent', path]), /only \/app\/version|not an API path/, path)
   for (const key of ['up_limit', 'alt_up_limit', 'scheduler_enabled', 'use_alt_speed_limits', 'limit_utp_rate', 'limit_lan_peers', 'limit_tcp_overhead', 'UP_LIMIT'])
     await assert.rejects(fix('setting', 'qbittorrent', key, '0'), /upload cap/, key)
   await assert.rejects(fix('setting', 'qbittorrent', '{"up_limit":0}', '0'), /upload cap/)
@@ -250,7 +322,7 @@ test('nothing can raise the upload cap', async () => {
 test('fix checks its words', async () => {
   const { fix, does, writes, asked, HASH, fake } = await setup()
   const refused: [string[], RegExp][] = [
-    [['restart', 'doctarr'], /may touch/], [['recreate', 'docker-proxy'], /may touch/], [['restart', 'portainer'], /may touch/], [['recreate', 'audiobookshelf'], /protected/],
+    [['restart', 'doctarr'], /may touch/], [['recreate', 'docker-control'], /may touch/], [['restart', 'portainer'], /may touch/], [['recreate', 'audiobookshelf'], /protected/],
     [['torrent', 'delete', HASH], /not a thing/], [['torrent', 'recheck', 'all'], /full hash/], [['torrent', 'recheck', 'b'.repeat(40)], /no torrent/],
     [['setting', 'radarr', 'config/host', '1', 'authenticationMethod', 'none'], /not a kind/], [['setting', 'radarr', 'downloadclient', '1', 'host', 'evil.net'], /cannot be changed/],
     [['setting', 'radarr', 'indexer', '1/../../config/host', 'enable', 'false'], /not a number/], [['setting', 'prowlarr', 'indexer', '1', 'enable', 'false'], /not a app/],

@@ -219,7 +219,7 @@ services:
       TZ: ${TZ:-Etc/UTC}
       DOCTARR_TOKEN: ${DOCTARR_TOKEN:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-      DOCKER_HOST: tcp://docker-proxy:2375
+      DOCKER_CONTROL_TOKEN: ${DOCKER_CONTROL_TOKEN:-}
       RADARR_API_KEY: ${RADARR_API_KEY}
       SONARR_API_KEY: ${SONARR_API_KEY}
       PROWLARR_API_KEY: ${PROWLARR_API_KEY}
@@ -234,39 +234,29 @@ services:
       - ${CONFIG_DIR:?}/qbittorrent:/stack/qbittorrent
       - ${CONFIG_DIR:?}/bazarr:/stack/bazarr
       - ${CONFIG_DIR:?}/sabnzbd:/stack/sabnzbd
-      - ${CONFIG_DIR:?}/gluetun:/stack/gluetun
-      - ${BACKUP_DIR:?}:/backups:ro
-      - doctarr-state:/state # its conversations, and which image to roll back to
+      - ${BACKUP_DIR:?}:/backups:ro # names and times only: the archives are root's, mode 600
+      - doctarr-state:/state # its conversations
     networks: [default, docker-control]
     depends_on:
       <<: *after-init
-      docker-proxy:
+      docker-control:
         condition: service_started
 
-  # The Docker socket is root on the box. Only the Doctarr reaches this proxy, and only these calls pass, on these
-  # containers: not the Doctarr, not this proxy, nothing outside the stack. Patterns are anchored by the proxy.
-  # Creating a container cannot be limited to a name here; scripts/doctarr/docker.mjs builds that call from the container's
-  # own settings, and -allowbindmountfrom keeps any created container out of the rest of the box's files.
-  docker-proxy:
-    image: ghcr.io/wollomatic/socket-proxy:1.14.0
+  # The only container with the Docker socket, which is root on the box. It does a fixed list of things to a fixed list of
+  # containers (scripts/docker-control) and answers only the Doctarr. It has no Claude, no other secret and no other mount.
+  docker-control:
+    image: ghcr.io/craftyplayz/arrmy:rebuild
     restart: unless-stopped
     user: "0:0" # the socket's owner; without any capability it can do nothing else with that
+    command: [node, scripts/docker-control/server.mjs]
+    init: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
-    mem_limit: 64M
-    command:
-      - -listenip=0.0.0.0
-      - -allowfrom=doctarr
-      - -allowbindmountfrom=${CONFIG_DIR:?},${DATA_DIR:?},${BACKUP_DIR:?}
-      - -allowGET=/containers/json
-      - -allowGET=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1(-old)?/json
-      - -allowGET=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1/logs
-      - -allowPOST=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1(-old)?/(start|stop|restart|rename)
-      - -allowPOST=/containers/create
-      - -allowDELETE=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1(-old)?
+    environment:
+      DOCKER_CONTROL_TOKEN: ${DOCKER_CONTROL_TOKEN:-}
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     networks: [docker-control]
 
   # Copies every app's settings at start and nightly at 04:00 (UTC), keeping BACKUP_KEEP_DAYS days.
@@ -282,6 +272,8 @@ services:
     command:
       - |
         cat > /backup.sh <<'SCRIPT'
+        umask 077 # the archives hold every app's keys: only root reads them
+        find /backups -maxdepth 1 -name 'arrmy-*' -exec chmod 600 {} +
         name=/backups/arrmy-$$(date +%F-%H%M).tar.gz
         if tar -czf "$$name.part" -C /config --exclude='./data' \
             --exclude='*/Plex Media Server/Cache' --exclude='*/Plex Media Server/Media' \
@@ -312,7 +304,7 @@ services:
         condition: service_started
 
 networks:
-  # between the Doctarr and docker-proxy only, with no way out
+  # between the Doctarr and docker-control only, with no way out
   docker-control:
     internal: true
 

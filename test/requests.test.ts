@@ -500,6 +500,11 @@ test("only the Admin can use the Admin's actions", async () => {
   await now()
   await now()
   assert.deepEqual([world.blocklisted, world.grabs], [['A'], ['A', 'B']])
+  await searchAgain(admin, id)
+  await searchAgain({ ...admin, username: 'doctarr' }, id)
+  const log = JSON.stringify(requestLog(id, admin))
+  assert.match(log, /The Admin asked for another search/)
+  assert.match(log, /The Doctarr asked for another search/)
 })
 
 test('the webhook refuses a wrong token and takes the right one', async () => {
@@ -508,4 +513,7 @@ test('the webhook refuses a wrong token and takes the right one', async () => {
   assert.equal((await hook('x'.repeat(hookToken().length))).status, 401)
   assert.equal((await hook(hookToken(), 'nonsense')).status, 400)
   assert.equal((await hook(hookToken())).status, 200)
+  assert.equal((await hook(hookToken(), JSON.stringify({ x: 'x'.repeat(1024 * 1024) }))).status, 413)
+  const tunnel = new Request(`http://arrmy:3000/api/hooks/arr?token=${hookToken()}`, { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '1.2.3.4' } })
+  assert.equal((await POST(tunnel)).status, 404, 'not through the tunnel')
 })

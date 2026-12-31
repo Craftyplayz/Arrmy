@@ -1,26 +1,15 @@
 import { performAsk } from '../doctarr/asks.ts'
+import { publicText } from '../doctarr/rules.ts'
 import { claimAsk, getAsk } from '../doctarr/store.ts'
 import { env } from '../env.ts'
+import { smallBody } from '../smallBody.ts'
 import { enqueue, flushOutbox } from './threads.ts'
 import { clickOf, type Interaction, signedByDiscord } from './rules.ts'
-
-const MAX_BODY = 64 * 1024
-
-/** The body, or null when it is larger than anything Discord sends: this address is open to the internet. */
-async function smallBody(request: Request): Promise<Uint8Array | null> {
-  const parts: Uint8Array[] = []
-  let size = 0
-  for await (const part of request.body ?? []) {
-    if ((size += part.length) > MAX_BODY) return null
-    parts.push(part)
-  }
-  return Buffer.concat(parts)
-}
 
 const say = (content: string) => Response.json({ type: 4, data: { content, flags: 64 } }) // 64: only the person who clicked sees it
 
 export async function interaction(request: Request): Promise<Response> {
-  const raw = await smallBody(request)
+  const raw = await smallBody(request, 64 * 1024)
   if (!raw) return new Response('Too large', { status: 413 })
   if (!signedByDiscord(raw, request.headers.get('x-signature-ed25519'), request.headers.get('x-signature-timestamp'), env.DISCORD_PUBLIC_KEY)) {
     return new Response('Bad signature', { status: 401 })
@@ -37,5 +26,5 @@ export async function interaction(request: Request): Promise<Response> {
     // Discord wants an answer within 3 seconds; how it went is posted in the thread
     void performAsk(ask).then((outcome) => { enqueue(ask.problem_id, outcome); return flushOutbox() }).catch((error) => console.error(`[discord] ${error.message}`))
   }
-  return Response.json({ type: 7, data: { content: `${ask.text}\n**${click.go ? 'You said go ahead.' : 'Cancelled: nothing was deleted.'}**`, components: [], allowed_mentions: { parse: [] } } })
+  return Response.json({ type: 7, data: { content: `${publicText(ask.text, env.PUBLIC_DOMAIN)}\n**${click.go ? 'You said go ahead.' : 'Cancelled: nothing was deleted.'}**`, components: [], allowed_mentions: { parse: [] } } })
 }

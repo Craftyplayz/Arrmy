@@ -12,11 +12,12 @@ import type { Container } from './rules.ts'
 import { disks, doctarr, finishRun, largestTitles, newReleases, nextJob, releaseMessages } from './run.ts'
 import { activeRun, addStep, savedReleases, type Ask } from './store.ts'
 
+export const MIN_TOKEN = 16
 const hash = (text: string) => createHash('sha256').update(text).digest()
 
 /** Through the tunnel it does not exist, whatever the token: only the Doctarr's container has business here. */
 export function mayCall(headers: Pick<Headers, 'get'>, token = env.DOCTARR_TOKEN): boolean {
-  if (!token || token.length < 16 || clientOf(headers).tunnel) return false
+  if (!token || token.length < MIN_TOKEN || clientOf(headers).tunnel) return false
   return timingSafeEqual(hash(headers.get('authorization') ?? ''), hash(`Bearer ${token}`))
 }
 
@@ -55,7 +56,7 @@ const OPS: Record<string, (data: any) => unknown> = {
     addStep(d.runId, { kind: d.kind, command: text(d.command, 1000) ?? '', ok: d.ok === true, result: text(d.result, 4000) ?? '' })
     if (d.kind === 'fix' && d.ok === true) audit('doctarr', text(d.command, 200) ?? '', { run: d.runId })
   },
-  done: (d) => finishRun(Number(d.runId), { sessionId: /^[\w-]{1,64}$/.test(d.sessionId) ? d.sessionId : null, answer: text(d.answer, 6000), error: text(d.error, 1000) }),
+  done: (d) => finishRun(Number(d.runId), { sessionId: /^\w[\w-]{0,63}$/.test(d.sessionId) ? d.sessionId : null, answer: text(d.answer, 6000), error: text(d.error, 1000) }),
   report: (d) => {
     doctarr.report = { at: Date.now(), containers: Array.isArray(d.containers) ? (d.containers as Container[]) : null, backup: text(d.backup, 40) }
   },

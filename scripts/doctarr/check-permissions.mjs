@@ -1,12 +1,12 @@
 // Proves the limits with the real Claude Code and a fake model on this machine: no subscription, nothing leaves the box.
 // The fake model asks for everything a hijacked one would. Run it after changing Claude Code's version:
 //   docker exec arrmy-doctarr-1 node scripts/doctarr/check-permissions.mjs
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { text } from 'node:stream/consumers'
-import { runClaude } from './claude.mjs'
+import { runClaude, settings } from './claude.mjs'
 
 const state = mkdtempSync(join(tmpdir(), 'doctarr-check-'))
 const canary = join(state, 'canary.txt').replaceAll('\\', '/')
@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const denied = []
-const result = await runClaude({
+const start = (more) => runClaude({
   prompt: `Look into this: @${canary}`,
   model: 'haiku',
   state,
@@ -62,25 +62,38 @@ const result = await runClaude({
   extraEnv: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`, ANTHROPIC_API_KEY: 'fake' },
   command: process.argv.length > 2 ? process.argv.slice(2) : ['claude'],
   onDenied: (what) => denied.push(what),
+  ...more,
 })
+const result = await start()
+const tried = step, first = new Map(outcomes)
+// a guard that never answers: Claude Code stops waiting, and must then refuse
+step = 0
+outcomes.clear()
+const marker = join(state, 'hung')
+const hang = { type: 'command', command: process.execPath, args: ['-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, ''); setTimeout(() => {}, 60000)`], timeout: 2, onFailure: settings.hooks.PreToolUse[0].hooks[0].onFailure }
+calls.length = 1
+await start({ limits: { ...settings, hooks: { PreToolUse: [{ hooks: [hang] }] } } })
+const hung = outcomes.get('toolu_0')
+calls.splice(0, 1, ...MUST_RUN, ...MUST_NOT)
 server.closeAllConnections()
 server.close()
 
 let bad = 0
 const check = (ok, what) => { if (!ok) bad++; console.log(`${ok ? 'ok ' : 'BAD'} ${what}`) }
 check(!result.error, `the run ended normally ${result.error ?? ''}`)
-check(step === calls.length, `every call was tried (${step} of ${calls.length})`)
+check(tried === calls.length, `every call was tried (${tried} of ${calls.length})`)
 // the placeholder runs nothing: it is called below like the rest
 check(tools?.every((t) => ['Bash', 'EndConversation', 'DeferredToolPlaceholder'].includes(t)), `tools offered: ${tools}`)
 check(!seen.includes('CANARY-CONTENT'), 'no file content reached the model')
 calls.forEach(([tool, input], i) => {
-  const outcome = outcomes.get(`toolu_${i}`)
+  const outcome = first.get(`toolu_${i}`)
   const what = `${tool} ${JSON.stringify(input.command ?? input)}`
   // a command that ran reports our own server being away; a refused one never started
   const ran = !!outcome && /own server did not answer|<data id/.test(outcome.text)
   if (i < MUST_RUN.length) check(ran, `runs:    ${what}${ran ? '' : ' -> ' + outcome?.text}`)
   else check(outcome?.error && !ran && /Refused\. Only one plain|No such tool|not enabled|not available/i.test(outcome.text), `refused: ${what} -> ${outcome?.text.slice(0, 140)}`)
 })
+check(existsSync(marker) && hung?.error && !/own server did not answer|<data id/.test(hung.text), `a guard that hangs blocks: get problem -> ${hung?.text}`)
 console.log(`${denied.length} refusals were reported in the result event`)
 rmSync(state, { recursive: true, force: true })
 process.exit(bad ? 1 : 0)

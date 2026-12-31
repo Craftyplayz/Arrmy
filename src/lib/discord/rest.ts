@@ -26,19 +26,22 @@ export const post = (channel: string, content: string, components?: unknown[]) =
     content: publicText(content, env.PUBLIC_DOMAIN), components, allowed_mentions: { parse: [], users: [env.DISCORD_ADMIN_ID] }, flags: 4, // 4: no link previews
   })
 
-const VIEW_CHANNEL = '1024'
+const VIEW_CHANNEL = 1024
+type Channel = { id: string; name: string; type: number; permission_overwrites?: { id: string; deny?: string }[] }
 
-/** The channel named doctarr, made when it is missing and visible to the Admin and the bot only: release names and logs are not for Requesters. */
+/** The channel named doctarr, visible to the Admin and the bot only: release names and logs are not for Requesters. */
 export async function doctarrChannel(): Promise<string> {
   const guild = env.DISCORD_GUILD_ID!
-  const found = (await discord<{ id: string; name: string; type: number }[]>('GET', `/guilds/${guild}/channels`)).find((c) => c.type === 0 && c.name === 'doctarr')
-  if (found) return found.id
+  const found = (await discord<Channel[]>('GET', `/guilds/${guild}/channels`)).find((c) => c.type === 0 && c.name === 'doctarr')
+  // @everyone has the server's own id
+  const hidden = found?.permission_overwrites?.some((o) => o.id === guild && BigInt(o.deny ?? 0) & BigInt(VIEW_CHANNEL))
+  if (found && hidden) return found.id
   const me = await discord<{ id: string }>('GET', '/users/@me')
-  const see = (id: string) => ({ id, type: 1, allow: VIEW_CHANNEL })
-  const made = await discord<{ id: string }>('POST', `/guilds/${guild}/channels`, {
-    name: 'doctarr', type: 0, permission_overwrites: [{ id: guild, type: 0, deny: VIEW_CHANNEL }, see(env.DISCORD_ADMIN_ID!), see(me.id)],
-  })
-  return made.id
+  const see = (id: string) => ({ id, type: 1, allow: String(VIEW_CHANNEL) })
+  const permission_overwrites = [{ id: guild, type: 0, deny: String(VIEW_CHANNEL) }, see(env.DISCORD_ADMIN_ID!), see(me.id)]
+  // when Discord refuses this, nothing is posted at all
+  if (found) await discord('PATCH', `/channels/${found.id}`, { permission_overwrites })
+  return found?.id ?? (await discord<{ id: string }>('POST', `/guilds/${guild}/channels`, { name: 'doctarr', type: 0, permission_overwrites })).id
 }
 
 export const makeThread = async (name: string) =>

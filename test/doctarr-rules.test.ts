@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backupObservation, DAILY_RUNS, debounce, decide, diskObservation, giveUpReport, indexersObservation, investigationPrompt, messages, orderReleases, publicText,
+  backupObservation, DAILY_REQUEST_RUNS, DAILY_RUNS, debounce, decide, diskObservation, giveUpReport, indexersObservation, investigationPrompt, messages, orderReleases, publicText,
   releaseLine, serviceObservations, SETTLE, vpnObservation, type Container, type Facts, type Observation, type Step,
 } from '../src/lib/doctarr/rules.ts'
 
 const now = Date.parse('2027-01-01T12:00:00Z')
-const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'app:radarr', tries: 0, lastEndedAt: null, runsToday: 0, asking: false, moving: false, silent: false, now, ...over })
+const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'app:radarr', tries: 0, lastEndedAt: null, runsToday: 0, requestRunsToday: 0, aboutRequest: false, asking: false, moving: false, silent: false, now, ...over })
 
 test('budget: fastest model, then the strongest, 3 tries, 20 a day', () => {
   const later = now - SETTLE
@@ -17,6 +17,9 @@ test('budget: fastest model, then the strongest, 3 tries, 20 a day', () => {
   assert.equal(decide(facts({ tries: 1, lastEndedAt: later + 1 })), 'wait', 'a fix gets time to show')
   assert.deepEqual(decide(facts({ runsToday: DAILY_RUNS - 1 })), { model: 'haiku' })
   assert.match((decide(facts({ runsToday: DAILY_RUNS })) as any).giveUp, /20 investigations/)
+  const spent = { runsToday: DAILY_REQUEST_RUNS, requestRunsToday: DAILY_REQUEST_RUNS }
+  assert.match((decide(facts({ ...spent, aboutRequest: true })) as any).giveUp, /12 investigations for Requests/)
+  assert.deepEqual(decide(facts(spent)), { model: 'haiku' }, 'the stack itself still gets its share')
   assert.match((decide(facts({ silent: true })) as any).giveUp, /not running/)
   assert.match((decide(facts({ tries: 1, asking: true, lastEndedAt: now })) as any).giveUp, /your decision/)
   assert.equal(decide(facts({ tries: 3, lastEndedAt: later, moving: true })), 'wait')
@@ -31,7 +34,7 @@ test('two bad looks in a row open a Problem, two good ones close it, a flap does
 })
 
 const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared']
-const containers = (over: Record<string, Partial<Container>> = {}) => SERVICES.map((service) => ({ service, state: 'running', status: 'Up', health: null, ...over[service] }))
+const containers = (over: Record<string, Partial<Container>> = {}) => SERVICES.map((service) => ({ service, state: 'running', health: null, image: 'i', startedAt: '', ...over[service] }))
 const up = (app: string, error: string | null = null) => ({ app, up: !error, version: null, error })
 const bad = (list: Observation[]) => list.filter((o) => o.bad).map((o) => o.summary)
 
@@ -95,7 +98,13 @@ test('nothing posted holds a home address or a link that is not ours', () => {
   assert.equal(clean('see https://arrmy.example.com/requests/1.'), 'see https://arrmy.example.com/requests/1.')
   for (const s of ['http://192.168.16.3:7657/x', 'http://radarr:7878', '192.168.16.3:7657', '10.0.0.4', '172.18.0.5', 'radarr:7878', '[a](https://evil.net/x)', 'https://example.com.evil.net/', 'https://arrmy.example.com@evil.net/', 'http://arrmy.example.com', 'magnet://x'])
     assert.doesNotMatch(clean(s), /192\.168|172\.18|10\.0\.0|7878|7657|evil|:\/\//, s)
-  assert.equal(clean('10.2 GB of 10.20.30, Show 1.10.0.4x'), '10.2 GB of 10.20.30, Show 1.10.0.4x')
+  assert.equal(clean('10.2 GB of 10.20.30 at 12:30:00, Radarr 6.0.4.10291, Way.Back.Home.2010'), '10.2 GB of 10.20.30 at 12:30:00, Radarr 6.0.4.10291, Way.Back.Home.2010')
+  for (const s of ['_https://evil.com/a_', '1https://evil.com', 'xhttps://evil.com', 'discord.gg/abc', '**discord.com/invite/abc**', '_192.168.16.3_', 'a192.168.16.3b', '192.168.16.3.', 'nas.local:8080', 'http://nas.local', 'nas.local', 'evil.com:8080',
+    'fe80::1', '[fd00::1]:8080', 'at fd12:3456:789a:1:2:3:4:5.', '::1', '_fe80::1_', 'x:fe80::1', '::ffff:192.168.16.3', '_radarr:7878_', 'docker-control:7998'])
+    assert.doesNotMatch(clean(s), /evil\.com[/:]|:\/\/|discord\.(gg|com)|192\.168|\.local|8080|7878|7998|fe80|fd00|fd12|::1/, `${s} -> ${clean(s)}`)
+  const started = Date.now()
+  for (const s of ['a', 'a.', '1:', '1.', 'a-']) clean(s.repeat(100_000))
+  assert.ok(Date.now() - started < 3000, 'a very long word does not hang it')
   assert.doesNotMatch(publicText('https://arrmy.example.com', undefined), /https/)
 })
 

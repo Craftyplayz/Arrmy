@@ -19,7 +19,7 @@ export const settings = {
   hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: process.execPath, args: [join(here, 'guard.mjs')], timeout: 20, onFailure: 'block' }] }] },
 }
 
-export const args = ({ model, resume }) => [
+export const args = ({ model, resume, limits = settings }) => [
   '-p',
   '--output-format', 'stream-json', '--verbose',
   '--model', model,
@@ -30,7 +30,7 @@ export const args = ({ model, resume }) => [
   '--permission-prompts', 'none',
   '--strict-mcp-config',
   '--disable-slash-commands',
-  '--settings', JSON.stringify(settings),
+  '--settings', JSON.stringify(limits),
   '--system-prompt-file', join(here, 'prompt.md'),
   ...(resume ? ['--resume', resume] : []),
 ]
@@ -50,11 +50,11 @@ export const environment = (env, state) => ({
 })
 
 /** Never throws: what went wrong is in `error`. onDenied hears of each tool call Claude Code refused. */
-export async function runClaude({ prompt, model, resume, state, env = process.env, extraEnv = {}, command = ['claude'], timeout = RUN_TIMEOUT, onDenied = () => {} }) {
+export async function runClaude({ prompt, model, resume, limits, state, env = process.env, extraEnv = {}, command = ['claude'], timeout = RUN_TIMEOUT, onDenied = () => {} }) {
   const cwd = join(state, 'work') // always empty, and always the same, because sessions belong to a folder
   mkdirSync(cwd, { recursive: true })
   const posix = process.platform !== 'win32'
-  const child = spawn(command[0], [...command.slice(1), ...args({ model, resume })], { cwd, env: { ...environment(env, state), ...extraEnv }, detached: posix })
+  const child = spawn(command[0], [...command.slice(1), ...args({ model, resume, limits })], { cwd, env: { ...environment(env, state), ...extraEnv }, detached: posix })
   const kill = (signal) => {
     try {
       if (posix) process.kill(-child.pid, signal)

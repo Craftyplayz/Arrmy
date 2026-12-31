@@ -30,7 +30,9 @@ async function look(action: Ask['action'], target: string): Promise<{ name: stri
   if (action === 'request') {
     const request = getRequest(Number(target))
     if (!request) throw new Error('That Request no longer exists')
-    const name = `${request.title} (${request.year ?? 'no year'})`
+    // the seasons are part of the name: ones added after the question must not be deleted with it
+    const seasons = request.seasons ? `, seasons ${request.seasons.toSorted((a, b) => a - b).join(', ')}` : ''
+    const name = `${request.title} (${request.year ?? 'no year'})${seasons}`
     return { name, text: `Remove the Request for ${code(name)}, with every file it brought.` }
   }
   const item = await arr(action === 'movie' ? 'radarr' : 'sonarr').get<{ title: string; year: number; sizeOnDisk?: number; statistics?: { sizeOnDisk: number } }>(

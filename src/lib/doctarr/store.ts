@@ -30,6 +30,10 @@ export const runsForProblem = (problemId: number): DoctarrRun[] => db().prepare(
 export const runsToday = (kind: DoctarrRun['kind'], now = Date.now()) =>
   db().prepare('SELECT count(*) AS n FROM doctarr_runs WHERE kind = ? AND started_at > ?').get(kind, now - DAY)!.n as number
 
+export const requestRunsToday = (now = Date.now()) =>
+  db().prepare(`SELECT count(*) AS n FROM doctarr_runs r JOIN problems p ON p.id = r.problem_id
+    WHERE r.kind = 'investigation' AND r.started_at > ? AND p.request_id IS NOT NULL`).get(now - DAY)!.n as number
+
 export const activeRun = () => db().prepare('SELECT id, problem_id AS problemId FROM doctarr_runs WHERE ended_at IS NULL').get() as { id: number; problemId: number } | undefined
 
 /** today: investigations started in the last 24 hours. running: the Problem being looked at. */

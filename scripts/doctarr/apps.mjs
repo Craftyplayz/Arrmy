@@ -10,6 +10,15 @@ export function checkedPath(path) {
 // SABnzbd changes things on GET too, so only modes that read, and never with a name (mode=queue&name=delete)
 const SAB_MODES = ['queue', 'history', 'version', 'status', 'fullstatus', 'warnings', 'server_stats', 'get_cats']
 
+// qBittorrent obeys a change sent as a GET, so what may be read is a list. The others' lists keep out reads that start work.
+const READS = {
+  qbittorrent: ['/app/version', '/app/preferences', '/transfer/info', '/torrents/info', '/torrents/properties', '/torrents/trackers', '/torrents/files', '/torrents/categories', '/sync/maindata', '/log/main'],
+  bazarr: ['/system/status', '/system/health', '/system/tasks', '/system/logs', '/system/languages/profiles', '/badges', '/providers', '/movies', '/movies/wanted', '/movies/history', '/series', '/episodes', '/episodes/wanted', '/episodes/history'],
+  gluetun: ['/v1/vpn/status', '/v1/vpn/settings', '/v1/openvpn/status', '/v1/publicip/ip'],
+  plex: ['/identity'],
+  audiobookshelf: ['/status'],
+}
+
 export function apps(env) {
   const url = {
     radarr: env.RADARR_URL || 'http://radarr:7878', sonarr: env.SONARR_URL || 'http://sonarr:8989', prowlarr: env.PROWLARR_URL || 'http://prowlarr:9696',
@@ -57,9 +66,8 @@ export function apps(env) {
     async read(app, typed) {
       if (!Object.hasOwn(url, app)) throw new Error(`No app "${app}". These have an API: ${Object.keys(url).join(', ')}`)
       const path = checkedPath(typed)
-      if (app === 'plex' && path !== '/identity') throw new Error('Plex: only /identity')
-      if (app === 'audiobookshelf' && path !== '/status') throw new Error('Audiobookshelf: only /status')
-      if (app in key) return arr(app, path)
+      if (app in READS && !READS[app].includes(path.split('?')[0])) throw new Error(`${app}: only ${READS[app].join(', ')}`)
+      if (app in key) return arr(app, path, 'GET')
       if (app === 'qbittorrent') return qbit(path)
       if (app === 'gluetun') return gluetun(path)
       if (app === 'bazarr') return parsed((await send(app, `/api${path}`, { headers: { 'X-API-KEY': env.BAZARR_API_KEY ?? '' } })).text)
