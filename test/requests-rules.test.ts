@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  backoff, commonestReasons, deadReason, type DownloadFacts, importStep, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
+  SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
+} from '../src/lib/requests/rules.ts'
+
+const MIN = 60_000
+const release = (over: Partial<Release>): Release => ({
+  guid: 'g', indexerId: 1, title: 'A', indexer: 'I', size: 1, quality: 'WEBDL-1080p', languages: ['English'], seeders: 5, peers: 1,
+  protocol: 'torrent', infoHash: null, items: [1], acceptable: true, reasons: [], ...over,
+})
+const torrent = (over: Partial<Torrent>): Torrent => ({
+  hash: 'aa', state: 'stalledDL', category: 'movies', progress: 0.4, downloaded: 400, size: 1000, dlspeed: 0, num_seeds: 0, num_leechs: 0, has_metadata: true, ...over,
+})
+const download = (over: Partial<DownloadFacts>): DownloadFacts => ({
+  state: 'active', size: 100, progress: 0.5, has_metadata: 1, torrent_state: 'downloading', idle_ms: 0, moved_at: 0, seeders: 3, finished_at: null,
+  grabbed_at: 0, protocol: 'torrent', ...over,
+})
+
+test("the app's first acceptable release that brings what is needed", () => {
+  const pack = release({ guid: 'pack', items: [1, 2, 3] })
+  const list = [release({ guid: 'no', acceptable: false, items: [1, 2, 3] }), release({ guid: 'e2', items: [2] }), pack, release({ guid: 'e1', items: [1] })]
+  assert.equal(pickRelease(list, new Set([1, 2, 3]), new Set())?.guid, 'e2')
+  // after e2, the pack would bring it twice
+  assert.equal(pickRelease(list, new Set([1, 3]), new Set([2]))?.guid, 'e1')
+  assert.equal(pickRelease(list, new Set([9]), new Set()), undefined)
+})
+
+test('a release that was tried is turned down by guid, hash, or name and indexer', () => {
+  const tried = { state: 'dead', guid: 'g1', hash: 'AB', title: 'T', indexer: 'I', reason: 'It never started', ended_at: 0 }
+  const check = (over: Partial<Release>, t = tried, now = 0) => markTried([release(over)], [t], now)[0]
+  assert.deepEqual(check({ guid: 'g1' }).reasons, ['Tried already: It never started'])
+  assert.equal(check({ infoHash: 'ab' }).acceptable, false)
+  assert.equal(check({ title: 'T' }).acceptable, false)
+  assert.equal(check({ title: 'T', indexer: 'other' }).acceptable, true)
+  // one that could not be fetched gets another chance after a day
+  const refused = { ...tried, state: 'refused' }
+  assert.equal(check({ guid: 'g1' }, refused, 23 * 60 * MIN).acceptable, false)
+  assert.equal(check({ guid: 'g1' }, refused, 24 * 60 * MIN).acceptable, true)
+  assert.equal(commonestReasons([release({ reasons: ['x'] }), release({ reasons: ['y', 'x'] }), release({ reasons: ['y'] })]), 'y (2); x (1)')
+})
+
+test('dead: no file list after 5 minutes, or no progress for 15', () => {
+  const meta = torrent({ state: 'metaDL', has_metadata: false, progress: 0 })
+  assert.equal(deadReason(meta, 'movies', 5 * MIN - 1000), undefined)
+  assert.match(deadReason(meta, 'movies', 5 * MIN)!, /never started/)
+  assert.equal(deadReason(torrent({}), 'movies', 15 * MIN - 1000), undefined)
+  assert.match(deadReason(torrent({}), 'movies', 15 * MIN)!, /stopped at 40%/)
+  for (const over of [{ state: 'stoppedDL' }, { state: 'queuedDL' }, { state: 'checkingDL' }, { category: 'other' }, { state: 'stalledUP', progress: 1 }]) {
+    assert.equal(deadReason(torrent(over), 'movies', 99 * MIN), undefined, JSON.stringify(over))
+  }
+})
+
+test('the clock: progress resets it, and only time that was watched, connected and trying counts', () => {
+  const before = { seen_at: 0, has_metadata: 1, bytes: 400, idle_ms: 14 * MIN }
+  const at = (over: Partial<Torrent>, connected = true, now = 5000) => watch(before, torrent(over), 'movies', connected, now)
+  assert.deepEqual(at({}), { idleMs: 14 * MIN + 5000, moved: false })
+  assert.deepEqual(at({ downloaded: 401 }), { idleMs: 0, moved: true })
+  assert.equal(at({}, false).idleMs, 14 * MIN, 'qBittorrent has no connection')
+  assert.equal(at({ state: 'stoppedDL' }).idleMs, 14 * MIN, 'paused')
+  assert.equal(at({}, true, 60 * MIN).idleMs, 15 * MIN, 'Arrmy was down for an hour: one minute at most')
+  assert.equal(watch({ ...before, seen_at: null, idle_ms: 0 }, torrent({}), 'movies', true, 9e9).idleMs, 0, 'first reading')
+  assert.equal(watch({ ...before, has_metadata: 0 }, torrent({}), 'movies', true, 5000).moved, true, 'the file list arrived')
+})
+
+test('what a Request still needs', () => {
+  const item = (over: Partial<Item>): Item => ({ id: 1, season: 1, number: 1, aired: true, airsOn: '2026-01-01', hasFile: false, fileId: null, ...over })
+  const phase = (items: Item[], covered: number[] = []) => phaseOf(items, new Set(covered))
+  const later = item({ id: 3, aired: false, airsOn: '2027-05-01T00:00:00Z' })
+  assert.deepEqual(phase([later, item({ id: 4, aired: false, airsOn: '2027-04-01T00:00:00Z' })]), { phase: 'unreleased', uncovered: [], releasesOn: '2027-04-01T00:00:00Z' })
+  assert.equal(phase([]).phase, 'unreleased')
+  assert.equal(phase([item({ hasFile: true }), later]).phase, 'imported', 'every aired episode is in')
+  assert.deepEqual(phase([item({}), item({ id: 2 }), later], [1]).uncovered.map((i) => i.id), [2])
+  assert.equal(phase([item({}), item({ id: 2 })], [1, 2]).phase, 'covered')
+  // the Admin picked a release early
+  assert.equal(phase([later], [3]).phase, 'covered')
+})
+
+test('status and percent, by size over all torrents', () => {
+  assert.equal(statusOf(null, []), 'requested')
+  assert.equal(statusOf(null, [download({ state: 'dead' })]), 'requested')
+  assert.equal(statusOf(null, [download({})]), 'downloading')
+  assert.equal(statusOf(1, [download({})]), 'available')
+  assert.equal(percentOf([download({ size: 300, progress: 1 }), download({ size: 100, progress: 0 }), download({ state: 'dead', size: 9999 })], 0), 75)
+  assert.equal(percentOf([download({ state: 'imported', size: 100 }), download({ size: 100, progress: 0 })], 0), 50)
+  assert.equal(percentOf([download({ state: 'imported', size: 100, grabbed_at: 1 }), download({ size: 100, progress: 0, grabbed_at: 9 })], 5), 0, 'imported before seasons were added')
+  assert.equal(percentOf([download({ state: 'imported' })], 0), null)
+})
+
+test('backoff and import retries', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 50].map((n) => backoff(SEARCH_BACKOFF, n) / MIN), [15, 15, 60, 360, 1440, 1440])
+  const d = { finished_at: 0, import_tries: 0, import_tried_at: null }
+  assert.equal(importStep({ ...d, finished_at: null }, true, 99 * MIN), 'wait')
+  assert.equal(importStep(d, false, 9 * MIN), 'wait')
+  assert.equal(importStep(d, true, 0), 'retry', 'the app says it cannot')
+  assert.equal(importStep(d, false, 10 * MIN), 'retry')
+  assert.equal(importStep({ ...d, import_tries: 1, import_tried_at: 0 }, true, 9 * MIN), 'wait')
+  assert.equal(importStep({ ...d, import_tries: 3, import_tried_at: 0 }, true, 10 * MIN), 'give up')
+})
+
+test('the reasons on the Stuck list', () => {
+  const r = { available_at: null, phase: 'missing', releases_on: null, searched_at: null, empty_searches: 0, failed_searches: 0, next_search_at: 0, search_note: null }
+  const now = 60 * MIN
+  const say = (over: object, downloads: DownloadFacts[] = [], problem?: { summary: string; status: string }, detailed = true) =>
+    stuckReason({ ...r, ...over }, downloads, problem, now, detailed)
+  assert.equal(say({}), 'Searching')
+  assert.equal(say({ phase: 'unreleased', releases_on: '2027-04-01T00:00:00Z' }), 'Not released yet, expected 2027-04-01')
+  const empty = { empty_searches: 1, searched_at: 0, next_search_at: now + 1, search_note: 'Not English (3)' }
+  assert.equal(say(empty), 'Nothing acceptable found, last searched 1 hour ago: Not English (3)')
+  assert.equal(say(empty, [], undefined, false), 'Nothing acceptable found, last searched 1 hour ago')
+  assert.equal(say({}, [download({ has_metadata: 0 })]), 'Fetching file list')
+  const stalled = download({ idle_ms: 12 * MIN, progress: 0.4, moved_at: 48 * MIN })
+  assert.equal(say({}, [stalled]), 'Stalled at 40%, last moved 12 minutes ago, 3 seeders')
+  assert.equal(say({}, [stalled, download({})]), null, 'something moves')
+  assert.equal(say({}, [download({ finished_at: 1 })]), 'Waiting to import')
+  const problem = { summary: 'Nothing worked', status: 'open' }
+  assert.equal(say({}, [], problem), 'The Doctarr is working on it: Nothing worked')
+  assert.equal(say({}, [], { ...problem, status: 'needs-admin' }, false), 'Needs the Admin')
+  assert.equal(say({ available_at: 1 }, [stalled], problem), null)
+})
+
+test('a Requester sees steps and times, and nothing else', () => {
+  const step = { id: 1, kind: 'grab', label: 'Release picked', startedAt: 'a', endedAt: 'b', durationMs: 1, detail: { release: 'Secret.Name.1080p' }, extra: 'Secret' }
+  assert.deepEqual(stepsFor([step], 'requester'), [{ id: 1, kind: 'grab', label: 'Release picked', startedAt: 'a', endedAt: 'b', durationMs: 1 }])
+  assert.equal(stepsFor([step], 'admin')[0].detail?.release, 'Secret.Name.1080p')
+})

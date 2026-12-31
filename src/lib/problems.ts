@@ -1,0 +1,39 @@
+import { db } from './db.ts'
+
+export type Problem = {
+  id: number; kind: string; requestId: number | null; summary: string; detail: unknown
+  status: 'open' | 'doctarr' | 'needs-admin' | 'resolved'; openedAt: string; resolvedAt: string | null; resolution: string | null
+}
+
+const toProblem = (row: any): Problem => ({
+  id: row.id, kind: row.kind, requestId: row.request_id, summary: row.summary, detail: JSON.parse(row.detail), status: row.status,
+  openedAt: new Date(row.opened_at).toISOString(), resolvedAt: row.resolved_at && new Date(row.resolved_at).toISOString(), resolution: row.resolution,
+})
+
+/** The existing one when this kind of Problem is already open for this Request. */
+export function openProblem(kind: string, summary: string, detail: unknown, requestId?: number): Problem {
+  db().prepare('INSERT INTO problems (kind, request_id, summary, detail, opened_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+    .run(kind, requestId ?? null, summary, JSON.stringify(detail ?? null), Date.now())
+  return toProblem(db().prepare("SELECT * FROM problems WHERE kind = ? AND request_id IS ? AND status <> 'resolved'").get(kind, requestId ?? null))
+}
+
+export function resolveProblem(id: number, how: string): void {
+  db().prepare("UPDATE problems SET status = 'resolved', resolved_at = ?, resolution = ? WHERE id = ? AND status <> 'resolved'").run(Date.now(), how, id)
+}
+
+/** Closes a Request's open Problems, or only those of one kind, or only those opened up to a moment. */
+export function resolveProblemsOf(requestId: number, how: string, only: { kind?: string; openedBy?: number } = {}): void {
+  db().prepare(`UPDATE problems SET status = 'resolved', resolved_at = ?, resolution = ?
+    WHERE request_id = ? AND status <> 'resolved' AND kind = ifnull(?, kind) AND opened_at <= ?`)
+    .run(Date.now(), how, requestId, only.kind ?? null, only.openedBy ?? Date.now())
+}
+
+/** Newest first; only the open ones unless asked for all. */
+export const listProblems = (includeResolved = false): Problem[] =>
+  db().prepare(`SELECT * FROM problems ${includeResolved ? '' : "WHERE status <> 'resolved'"} ORDER BY id DESC`).all().map(toProblem)
+
+export function setProblemStatus(id: number, status: Problem['status']): void {
+  if (status === 'resolved') resolveProblem(id, 'Marked as resolved')
+  // a resolved one stays resolved: if the Problem comes back, it is a new one
+  else db().prepare("UPDATE problems SET status = ? WHERE id = ? AND status <> 'resolved'").run(status, id)
+}
