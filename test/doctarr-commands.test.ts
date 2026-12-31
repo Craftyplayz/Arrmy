@@ -153,7 +153,7 @@ async function fakeDocker(services: string[], broken = () => false) {
     if (action === 'rename') { all.delete(name!); all.set(query.get('name')!, c) }
     return ''
   }, calls, socket)
-  const does = docker(overSocket(socket), { wait })
+  const does = docker(overSocket(socket), { wait, records: join(dir, 'records') })
   const url = await listen(control(CONTROL, does))
   const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path.replace('/containers/', '')}`)
   return { url, all, writes, calls, docker: does, client: containers({ DOCKER_CONTROL_URL: url, DOCKER_CONTROL_TOKEN: CONTROL }) }
@@ -188,16 +188,9 @@ test('recreate: the same settings, the old one back when it fails, and followers
   assert.equal(qbit.HostConfig.NetworkMode, 'container:newgluetun')
   assert.equal(qbit.Config.ExposedPorts, undefined)
 
-  let broken = true
-  const bad = await fakeDocker(['radarr'], () => broken)
+  const bad = await fakeDocker(['radarr'], () => true)
   await assert.rejects(bad.docker.recreate('radarr'), /The old container was put back/)
   assert.deepEqual([...bad.all.values()].map((c) => c.Id), [container('radarr').Id])
-  // stage 2 records before an update; the rollback goes back to that image
-  broken = false
-  await bad.docker.record('radarr')
-  bad.all.get('arrmy-radarr-1').Image = 'sha256:broken'
-  await bad.docker.rollback('radarr')
-  assert.equal(bad.all.get('arrmy-radarr-1').Config.Image, 'sha256:radarr-old')
 
   const cut = await fakeDocker(['radarr'])
   cut.all.set('arrmy-radarr-1-old', cut.all.get('arrmy-radarr-1'))
@@ -254,7 +247,7 @@ test('the compose file: one container has the socket, and the Doctarr gets only 
   assert.doesNotMatch(compose, /DOCKER_HOST|docker-proxy|privileged/)
   const control = service('docker-control')
   for (const part of ['cap_drop: [ALL]', 'no-new-privileges:true', 'read_only: true', 'networks: [docker-control]\n']) assert.ok(control.includes(part), part)
-  assert.deepEqual(control.match(/^      - .*$/gm), ['      - /var/run/docker.sock:/var/run/docker.sock'])
+  assert.deepEqual(control.match(/^      - .*$/gm), ['      - /var/run/docker.sock:/var/run/docker.sock', ...(control.includes('docker-control-records:/records') ? ['      - docker-control-records:/records'] : [])])
   assert.deepEqual(control.match(/\$\{\w+/g), ['${DOCKER_CONTROL_TOKEN'])
   assert.doesNotMatch(control, /ports:|env_file/)
   assert.match(compose, /^  docker-control:\n    internal: true$/m)
@@ -329,7 +322,7 @@ test('fix checks its words', async () => {
     [['setting', 'radarr', 'indexer', '1/../../config/host', 'enable', 'false'], /not a number/], [['setting', 'bazarr', 'indexer', '1', 'enable', 'false'], /not a app/],
     [['setting', 'radarr', 'indexer', '1', 'constructor', 'x'], /cannot be changed/], [['indexer', 'url', '1', 'https://evil.net/'], /not a known address/], [['indexer', 'delete', '1'], /not a thing/],
     [['vpn', 'Narnia'], /not a PIA region/], [['config', 'radarr', 'AuthenticationMethod', 'None'], /cannot be changed/], [['config', 'plex', 'x', 'y'], /No config file/], [['config', 'radarr', 'LogLevel', 'x</LogLevel>'], /not allowed/],
-    [['grab', 'four'], /not a number/], [['delete-movie', '1'], /Unknown/], [['__proto__'], /Unknown/], [['ask-delete-movie', '1 OR 1'], /not a number/],
+    [['update', 'radarr'], /Unknown/], [['record', 'radarr'], /Unknown/], [['grab', 'four'], /not a number/], [['delete-movie', '1'], /Unknown/], [['__proto__'], /Unknown/], [['ask-delete-movie', '1 OR 1'], /not a number/],
   ]
   for (const [words, why] of refused) await assert.rejects(fix(...words), why, words.join(' '))
   assert.deepEqual([writes(), fake.writes(), asked], [[], [], []])

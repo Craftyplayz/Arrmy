@@ -34,12 +34,15 @@ export type Facts = {
   asking: boolean
   /** The last run got a release moving, and it still moves. */
   moving: boolean
+  /** A nightly update that was undone already. */
+  putBack: boolean
   silent: boolean
   now: number
 }
 
 /** The next thing to do about an open Problem: run a model, wait, or hand it to the Admin and say why. */
 export function decide(f: Facts): { model: string } | { giveUp: string } | 'wait' {
+  if (f.putBack) return { giveUp: 'It runs again on the version before, so there is nothing left to investigate. It stays on that version until a newer one comes out.' }
   if (f.asking) return { giveUp: 'It needs your decision.' }
   if (f.moving) return 'wait'
   if (f.lastEndedAt !== null && f.now - f.lastEndedAt < SETTLE && !isDisk(f.kind)) return 'wait'
@@ -72,7 +75,7 @@ export function debounce(counts: Map<string, number>, { kind, bad }: Observation
   return null
 }
 
-const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared']
+const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter']
 
 /** One Problem per app, whether its container is down or it just does not answer. containers null: no report. */
 export function serviceObservations(apps: AppStatus[], containers: Container[] | null): Observation[] {
@@ -146,6 +149,45 @@ export const diskObservation = ({ name, free, total }: Disk, open: boolean): Obs
   summary: `The ${name === 'data' ? 'media' : 'settings'} disk is nearly full: ${size(free)} free of ${size(total)}`,
   detail: { free, total },
 })
+
+// --- Nightly updates
+
+/** What the Doctarr's container says about one service whose image changed. notBack: why the version before does not run either. */
+export type UpdateResult = { service: string; ok: boolean; from: string | null; to: string | null; why: string | null; notBack: string | null }
+export const UPDATED_SERVICES = SERVICES.filter((s) => s !== 'arrmy' && s !== 'audiobookshelf')
+const updateKind = (service: string) => `update:${service}`
+
+/** The Problem of an update that failed. Its steps go in the report to the Admin like those of a run. */
+export function updateProblem(u: UpdateResult, at: string): { kind: string; summary: string; detail: { putBack: boolean; steps: Step[] } & Record<string, unknown> } {
+  const putBack = !u.notBack
+  const id = (image: string | null) => image?.replace(/^sha256:/, '').slice(0, 12) ?? 'unknown'
+  const step = (kind: Step['kind'], command: string, ok: boolean, result: string): Step => ({ at, kind, command, ok, result })
+  return {
+    kind: updateKind(u.service),
+    summary: `${u.service} did not start after tonight's update${putBack ? '; it was put back on the version before' : ', and putting it back on the version before did not work'}`,
+    detail: {
+      service: u.service, putBack, from: u.from, to: u.to, why: u.why, notBack: u.notBack,
+      settings: 'The version before may not read settings the new one converted. Those from before the update are in tonight\'s backup.',
+      steps: [
+        step('get', 'containers', true, ''),
+        step('fix', `update ${u.service}`, false, `image ${id(u.from)} -> ${id(u.to)}: ${u.why ?? 'it did not stay up'}`),
+        step('fix', `rollback ${u.service}`, putBack, u.notBack ?? `it runs on image ${id(u.from)} again`),
+      ],
+    },
+  }
+}
+export type UpdateDetail = ReturnType<typeof updateProblem>['detail']
+/** The detail of an update's Problem, undefined for any other. */
+export const updateDetail = (p: { kind: string; detail: unknown }) => (p.kind.startsWith('update:') ? (p.detail as UpdateDetail) : undefined)
+
+/** An app that is down because of its update has that Problem already: seeing it work closes that one, and no second one opens. */
+export function sameProblem(observations: Observation[], open: { kind: string; detail: unknown }[]): Observation[] {
+  const broken = new Set(open.filter((p) => updateDetail(p)?.putBack === false).map((p) => p.kind))
+  return observations.map((o) => {
+    const kind = o.kind.replace(/^app:/, 'update:')
+    return broken.has(kind) ? { ...o, kind } : o
+  })
+}
 
 // --- Words
 

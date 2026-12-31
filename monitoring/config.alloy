@@ -1,0 +1,28 @@
+// Every container's log, read from Docker's own files: no Docker socket. The service name is in each line, put there
+// by the json-file log option labels=com.docker.compose.service (docker-compose.yml).
+local.file_match "docker" {
+  path_targets = [{ __path__ = "/var/lib/docker/containers/*/*-json.log", job = "docker" }]
+}
+
+loki.source.file "docker" {
+  targets    = local.file_match.docker.targets
+  forward_to = [loki.process.docker.receiver]
+}
+
+loki.process "docker" {
+  // before stage.docker, which drops everything but the message, stream and time
+  stage.json {
+    expressions = { service = "attrs.\"com.docker.compose.service\"" }
+  }
+  stage.docker {}
+  stage.labels {
+    values = { service = "" }
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

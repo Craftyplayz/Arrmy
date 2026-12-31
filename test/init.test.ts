@@ -4,10 +4,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { metricsToken } from '../src/lib/metrics/index.ts'
 import { bazarrConfig, gluetunAuth, init, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
 
 const keys = Object.fromEntries(
-  ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD'].map((n) => [n, `${n}-value`]),
+  ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((n) => [n, `${n}-value`]),
 )
 
 test('qBittorrent: 2 MB/s cap, seeds forever, VPN only, correct password hash', () => {
@@ -37,7 +38,7 @@ test('an existing file is never rewritten', () => {
   rmSync(dir, { recursive: true })
 })
 
-test('init: a missing secret writes nothing; a second run changes nothing; Plex and Audiobookshelf stay untouched', () => {
+test('init: a missing secret writes nothing; a second run rewrites only the monitoring files; Plex and Audiobookshelf stay untouched', () => {
   const root = mkdtempSync(join(tmpdir(), 'arrmy-'))
   const dirs = { data: join(root, 'data'), config: join(root, 'config') }
   assert.throws(() => init({ ...keys, SONARR_API_KEY: '' }, dirs), /SONARR_API_KEY/)
@@ -46,7 +47,17 @@ test('init: a missing secret writes nothing; a second run changes nothing; Plex 
   init(keys, dirs)
   const conf = () => readFileSync(join(dirs.config, 'qbittorrent/qBittorrent/qBittorrent.conf'), 'utf8')
   const first = conf()
+  const ours = (name: string) => join(dirs.config, 'monitoring', name)
+  const shipped = readFileSync(ours('prometheus.yml'), 'utf8')
+  assert.equal(shipped, readFileSync(join(import.meta.dirname, '../monitoring/prometheus.yml'), 'utf8'))
+  process.env.SESSION_SECRET = keys.SESSION_SECRET
+  assert.equal(readFileSync(ours('metrics-token'), 'utf8'), metricsToken())
+  for (const name of ['grafana/dashboards/disk.json', 'grafana/provisioning/datasources/arrmy.yml', 'data/loki', 'disk-probe']) assert.ok(existsSync(ours(name)), name)
+  writeFileSync(ours('prometheus.yml'), 'old')
+  writeFileSync(join(dirs.config, 'radarr/config.xml'), 'mine')
   init(keys, dirs)
+  assert.equal(readFileSync(ours('prometheus.yml'), 'utf8'), shipped)
+  assert.equal(readFileSync(join(dirs.config, 'radarr/config.xml'), 'utf8'), 'mine')
   assert.equal(conf(), first)
   assert.ok(existsSync(join(dirs.data, 'media/tv')))
   assert.equal(existsSync(join(dirs.config, 'plex')), false)

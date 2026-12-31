@@ -3,7 +3,7 @@ import { arr } from '../apps/arr.ts'
 import { qbit } from '../apps/qbit.ts'
 import { listProblems, openProblem, resolveProblem } from '../problems.ts'
 import { appsStatus } from '../wiring/status.ts'
-import { backupObservation, debounce, diskObservation, indexersObservation, serviceObservations, vpnObservation, type IndexerStatus, type Observation } from './rules.ts'
+import { backupObservation, debounce, diskObservation, indexersObservation, sameProblem, serviceObservations, vpnObservation, type IndexerStatus, type Observation } from './rules.ts'
 import { disks, doctarr } from './run.ts'
 
 const REPORT_MAX_AGE = 3 * 60_000
@@ -22,6 +22,7 @@ export function apply(observations: Observation[], seen = counts) {
 export async function look() {
   const now = Date.now()
   const report = doctarr.report && now - doctarr.report.at < REPORT_MAX_AGE ? doctarr.report : undefined
+  if (report?.updating) return // apps go down and come back on purpose; an update that fails is reported by itself
   const isOpen = (kind: string) => listProblems().some((p) => p.kind === kind)
   const [apps, connection, indexers, statuses, disk] = await Promise.all([
     appsStatus(),
@@ -36,7 +37,7 @@ export async function look() {
   // without the VPN every indexer fails too: one cause, one Problem
   const vpnWorks = vpn.bad === false && !services.find((s) => s.kind === 'app:gluetun')?.bad
   apply([
-    ...services, vpn,
+    ...sameProblem(services, listProblems()), vpn,
     ...(vpnWorks && statuses ? [indexersObservation(indexers, statuses, now)] : []),
     backupObservation(report && report.backup, now),
     ...disk.map((d) => diskObservation(d, isOpen(`disk:${d.name}`))),

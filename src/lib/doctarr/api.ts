@@ -5,10 +5,10 @@ import { audit } from '../audit.ts'
 import { discordReady } from '../discord/rest.ts'
 import { enqueue } from '../discord/threads.ts'
 import { env } from '../env.ts'
-import { listProblems, type Problem } from '../problems.ts'
+import { listProblems, openProblem, resolveProblem, type Problem } from '../problems.ts'
 import { getRequest, grabRelease, requestLog, searchAgain, stuck } from '../requests/index.ts'
 import { adminAccount, proposeAsk } from './asks.ts'
-import type { Container } from './rules.ts'
+import { UPDATED_SERVICES, updateDetail, updateProblem, type Container } from './rules.ts'
 import { disks, doctarr, finishRun, largestTitles, newReleases, nextJob, releaseMessages } from './run.ts'
 import { activeRun, addStep, savedReleases, type Ask } from './store.ts'
 
@@ -49,6 +49,19 @@ async function releases(problem: Problem, fresh: boolean) {
   }
 }
 
+/** The outcome of tonight's update of one service. It may be told twice, when the first answer got lost. */
+function updated(d: any) {
+  if (!UPDATED_SERVICES.includes(d.service)) throw new Error('No such service')
+  const result = { service: d.service as string, ok: d.ok === true, from: text(d.from, 100), to: text(d.to, 100), why: text(d.why, 1000), notBack: text(d.notBack, 1000) }
+  const problem = updateProblem(result, new Date().toISOString())
+  const old = listProblems().find((p) => p.kind === problem.kind)
+  const was = old && updateDetail(old)
+  if (!result.ok && was && was.to === result.to && was.putBack === problem.detail.putBack) return
+  if (old) resolveProblem(old.id, result.ok ? 'A newer version works' : 'A newer version was tried')
+  audit('doctarr', `${result.ok ? 'Updated' : 'Could not update'} ${result.service}`, { from: result.from, to: result.to })
+  if (!result.ok) openProblem(problem.kind, problem.summary, problem.detail)
+}
+
 const OPS: Record<string, (data: any) => unknown> = {
   job: () => nextJob(),
   step: (d) => {
@@ -58,8 +71,9 @@ const OPS: Record<string, (data: any) => unknown> = {
   },
   done: (d) => finishRun(Number(d.runId), { sessionId: /^\w[\w-]{0,63}$/.test(d.sessionId) ? d.sessionId : null, answer: text(d.answer, 6000), error: text(d.error, 1000) }),
   report: (d) => {
-    doctarr.report = { at: Date.now(), containers: Array.isArray(d.containers) ? (d.containers as Container[]) : null, backup: text(d.backup, 40) }
+    doctarr.report = { at: Date.now(), containers: Array.isArray(d.containers) ? (d.containers as Container[]) : null, backup: text(d.backup, 40), updating: d.updating === true }
   },
+  update: updated,
   problem: (d) => { const { id, kind, summary, detail, status, openedAt } = current(d); return { id, kind, summary, detail, status, openedAt } },
   request: (d) => { const id = requestOf(current(d)); return { ...getRequest(id), log: requestLog(id, adminAccount()) } },
   releases: (d) => releases(current(d), d.fresh === true),

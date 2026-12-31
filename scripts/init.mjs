@@ -1,7 +1,8 @@
 // One-shot, run on every stack start: makes the missing folders and writes each app's first-run settings.
-// It only ever adds. Nothing that exists is rewritten, moved, deleted or re-owned.
-import { pbkdf2Sync, randomBytes } from 'node:crypto'
-import { chownSync, closeSync, existsSync, mkdirSync, openSync, unlinkSync, writeFileSync } from 'node:fs'
+// For the apps it only ever adds: nothing that exists is rewritten, moved, deleted or re-owned.
+// The monitoring settings (CONFIG_DIR/monitoring, outside data/) are Arrmy's own and are rewritten on every run.
+import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
+import { chmodSync, chownSync, closeSync, cpSync, existsSync, mkdirSync, openSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -111,6 +112,22 @@ export function writeNew(path, content) {
   return true
 }
 
+/**
+ * Arrmy's own monitoring settings, overwritten each run (in place: containers mount single files), and the folders their
+ * data goes in, owned by the user each image runs as.
+ * shortcut: a file dropped from monitoring/ stays on the box; delete it by hand.
+ */
+function monitoring(environment, config) {
+  const root = join(config, 'monitoring')
+  for (const dir of ['disk-probe', 'data']) ensureDir(join(root, dir), 0, 0)
+  for (const [name, uid, gid] of [['prometheus', 65534, 65534], ['loki', 10001, 10001], ['grafana', 472, 0], ['alloy', 0, 0]]) ensureDir(join(root, 'data', name), uid, gid)
+  cpSync(join(import.meta.dirname, '..', 'monitoring'), root, { recursive: true })
+  const token = join(root, 'metrics-token') // src/lib/metrics makes the same one
+  writeFileSync(token, createHmac('sha256', environment.SESSION_SECRET).update('metrics').digest('base64url'))
+  chownSync(token, 65534, 65534) // Prometheus' user
+  chmodSync(token, 0o600)
+}
+
 /** Creates the folder and any missing parents, owning only what it created. */
 export function ensureDir(path, uid, gid) {
   if (existsSync(path)) return
@@ -121,7 +138,7 @@ export function ensureDir(path, uid, gid) {
 }
 
 export function init(environment, { data = '/data', config = '/config' } = {}) {
-  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD']
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
@@ -151,6 +168,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
     chownSync(path, uid, gid)
     console.log(`wrote ${path}`)
   }
+  monitoring(environment, config)
 }
 
 if (import.meta.main) init(process.env)

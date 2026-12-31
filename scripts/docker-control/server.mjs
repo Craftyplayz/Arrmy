@@ -12,6 +12,7 @@ export function control(token, does) {
     list: () => does.list(), logs: (service, lines) => does.logs(service, lines), record: (service) => does.record(service),
     stop: (service) => does.stop(service), start: (service) => does.start(service),
     restart: (service) => does.restart(service), recreate: (service) => does.recreate(service), rollback: (service) => does.rollback(service),
+    update: (service) => does.update(service),
   }
   const LOOKS = ['list', 'logs']
   let queue = Promise.resolve() // one change at a time
@@ -23,7 +24,7 @@ export function control(token, does) {
     try {
       const work = () => OPS[op](service, lines)
       const result = await (LOOKS.includes(op) ? work() : (queue = queue.then(work, work)))
-      if (!LOOKS.includes(op)) console.log(`[docker-control] ${result}`)
+      if (!LOOKS.includes(op)) console.log(`[docker-control] ${typeof result === 'string' ? result : `update ${service}: ${JSON.stringify(result)}`}`)
       say(200, { result })
     } catch (error) {
       if (!LOOKS.includes(op)) console.error(`[docker-control] ${op} ${service}: ${error.message}`)
@@ -35,7 +36,7 @@ export function control(token, does) {
 if (import.meta.main) {
   const token = process.env.DOCKER_CONTROL_TOKEN
   if (!token || token.length < 16) console.error('[docker-control] DOCKER_CONTROL_TOKEN is not set or is shorter than 16 characters: every request is refused.')
-  const does = docker(overSocket('/var/run/docker.sock'))
+  const does = docker(overSocket('/var/run/docker.sock'), { records: process.env.RECORDS_DIR || '/records' })
   await does.recover().catch((error) => console.error(`[docker-control] ${error.message}`))
   control(token, does).listen(PORT, '0.0.0.0')
 }

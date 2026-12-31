@@ -8,14 +8,21 @@ x-linuxserver: &linuxserver
     PGID: ${PGID:-1000}
     TZ: ${TZ:-Etc/UTC}
 
+# Writes the service's name into every log line, so Alloy can name it without the Docker socket.
+x-logging: &logging
+  driver: json-file
+  options:
+    labels: com.docker.compose.service
+
 x-after-init: &after-init
   init:
     condition: service_completed_successfully
 
 services:
-  # Makes missing folders and first-run settings, then exits. Never changes anything that exists.
+  # Makes missing folders and first-run settings, then exits. Changes nothing that exists, except Arrmy's own monitoring files.
   init:
     image: ghcr.io/craftyplayz/arrmy:rebuild
+    logging: *logging
     user: root
     command: [node, scripts/init.mjs]
     environment:
@@ -30,6 +37,7 @@ services:
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET}
     volumes:
       - ${DATA_DIR:?}:/data
       - ${CONFIG_DIR:?}:/config
@@ -37,6 +45,7 @@ services:
   # Faces the internet: never give it the Docker socket.
   arrmy:
     image: ghcr.io/craftyplayz/arrmy:rebuild
+    logging: *logging
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
@@ -70,6 +79,7 @@ services:
 
   gluetun:
     image: qmcgaw/gluetun:latest
+    logging: *logging
     restart: unless-stopped
     cap_add: [NET_ADMIN]
     devices: [/dev/net/tun:/dev/net/tun]
@@ -101,6 +111,7 @@ services:
   qbittorrent:
     <<: *linuxserver
     image: lscr.io/linuxserver/qbittorrent:latest
+    logging: *logging
     network_mode: service:gluetun # all torrent traffic goes through the VPN or nowhere
     environment:
       <<: *env
@@ -116,6 +127,7 @@ services:
   # Prowlarr reaches it at gluetun:8191.
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:latest
+    logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun
     environment:
@@ -128,6 +140,7 @@ services:
   prowlarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/prowlarr:latest
+    logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/prowlarr:/config
     ports:
@@ -137,6 +150,7 @@ services:
   radarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/radarr:latest
+    logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/radarr:/config
       - ${DATA_DIR:?}:/data
@@ -147,6 +161,7 @@ services:
   sonarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/sonarr:latest
+    logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/sonarr:/config
       - ${DATA_DIR:?}:/data
@@ -157,6 +172,7 @@ services:
   bazarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/bazarr:latest
+    logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/bazarr:/config
       - ${DATA_DIR:?}:/data
@@ -168,6 +184,7 @@ services:
   tautulli:
     <<: *linuxserver
     image: lscr.io/linuxserver/tautulli:latest
+    logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/tautulli:/config
     ports:
@@ -178,6 +195,7 @@ services:
   sabnzbd:
     <<: *linuxserver
     image: lscr.io/linuxserver/sabnzbd:latest
+    logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/sabnzbd:/config
       - ${DATA_DIR:?}:/data
@@ -189,6 +207,7 @@ services:
   plex:
     <<: *linuxserver
     image: lscr.io/linuxserver/plex:latest
+    logging: *logging # only names its log lines; nothing about its data changes
     environment:
       <<: *env
       VERSION: docker
@@ -203,6 +222,7 @@ services:
   # The version is pinned so it never updates by itself; back up before changing it (README).
   audiobookshelf:
     image: ghcr.io/advplyr/audiobookshelf:3.0.1
+    logging: *logging # only names its log lines; nothing about its data changes
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
@@ -221,6 +241,7 @@ services:
   # and Audiobookshelf's are left out on purpose.
   doctarr:
     image: ghcr.io/craftyplayz/arrmy:rebuild
+    logging: *logging
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     command: [node, scripts/doctarr/server.mjs]
@@ -230,6 +251,8 @@ services:
     environment:
       TZ: ${TZ:-Etc/UTC}
       DOCTARR_TOKEN: ${DOCTARR_TOKEN:-}
+      UPDATES: ${UPDATES:-on} # nightly app updates, after the backup; off stops them
+      UPDATES_AT: ${UPDATES_AT:-04:30} # server time (TZ)
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       DOCKER_CONTROL_TOKEN: ${DOCKER_CONTROL_TOKEN:-}
       RADARR_API_KEY: ${RADARR_API_KEY}
@@ -255,9 +278,11 @@ services:
         condition: service_started
 
   # The only container with the Docker socket, which is root on the box. It does a fixed list of things to a fixed list of
-  # containers (scripts/docker-control) and answers only the Doctarr. It has no Claude, no other secret and no other mount.
+  # containers (scripts/docker-control) and answers only the Doctarr. It has no Claude, no other secret, and one other mount:
+  # a volume for its rollback records (image ids only).
   docker-control:
     image: ghcr.io/craftyplayz/arrmy:rebuild
+    logging: *logging
     restart: unless-stopped
     user: "0:0" # the socket's owner; without any capability it can do nothing else with that
     command: [node, scripts/docker-control/server.mjs]
@@ -269,13 +294,16 @@ services:
       DOCKER_CONTROL_TOKEN: ${DOCKER_CONTROL_TOKEN:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - docker-control-records:/records
     networks: [docker-control]
 
   # Copies every app's settings at start and nightly at 04:00 (UTC), keeping BACKUP_KEEP_DAYS days.
   # Plex's cache, artwork and logs are skipped: large, and Plex re-downloads them.
+  # ./monitoring too: metrics and logs are large and change while being read, and init rewrites its settings.
   # ./data is skipped too, for when DATA_DIR is CONFIG_DIR/data: that's the media, not settings.
   backup:
     image: alpine:latest
+    logging: *logging
     restart: unless-stopped
     volumes:
       - ${CONFIG_DIR:?}:/config:ro
@@ -287,7 +315,7 @@ services:
         umask 077 # the archives hold every app's keys: only root reads them
         find /backups -maxdepth 1 -name 'arrmy-*' -exec chmod 600 {} +
         name=/backups/arrmy-$$(date +%F-%H%M).tar.gz
-        if tar -czf "$$name.part" -C /config --exclude='./data' \
+        if tar -czf "$$name.part" -C /config --exclude='./data' --exclude='./monitoring' \
             --exclude='*/Plex Media Server/Cache' --exclude='*/Plex Media Server/Media' \
             --exclude='*/Plex Media Server/Metadata' --exclude='*/Plex Media Server/Logs' \
             --exclude='audiobookshelf/metadata/cache' --exclude='audiobookshelf/metadata/logs' \
@@ -306,6 +334,7 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
+    logging: *logging
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
@@ -315,10 +344,134 @@ services:
       arrmy:
         condition: service_started
 
+  # --- Monitoring. Only Grafana publishes a port. init writes their settings to CONFIG_DIR/monitoring on every start.
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ${CONFIG_DIR:?}/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ${CONFIG_DIR:?}/monitoring/metrics-token:/etc/prometheus/metrics-token:ro
+      - ${CONFIG_DIR:?}/monitoring/data/prometheus:/prometheus
+    depends_on: *after-init
+
+  loki:
+    image: grafana/loki:latest
+    restart: unless-stopped
+    logging: *logging
+    command: [-config.file=/etc/loki/config.yml]
+    volumes:
+      - ${CONFIG_DIR:?}/monitoring/loki.yml:/etc/loki/config.yml:ro
+      - ${CONFIG_DIR:?}/monitoring/data/loki:/loki
+    networks: [default, logs]
+    depends_on: *after-init
+
+  # Ships every container's log to Loki. It reads Docker's folder, which also holds each container's settings and their
+  # secrets (root only), so it has no capabilities and no network but the one to Loki.
+  alloy:
+    image: grafana/alloy:latest
+    restart: unless-stopped
+    logging: *logging
+    user: "0:0" # the log files are root's
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: [run, --storage.path=/var/lib/alloy/data, --disable-reporting, /etc/alloy/config.alloy]
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ${CONFIG_DIR:?}/monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - ${CONFIG_DIR:?}/monitoring/data/alloy:/var/lib/alloy/data
+    networks: [logs]
+    depends_on: *after-init
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      GF_SECURITY_ADMIN_USER: ${ADMIN_USERNAME}
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD} # used when Grafana first creates its database
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${PUBLIC_DOMAIN:+https://grafana.${PUBLIC_DOMAIN}}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ${CONFIG_DIR:?}/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ${CONFIG_DIR:?}/monitoring/grafana/dashboards:/var/lib/grafana-dashboards:ro
+      - ${CONFIG_DIR:?}/monitoring/data/grafana:/var/lib/grafana
+    ports:
+      - ${GRAFANA_PORT:-7665}:3000
+    depends_on: *after-init
+
+  # The host's CPU, memory and disk traffic show from any container. For free space it gets one folder on each of the
+  # two filesystems, not the whole host: that would include the Docker socket.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:latest
+    restart: unless-stopped
+    logging: *logging
+    volumes:
+      - ${DATA_DIR:?}/torrents:/disks/data:ro
+      - ${CONFIG_DIR:?}/monitoring/disk-probe:/disks/config:ro
+    depends_on: *after-init
+
+  exportarr-radarr:
+    image: ghcr.io/onedr0p/exportarr:latest
+    restart: unless-stopped
+    logging: *logging
+    command: [radarr]
+    environment:
+      PORT: 9707
+      URL: http://radarr:7878
+      API_KEY: ${RADARR_API_KEY}
+    depends_on: *after-init
+
+  exportarr-sonarr:
+    image: ghcr.io/onedr0p/exportarr:latest
+    restart: unless-stopped
+    logging: *logging
+    command: [sonarr]
+    environment:
+      PORT: 9707
+      URL: http://sonarr:8989
+      API_KEY: ${SONARR_API_KEY}
+    depends_on: *after-init
+
+  exportarr-prowlarr:
+    image: ghcr.io/onedr0p/exportarr:latest
+    restart: unless-stopped
+    logging: *logging
+    command: [prowlarr]
+    environment:
+      PORT: 9707
+      URL: http://prowlarr:9696
+      API_KEY: ${PROWLARR_API_KEY}
+    depends_on: *after-init
+
+  qbittorrent-exporter:
+    image: ghcr.io/martabal/qbittorrent-exporter:latest
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      QBITTORRENT_BASE_URL: http://gluetun:8080
+      QBITTORRENT_USERNAME: admin
+      QBITTORRENT_PASSWORD: ${QBIT_PASSWORD}
+      QBITTORRENT_COOKIE_NAME: QBT_SID_8080 # qBittorrent 5.2 and later
+      ENABLE_TRACKER: "false"
+    depends_on: *after-init
+
 networks:
+  # Alloy to Loki, with no way out
+  logs:
+    internal: true
   # between the Doctarr and docker-control only, with no way out
   docker-control:
     internal: true
 
 volumes:
+  docker-control-records:
   doctarr-state:

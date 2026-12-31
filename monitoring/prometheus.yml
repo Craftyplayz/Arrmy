@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 30s
+scrape_configs:
+  - job_name: arrmy
+    scrape_interval: 1m # each scrape checks every app
+    metrics_path: /api/metrics
+    authorization:
+      credentials_file: /etc/prometheus/metrics-token
+    static_configs:
+      - targets: [arrmy:3000]
+  - job_name: node
+    static_configs:
+      - targets: [node-exporter:9100]
+  - job_name: radarr
+    static_configs:
+      - targets: [exportarr-radarr:9707]
+  - job_name: sonarr
+    static_configs:
+      - targets: [exportarr-sonarr:9707]
+  - job_name: prowlarr
+    static_configs:
+      - targets: [exportarr-prowlarr:9707]
+  - job_name: qbittorrent
+    static_configs:
+      - targets: [qbittorrent-exporter:8090]

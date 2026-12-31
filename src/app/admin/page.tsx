@@ -81,6 +81,9 @@ export default async function Admin() {
             })}
           </tbody>
         </table>
+        {publicUrl('grafana') && (
+          <p><a href={publicUrl('grafana')!}>Open Grafana</a> for graphs and every container's logs. <a href={publicUrl('tautulli')!}>Open Tautulli</a> for who watched what in Plex.</p>
+        )}
         <h3>The Wiring</h3>
         {wiring.length ? (
           <ul className="wiring">

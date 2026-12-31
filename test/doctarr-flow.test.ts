@@ -21,6 +21,7 @@ import { performAsk, proposeAsk } from '../src/lib/doctarr/asks.ts'
 import { nextJob } from '../src/lib/doctarr/run.ts'
 import { pendingAsks, startRun } from '../src/lib/doctarr/store.ts'
 import { tick } from '../src/lib/doctarr/start.ts'
+import { sameProblem } from '../src/lib/doctarr/rules.ts'
 import { apply } from '../src/lib/doctarr/watch.ts'
 import { listProblems, openProblem, resolveProblem } from '../src/lib/problems.ts'
 
@@ -96,7 +97,7 @@ servers.push(dockerControl)
 await new Promise<void>((ok) => dockerControl.listen(0, '127.0.0.1', ok))
 const PORT = 20_000 + Math.floor(Math.random() * 20_000)
 const doctor = makeDoctarr(
-  { ...process.env, ARRMY_URL: arrmy, DOCKER_CONTROL_TOKEN: TOKEN, DOCKER_CONTROL_URL: `http://127.0.0.1:${(dockerControl.address() as AddressInfo).port}` },
+  { ...process.env, UPDATES: 'off', ARRMY_URL: arrmy, DOCKER_CONTROL_TOKEN: TOKEN, DOCKER_CONTROL_URL: `http://127.0.0.1:${(dockerControl.address() as AddressInfo).port}` },
   { claude: [process.execPath, fake], port: PORT, state: dir, stack: dir, backupDir: dir, extraEnv: { TEST_PORT: String(PORT) } },
 )
 await doctor.listen()
@@ -254,6 +255,40 @@ test('the stack itself is looked at before Requests', async () => {
   assert.equal(job?.problemId, stack.id)
   db().prepare('DELETE FROM doctarr_runs WHERE id = ?').run(job!.runId)
   for (const p of [about, stack]) resolveProblem(p.id, 'x')
+})
+
+test('a failed update goes to the Admin when it was undone, and to the Doctarr when it was not', async () => {
+  const from = 'sha256:' + '1'.repeat(64), to = 'sha256:' + '2'.repeat(64), tell = (more: object) => doctor.arrmy('update', { service: 'radarr', from, to, ok: false, why: 'radarr is exited', notBack: null, ...more })
+  const open = () => listProblems().find((p) => p.kind === 'update:radarr'), before = started().length
+  await tell({})
+  await tell({}) // the first answer got lost
+  assert.equal(await doctor.next(), false, 'nothing to investigate')
+  await tick()
+  const { id } = open()!
+  const post = discord.posts.at(-1).content
+  assert.match(discord.threads.at(-1).name, /^radarr did not start after tonight's update; it was put back on the version before/)
+  assert.match(post, /`update radarr` failed: `image 111111111111 -> 222222222222: radarr is exited`[^]*`rollback radarr` worked/)
+  assert.deepEqual([open()!.status, (open()!.detail as any).to], ['needs-admin', to])
+  const app = [{ kind: 'app:radarr', bad: true, summary: 'x' }]
+  assert.deepEqual(sameProblem(app, listProblems()), app, 'it runs, so a later failure is its own Problem')
+
+  // the next version is worse: the old one does not start either
+  await tell({ to: 'sha256:3', notBack: 'radarr is exited' })
+  assert.notEqual(open()!.id, id)
+  const seen = new Map<string, number>(), look = (bad: boolean) => apply(sameProblem([{ kind: 'app:radarr', bad, summary: 'radarr is exited' }], listProblems()), seen)
+  look(true); look(true)
+  assert.equal(listProblems().some((p) => p.kind === 'app:radarr'), false, 'one Problem, not two')
+  plan([])
+  assert.equal(await doctor.next(), true)
+  assert.equal(started().length, before + 1)
+  look(false); look(false)
+  assert.equal(open(), undefined)
+
+  await tell({ to: 'sha256:4' })
+  await tell({ to: 'sha256:5', ok: true })
+  assert.equal(open(), undefined, 'a version that works closes it')
+  await tick()
+  await assert.rejects(doctor.arrmy('update', { service: 'audiobookshelf', ok: false }), /No such service/)
 })
 
 test('20 investigations a day, then the Admin; and one run at a time', async () => {

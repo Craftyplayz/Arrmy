@@ -1,5 +1,5 @@
 // The Doctarr's own process: asks Arrmy for one Problem at a time, runs Claude Code on it, and carries out its `get` and
-// `fix` commands. It listens on this container's loopback only; Arrmy is always the one being called.
+// `fix` commands. Once a night it updates the apps instead (updates.mjs). It listens on this container's loopback only; Arrmy is always the one being called.
 import { createServer } from 'node:http'
 import { text as readAll } from 'node:stream/consumers'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -9,14 +9,16 @@ import { runClaude } from './claude.mjs'
 import { backups, commands } from './commands.mjs'
 import { containers as makeContainers } from './containers.mjs'
 import { redactor } from './redact.mjs'
+import { updates } from './updates.mjs'
 
 const LIMIT = 28_000 // Claude Code cuts a command's output at about 30,000 characters
 
-export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state', stack = '/stack', backupDir = '/backups', extraEnv = {} } = {}) {
+export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state', stack = '/stack', backupDir = '/backups', extraEnv = {}, wait = undefined } = {}) {
   // the VPN and tunnel logins are not here at all, so they cannot leak
   const redact = redactor(Object.entries(env).filter(([name]) => /KEY|TOKEN|PASSWORD|SECRET/.test(name)).map(([, v]) => v))
   const docker = makeContainers(env)
   let run = null // the current run's id
+  let busy = null // 'job' or 'updates': an investigation and the nightly updates never run together
   let queue = Promise.resolve() // one command at a time, even when Claude sends several together
 
   async function arrmy(op, data = {}) {
@@ -40,6 +42,8 @@ export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state
   const step = (kind, command, ok, result) => tell('step', { runId: run, kind, command: redact(command).slice(0, 1000), ok, result: redact(result).slice(0, 4000) })
 
   const does = commands({ apps: makeApps(env), docker, stack, backupDir, ask: (op, data) => arrmy(op, { ...data, runId: run }) })
+
+  const nightly = updates({ env, docker, backupDir, redact, wait, tell: (data) => tell('update', data) })
 
   async function execute(verb, words) {
     if (!run) return [409, 'No run is active']
@@ -84,17 +88,27 @@ export function doctarr(env, { claude = ['claude'], port = PORT, state = '/state
     const containers = await docker.list().catch((error) => { console.error(`[doctarr] ${error.message}`); return null })
     let backup = null
     try { backup = backups(backupDir)[0]?.at ?? null } catch (error) { console.error(`[doctarr] backups: ${error.message}`) }
-    await arrmy('report', { containers, backup })
+    await arrmy('report', { containers, backup, updating: busy === 'updates' })
   }
 
   return {
     server, arrmy, report,
     listen: () => new Promise((ok) => server.listen(port, '127.0.0.1', ok)),
-    /** Takes the next job, if there is one; true when it did. */
-    async next() {
-      const job = await arrmy('job')
-      if (job) await work(job)
-      return !!job
+    /** Tonight's updates when they are due, otherwise the next job; true when it did something. One at a time. */
+    async next(now = new Date()) {
+      if (busy) return false
+      const updating = nightly.due(now)
+      busy = updating ? 'updates' : 'job'
+      try {
+        if (updating) {
+          await report().catch(() => {}) // Arrmy must not take the restarts for Problems
+          await nightly.run(now)
+          return true
+        }
+        const job = await arrmy('job')
+        if (job) await work(job)
+        return !!job
+      } finally { busy = null }
     },
   }
 }

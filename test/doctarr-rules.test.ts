@@ -6,7 +6,7 @@ import {
 } from '../src/lib/doctarr/rules.ts'
 
 const now = Date.parse('2027-01-01T12:00:00Z')
-const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'app:radarr', tries: 0, lastEndedAt: null, runsToday: 0, requestRunsToday: 0, aboutRequest: false, asking: false, moving: false, silent: false, now, ...over })
+const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'app:radarr', tries: 0, lastEndedAt: null, runsToday: 0, requestRunsToday: 0, aboutRequest: false, asking: false, moving: false, putBack: false, silent: false, now, ...over })
 
 test('budget: fastest model, then the strongest, 3 tries, 20 a day', () => {
   const later = now - SETTLE
@@ -33,7 +33,7 @@ test('two bad looks in a row open a Problem, two good ones close it, a flap does
   assert.deepEqual([see(false, true), see(true, true), see(false, true), see(false, true)], [null, null, null, 'resolve'])
 })
 
-const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared']
+const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter']
 const containers = (over: Record<string, Partial<Container>> = {}) => SERVICES.map((service) => ({ service, state: 'running', health: null, image: 'i', startedAt: '', ...over[service] }))
 const up = (app: string, error: string | null = null) => ({ app, up: !error, version: null, error })
 const bad = (list: Observation[]) => list.filter((o) => o.bad).map((o) => o.summary)

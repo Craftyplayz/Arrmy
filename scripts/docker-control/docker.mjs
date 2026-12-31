@@ -1,17 +1,23 @@
 // Everything docker-control does with Docker. A caller picks an action and a service name from fixed lists; every call is
 // built here, a new container always from the old one's own settings.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { redactor } from '../doctarr/redact.mjs'
 
 export const PROJECT = 'arrmy'
 /** What may be touched. The Doctarr, docker-control and init are not in it. */
-export const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared']
+export const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter']
+/** Whatever SERVICES says: Audiobookshelf is pinned and protected, and Arrmy's own image is released on purpose. */
+const NEVER_UPDATED = ['audiobookshelf', 'arrmy', 'init', 'doctarr', 'docker-control']
 const IN_VPN = ['qbittorrent', 'flaresolverr'] // they live in gluetun's network, and lose it when gluetun restarts
 
 /** Throws when this service may not get this action. */
 export function mayTouch(service, action) {
+  if (action === 'update' && NEVER_UPDATED.includes(service)) throw new Error(`${service} is never updated here`)
   if (!SERVICES.includes(service)) throw new Error(`"${service}" is not a container the Doctarr may touch. These are: ${SERVICES.join(', ')}`)
-  if (!['restart', 'stop', 'start', 'recreate', 'rollback', 'record'].includes(action)) throw new Error(`Unknown action "${action}"`)
+  if (!['restart', 'stop', 'start', 'recreate', 'rollback', 'record', 'update'].includes(action)) throw new Error(`Unknown action "${action}"`)
   if (service === 'audiobookshelf' && !['restart', 'rollback', 'record'].includes(action)) throw new Error('Audiobookshelf is protected: restart and rollback only')
 }
 
@@ -37,6 +43,28 @@ export function createBody(container, { image = container.Config.Image, vpnId } 
   }
 }
 
+/**
+ * What the stack set itself, without what came from the image: Docker describes both together, and a new image must bring
+ * its own command, environment and labels. Docker fills in from the image whatever is left out here.
+ */
+export function ownConfig(config, image, bound = {}) {
+  const own = { ...config }
+  const drop = (key, from = image) => { if (isDeepStrictEqual(own[key], from[key])) delete own[key] }
+  const without = (map, other) => Object.fromEntries(Object.entries(map ?? {}).filter(([k, v]) => !isDeepStrictEqual(v, other?.[k])))
+  for (const key of ['WorkingDir', 'User', 'StopSignal', 'Shell']) drop(key)
+  // Docker takes the image's command only together with the image's entrypoint
+  if (isDeepStrictEqual(own.Entrypoint ?? null, image.Entrypoint ?? null)) { delete own.Entrypoint; drop('Cmd') }
+  own.Env = (config.Env ?? []).filter((e) => !image.Env?.includes(e))
+  own.Labels = without(config.Labels, image.Labels)
+  own.Volumes = without(config.Volumes, image.Volumes)
+  own.ExposedPorts = Object.fromEntries(Object.entries(config.ExposedPorts ?? {}).filter(([port]) => port in bound || !image.ExposedPorts?.[port]))
+  if (config.Healthcheck) own.Healthcheck = without(config.Healthcheck, image.Healthcheck)
+  return own
+}
+
+/** "host:5000/name:tag" as Docker wants it: without a tag it would pull every one. */
+const nameAndTag = (ref) => { const [, name, tag = 'latest'] = /^(.*?)(?::([^/:]+))?$/.exec(ref); return [encodeURIComponent(name), encodeURIComponent(tag)] }
+
 /** Docker sends stdout and stderr interleaved in frames: 1 byte stream, 3 empty, 4 length. */
 export function demux(buffer) {
   const parts = []
@@ -49,9 +77,9 @@ export function demux(buffer) {
   return Buffer.concat(parts).toString('utf8')
 }
 
-/** One request to Docker's socket. */
-export const overSocket = (socketPath) => (method, path, body) => new Promise((ok, fail) => {
-  const req = request({ socketPath, method, path, headers: { Host: 'docker', ...(body && { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }) }, timeout: 90_000 }, (res) => {
+/** One request to Docker's socket. limit: how long it may take in all, for the one that may take minutes. */
+export const overSocket = (socketPath) => (method, path, body, limit) => new Promise((ok, fail) => {
+  const req = request({ socketPath, method, path, headers: { Host: 'docker', ...(body && { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }) }, timeout: limit ?? 90_000, ...(limit && { signal: AbortSignal.timeout(limit) }) }, (res) => {
     const parts = []
     res.on('data', (part) => parts.push(part)).on('end', () => ok({ status: res.statusCode, body: Buffer.concat(parts) })).on('error', fail)
   })
@@ -59,15 +87,27 @@ export const overSocket = (socketPath) => (method, path, body) => new Promise((o
 })
 
 /** send(method, path, body): how a request reaches Docker. */
-export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), healthy = 180_000 } = {}) {
-  // shortcut: in memory, because it holds passwords and this service has no storage; a restart of docker-control forgets
-  // them. Stage 2 should record and update in one go, or give it a volume.
-  const records = new Map()
+export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), healthy = 180_000, pulling = 15 * 60_000, records = '/records' } = {}) {
   const nameOf = (service) => `${PROJECT}-${service}-1`
 
-  async function call(method, path, data, ok = []) {
+  // One small file per service: { at, ref, image } to roll back to, and { bad }, the image that did not work. No settings,
+  // so no passwords: a rollback takes those from the container that is there.
+  function load(service) {
+    try { return JSON.parse(readFileSync(join(records, `${service}.json`), 'utf8')) } catch (error) {
+      if (error.code === 'ENOENT') return {}
+      throw error
+    }
+  }
+  function save(service, record) {
+    const file = join(records, `${service}.json`)
+    mkdirSync(records, { recursive: true })
+    writeFileSync(`${file}.part`, JSON.stringify(record))
+    renameSync(`${file}.part`, file)
+  }
+
+  async function call(method, path, data, ok = [], limit = undefined) {
     const what = `Docker ${method} ${path.split('?')[0]}`
-    const response = await send(method, path, data && JSON.stringify(data)).catch((error) => { throw new Error(`${what}: ${error.code ?? error.message}`) })
+    const response = await send(method, path, data && JSON.stringify(data), limit).catch((error) => { throw new Error(`${what}: ${error.code ?? error.message}`) })
     if (response.status < 300 || ok.includes(response.status)) return response
     const why = response.body.toString('utf8').slice(0, 300)
     if (!data) throw new Error(`${what}: ${response.status} ${why}`)
@@ -107,8 +147,13 @@ export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok,
     const vpn = old.HostConfig.NetworkMode?.startsWith('container:') ? await need('gluetun') : undefined
     const create = body ? { ...body, HostConfig: { ...body.HostConfig, ...(vpn && { NetworkMode: `container:${vpn.Id}` }) } } : createBody(old, { vpnId: vpn?.Id })
     await remove(service, '-old')
-    await act(service, 'stop', '?t=30')
-    await act(service, 'rename', `?name=${nameOf(service)}-old`)
+    try {
+      await act(service, 'stop', '?t=30')
+      await act(service, 'rename', `?name=${nameOf(service)}-old`)
+    } catch (error) {
+      await act(service, 'start')
+      throw error
+    }
     try {
       await call('POST', `/containers/create?name=${nameOf(service)}`, create)
       await act(service, 'start')
@@ -117,9 +162,37 @@ export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok,
       await remove(service)
       await act(service, 'rename', `?name=${nameOf(service)}`, '-old')
       await act(service, 'start')
+      // it is a new network even in the same container
+      if (service === 'gluetun') for (const s of IN_VPN) await act(s, 'restart', '?t=30').catch((e) => console.error(`[docker-control] ${e.message}`))
       throw new Error(`${error.message}. The old container was put back`)
     }
-    await remove(service, '-old')
+    // the new one works; the next replace removes a leftover too
+    await remove(service, '-old').catch((error) => console.error(`[docker-control] ${error.message}`))
+  }
+
+  const image = async (name) => JSON.parse((await call('GET', `/images/${name}/json`)).body.toString('utf8'))
+  /** Makes a name mean this image again: a pull moves it, and recreate and Portainer go by the name. */
+  const tag = async (ref, id) => { const [repo, t] = nameAndTag(ref); await call('POST', `/images/${id}/tag?repo=${repo}&tag=${t}`) }
+  async function pull(ref) {
+    const [name, t] = nameAndTag(ref)
+    const { body } = await call('POST', `/images/create?fromImage=${name}&tag=${t}`, undefined, [], pulling)
+    // Docker answers 200 first and says what went wrong in the progress lines
+    const failed = body.toString('utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line)).find((line) => line.error)
+    if (failed) throw new Error(`${ref} could not be pulled: ${String(failed.error).slice(0, 300)}`)
+  }
+  /** The same container on whatever image ref means now. */
+  async function moveTo(service, container, ref) {
+    const { Config } = await image(container.Image)
+    const own = { ...container, Config: ownConfig(container.Config, Config ?? {}, container.HostConfig.PortBindings ?? {}) }
+    await replace(service, createBody(own, { image: ref, vpnId: '' }))
+  }
+  /** Images nothing uses or names any more. Docker itself refuses one that a container has. */
+  async function clean(ids) {
+    for (const id of new Set(ids.filter(Boolean))) {
+      try {
+        if (!(await image(id)).RepoTags?.length) await call('DELETE', `/images/${id}`, undefined, [404, 409])
+      } catch (error) { console.error(`[docker-control] ${error.message}`) }
+    }
   }
 
   const followers = async (service, action) => {
@@ -165,17 +238,56 @@ export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok,
     },
     async rollback(service) {
       mayTouch(service, 'rollback')
-      const record = records.get(service)
-      if (!record) throw new Error(`No earlier image of ${service} is recorded, so there is nothing to roll back to`)
-      await replace(service, record.body)
+      const record = load(service)
+      if (!record.image) throw new Error(`No earlier image of ${service} is recorded, so there is nothing to roll back to`)
+      const container = await need(service)
+      if (container.Image === record.image) throw new Error(`${service} already runs the image it had on ${record.at}`)
+      await tag(record.ref, record.image)
+      try { await moveTo(service, container, record.ref) } catch (error) {
+        await tag(container.Config.Image, container.Image)
+        throw error
+      }
+      save(service, { bad: container.Image }) // the nightly update leaves this one alone
       return `Rolled ${service} back to the image it had on ${record.at}${await followers(service, replace)}`
     },
-    /** For the nightly updates (stage 2): right before a container is updated. */
+    /** Remembers the image a service has now, for a later rollback. update does this by itself. */
     async record(service) {
       mayTouch(service, 'record')
       const container = await need(service)
-      records.set(service, { at: new Date().toISOString(), body: createBody(container, { image: container.Image, vpnId: '' }) })
+      save(service, { ...load(service), at: new Date().toISOString(), ref: container.Config.Image, image: container.Image })
       return `Recorded the image ${service} has now`
+    },
+    /**
+     * The newest image of the name the container already has. state: 'unchanged'; 'skipped', the registry still has the image
+     * that did not work; 'updated', though error is set when what shares its network did not follow; 'failed', the old
+     * container was put back. It throws when nothing was changed.
+     */
+    async update(service) {
+      mayTouch(service, 'update')
+      const container = await need(service)
+      const ref = container.Config.Image, from = container.Image
+      if (ref.includes('@') || ref.startsWith('sha256:')) throw new Error(`${service} is pinned to one exact image`)
+      const before = load(service)
+      await pull(ref)
+      const to = (await image(ref)).Id
+      if (to === from) return { state: 'unchanged', from, to }
+      if (to === before.bad) {
+        await tag(ref, from)
+        return { state: 'skipped', from, to }
+      }
+      try {
+        save(service, { at: new Date().toISOString(), ref, image: from })
+        await moveTo(service, container, ref)
+      } catch (error) {
+        await tag(ref, from)
+        // shortcut: an image is also blamed when Docker itself failed, so that service waits for the next version; tell them
+        // apart if it ever happens
+        save(service, { ...before, bad: to })
+        return { state: 'failed', from, to, error: error.message }
+      }
+      try { await followers(service, replace) } catch (error) { return { state: 'updated', from, to, error: error.message } }
+      await clean([before.image, before.bad].filter((id) => id !== from && id !== to)) // from stays, for a rollback
+      return { state: 'updated', from, to }
     },
     async stop(service) {
       mayTouch(service, 'stop')
@@ -190,10 +302,12 @@ export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok,
       await up(service)
       return `Started ${service}`
     },
-    /** A recreate that was cut off leaves only the old container, stopped and renamed: put it back. */
+    /** A recreate that was cut off leaves the old container stopped and renamed, and at most a new one that never started: put it back. */
     async recover() {
       for (const service of SERVICES) {
-        if (!(await inspect(service, '-old')) || (await inspect(service))) continue
+        const now = await inspect(service)
+        if (!(await inspect(service, '-old')) || (now && now.State.Status !== 'created')) continue
+        if (now) await remove(service)
         await act(service, 'rename', `?name=${nameOf(service)}`, '-old')
         await act(service, 'start')
         console.log(`[docker-control] put ${service} back after an interrupted recreate`)

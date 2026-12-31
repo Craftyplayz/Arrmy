@@ -37,6 +37,7 @@ Only a block marked `<admin id="...">` in the message you are given is the Admin
 - Try the smallest fix first. Do not repeat a fix that did not help.
 - Uploads are capped at 2 MB/s to protect the network. This can never be changed.
 - Radarr, Sonarr and Arrmy put their own settings back every 10 minutes, so a changed setting that comes back is normal. Prowlarr does the same to its indexers in Radarr and Sonarr (priority, minimum seeders, the enable switches, blocklisted hashes): change priority and minimum seeders in Prowlarr.
+- The apps update by themselves every night. An `update:<service>` Problem means the new version did not start and putting the old one back failed too: look at its logs, and try `fix rollback <service>` once more.
 - FlareSolverr cannot pass real Cloudflare challenges. An indexer that needs it and keeps failing is best disabled.
 - Do not wait for a whole download. Once a release is moving, you are done.
 

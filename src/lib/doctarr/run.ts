@@ -9,13 +9,13 @@ import { listProblems, setProblemStatus, type Problem } from '../problems.ts'
 import { publicUrl } from '../publicUrl.ts'
 import { getRequest, releasesFor } from '../requests/index.ts'
 import {
-  code, DAILY_REPLIES, decide, giveUpReport, investigationPrompt, isDisk, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size,
+  code, DAILY_REPLIES, decide, giveUpReport, investigationPrompt, isDisk, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size, updateDetail,
   type Container, type Disk,
 } from './rules.ts'
 import { activeRun, endRun, markSolved, pendingAsks, requestRunsToday, runsForProblem, runsToday, runsUnchecked, savedReleases, saveReleases, setQueued, startRun, transaction, type DoctarrRun } from './store.ts'
 
 // on globalThis: Next can load this module once for instrumentation and again for routes
-const shared = globalThis as { arrmyDoctarr?: { seen: number; report?: { at: number; containers: Container[] | null; backup: string | null } } }
+const shared = globalThis as { arrmyDoctarr?: { seen: number; report?: { at: number; containers: Container[] | null; backup: string | null; updating: boolean } } }
 /** When the Doctarr was last heard of (Arrmy's own start counts), and what it said. */
 export const doctarr = (shared.arrmyDoctarr ??= { seen: Date.now() })
 
@@ -34,6 +34,7 @@ function decision(problem: Problem, runs: DoctarrRun[], now = Date.now()) {
     aboutRequest: problem.requestId !== null,
     asking: pendingAsks(problem.id, now).length > 0,
     moving: gotOneMoving && problem.requestId !== null && getRequest(problem.requestId)?.status === 'downloading',
+    putBack: updateDetail(problem)?.putBack === true,
     silent: now - doctarr.seen > SILENT_AFTER,
     now,
   })
@@ -159,7 +160,7 @@ async function giveUp(problem: Problem, why: string) {
   }
   if (!listProblems().some((p) => p.id === problem.id)) return // solved while the list was made
   const report = giveUpReport({
-    mention: `<@${env.DISCORD_ADMIN_ID}>`, summary: problem.summary, why, steps: runs.flatMap((r) => r.steps), answer: last?.answer ?? null, error: last?.error ?? null,
+    mention: `<@${env.DISCORD_ADMIN_ID}>`, summary: problem.summary, why, steps: [...(updateDetail(problem)?.steps ?? []), ...runs.flatMap((r) => r.steps)], answer: last?.answer ?? null, error: last?.error ?? null,
     link: publicUrl('arrmy', problem.requestId === null ? '/admin' : `/requests/${problem.requestId}`),
   })
   transaction(() => {
