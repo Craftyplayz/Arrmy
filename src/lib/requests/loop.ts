@@ -14,6 +14,7 @@ import { sweepUploads } from '../manual/uploads.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
 import { bookMagnetStuck, bookMoves, bookOf, bookSearches, reconcileBooks } from './books.ts'
 import { dropEdition, isEdition, reconcileEditions } from './editions.ts'
+import { reconcilePodcasts } from './podcasts.ts'
 import {
   appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readHistory,
   readMedia, readQueue, readReleases, readTorrents, refreshQueue, sendRelease,
@@ -64,6 +65,7 @@ export async function tick(): Promise<void> {
   await reconcile()
   await attempt('LazyLibrarian', reconcileBooks)
   await attempt('Editions', reconcileEditions)
+  await attempt('podcasts', reconcilePodcasts)
   await attempt('old uploads', sweepUploads)
 }
 
@@ -355,7 +357,7 @@ async function follow(r: RequestDbRow, d: Download, lines: QueueItem[], history:
 
 async function inPlex(id: number, media: Media): Promise<void> {
   const r = requestRow(id), type = r?.media_type
-  if (!r || r.available_at !== null || isBook(type) || !type) return
+  if (!r || r.available_at !== null || isBook(type) || type === 'podcast' || !type) return
   if (!env.PLEX_TOKEN) return available(r, `PLEX_TOKEN is not set, so this is the moment ${appName(r.media_type)} imported it`)
   const step = openStepOf(id, 'plex') ?? openStep(id, 'plex', 'Waiting for it to show in Plex')
   const now = Date.now(), due = now - (r.plex_tried_at ?? 0) >= PLEX_WAIT

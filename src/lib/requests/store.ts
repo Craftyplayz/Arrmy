@@ -8,6 +8,10 @@ export type RequestDbRow = RequestFacts & {
   id: number; media_type: MediaType; scope: Scope; external_id: number; narrator: string; title: string; year: number | null; poster: string | null
   seasons: string | null; requested_by: string; requested_at: number; asked_at: number; app_id: number | null; phase: Phase
   plex_tries: number; plex_tried_at: number | null; removing: number
+  /** 1: in the app with everything asked for; of a podcast, in Audiobookshelf. */
+  added: number
+  /** Of a podcast Request; see podcasts.ts. */
+  podcast: string | null
 }
 /** One book of a Request. Its phase is about the files; available_at is when Audiobookshelf or Kavita showed it. */
 export type BookRow = RequestFacts & {

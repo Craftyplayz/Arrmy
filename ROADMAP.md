@@ -59,7 +59,9 @@ Stage 4 so far, seen on the server on 2026-12-31:
 - Book Requests: an ebook Request (Frankenstein) was found and downloaded in two minutes. LazyLibrarian could not match the torrent's folder name, so Arrmy now files such a download itself; that fix is deployed, not yet seen on a real mismatch.
 - The upload box: a 263 MB film uploaded through the public address was named, filed and Available in 4 minutes. The magnet box: a pasted magnet was downloaded, filed and Available in 9 minutes.
 - Audiobooks reorganised into `Author/Title` and `Author/Series/Title`: 89 of 104 moved, each the same Audiobookshelf item afterwards, every user's progress, bookmarks and sessions unchanged. Left alone: Dune and its five sequels (Audiobookshelf made a second Dune entry when its folder was renamed away and back; the first is now marked missing and keeps its progress row), two copies each of the three Hunger Games books, three His Dark Materials files. The old-path to new-path list is kept outside the repository.
-- Not yet: an audiobook arriving in Audiobookshelf through a Request (the first copy was dead, the second is slow), a quick swap of a dead book download (LazyLibrarian takes about two hours), Editions, podcasts, reorganising the existing ebooks.
+- Podcast Requests: Audiobookshelf is subscribed to the podcast, fetches the newest 3 episodes and every new one after; built and tested against fakes, not yet seen on the server.
+- Editions: built and deployed, not yet seen end to end (AudioBook Bay was down).
+- Not yet: an audiobook arriving in Audiobookshelf through a Request (the first copy was dead, the second is slow), a quick swap of a dead book download (LazyLibrarian takes about two hours), reorganising the existing ebooks.
 
 Where each kind of media is kept, decided by the Admin on 2026-12-31:
 

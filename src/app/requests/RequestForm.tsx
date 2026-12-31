@@ -62,8 +62,10 @@ export function NarratorForm({ id, title, narrators }: { id: number; title: stri
 }
 
 /** A movie's or book's Request button, or a show's seasons: all of them for a new Request, the rest for one that exists. */
-export function RequestForm({ mediaType, id, title, seasons, requested }: {
+export function RequestForm({ mediaType, id, title, seasons, requested, term }: {
   mediaType: MediaType; id: number; title: string; seasons: number[] | null; requested: number[] | null
+  /** Of a podcast: the search that found it, to look it up again. */
+  term?: string
 }) {
   const choices = seasonChoices(seasons ?? [], requested)
   if (mediaType === 'tv' && !choices.open.length) return null
@@ -71,6 +73,7 @@ export function RequestForm({ mediaType, id, title, seasons, requested }: {
     <ActionForm className="block" button="btn go" action={requestAction} submit={requested ? 'Add seasons' : 'Request'}>
       <input type="hidden" name="mediaType" value={mediaType} />
       <input type="hidden" name="id" value={id} />
+      {term !== undefined && <input type="hidden" name="term" value={term} />}
       {mediaType === 'tv' && (
         <fieldset>
           <legend>{requested ? 'More seasons of' : 'Seasons of'} {title}</legend>

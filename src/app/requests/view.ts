@@ -2,7 +2,7 @@
 import type { RequestRow } from '../../lib/requests/actions.ts'
 import type { BookMedia, LogStep, MediaType, RequestStatus, Scope } from '../../lib/requests/rules.ts'
 
-export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook' }
+export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook', podcast: 'Podcast' }
 export const STATUS: Record<RequestStatus, string> = { requested: 'Requested', downloading: 'Downloading', available: 'Available' }
 
 export const searchType = (value: unknown): MediaType | 'all' => (isMediaType(value) ? value : 'all')
@@ -26,6 +26,10 @@ export function requestInput(form: FormData) {
   const mediaType = form.get('mediaType'), id = positiveId(form.get('id'))
   if (id === null) return null
   if (mediaType === 'movie') return { mediaType, tmdbId: id } as const
+  if (mediaType === 'podcast') {
+    const term = form.get('term')
+    return typeof term === 'string' && term.length <= 200 ? { mediaType, id, term } as const : null
+  }
   if (isBookType(mediaType)) {
     const scope = scopeOf(form.get('scope')), books = form.getAll('book').map(positiveId)
     if (books.includes(null)) return null
@@ -58,7 +62,7 @@ export const STUCK_FOR_REQUESTER = 'This Request is Stuck. Please notify the Adm
 /** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. Why it is Stuck is the Admin's alone. */
 export const safeRequest = (r: RequestRow): RequestRow => ({
   id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, narrator: r.narrator, books: r.books, status: r.status, percent: r.percent,
-  requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER,
+  requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER, waiting: r.waiting,
 })
 
 /** safeRequest, with the reason a Request is Stuck put back for the Admin. */
@@ -73,12 +77,14 @@ export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author'
 export type Stage = { name: string; state: 'done' | 'current' | 'later'; at: string | null; percent: number | null }
 
 /** Requested, Found, Downloading, Available, from the Request and when its steps began. Retries stay inside the stage they belong to. */
-export function tracker(r: Pick<RequestRow, 'status' | 'percent' | 'requestedAt' | 'availableAt'>, steps: Pick<LogStep, 'kind' | 'startedAt'>[]): Stage[] {
+export function tracker(r: Pick<RequestRow, 'status' | 'percent' | 'requestedAt' | 'availableAt'> & { mediaType?: MediaType }, steps: Pick<LogStep, 'kind' | 'startedAt'>[]): Stage[] {
   const first = (...kinds: string[]) => steps.find((s) => kinds.includes(s.kind))?.startedAt ?? null
-  const found = first('grab', 'download', 'import'), downloading = first('download', 'import')
+  // a podcast's second stage is the subscription, and its episodes are on the way from then on
+  const podcast = r.mediaType === 'podcast'
+  const found = first('grab', 'download', 'import', 'subscribed'), downloading = first('download', 'import', 'subscribed')
   const reached = r.status === 'available' ? 4 : r.status === 'downloading' || downloading ? 2 : found ? 1 : 0
   const stages: [string, string | null, number | null][] = [
-    ['Requested', r.requestedAt, null], ['Found', found, null], ['Downloading', downloading, r.percent], ['Available', r.availableAt, null],
+    ['Requested', r.requestedAt, null], [podcast ? 'Subscribed' : 'Found', found, null], ['Downloading', downloading, r.percent], ['Available', r.availableAt, null],
   ]
   return stages.map(([name, at, percent], i) => ({ name, state: i < reached ? 'done' : i === reached ? 'current' : 'later', at: i <= reached ? at : null, percent }))
 }

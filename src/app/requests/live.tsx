@@ -35,12 +35,12 @@ function useRequests(initial: RequestRow[]) {
 }
 
 /** The status in words, with a bar while it downloads. */
-function Status({ request: { status, percent, stuckReason, title } }: { request: RequestRow }) {
+function Status({ request: { status, percent, stuckReason, waiting, title } }: { request: RequestRow }) {
   return (
     <>
       <p className={`state st-${status}`}><span>{STATUS[status]}</span>{percent !== null && <span className="pc">{percent}%</span>}</p>
       {percent !== null && <progress max={100} value={percent} aria-label={`Downloading ${title}`}>{percent}%</progress>}
-      {stuckReason && <p className="stuck-note">{stuckReason}</p>}
+      {stuckReason ? <p className="stuck-note">{stuckReason}</p> : waiting && <p className="muted">{waiting}</p>}
     </>
   )
 }
@@ -72,7 +72,7 @@ export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Pic
   const rows = useRequests(list)
   const request = rows.find((r) => r.id === initial.id) ?? initial
   const router = useRouter()
-  const state = rows.some((r) => r.id === initial.id) ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total}` : 'gone'
+  const state = rows.some((r) => r.id === initial.id) ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total} ${request.waiting}` : 'gone'
   const seen = useRef(state)
   useEffect(() => {
     if (seen.current === state) return

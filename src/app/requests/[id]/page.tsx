@@ -25,7 +25,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const steps = requestLog(request.id, account)
   const { external_id: externalId, scope } = requestRow(request.id)!
   // the backdrop, facts and seasons come from the app; without it the page shows what the Request itself holds
-  const found = scope !== 'title' ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
+  const podcast = request.mediaType === 'podcast'
+  const found = scope !== 'title' || podcast ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return undefined
   })
@@ -46,6 +47,8 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
       {request.mediaType === 'audiobook' && scope === 'title' && (
         <p className="block"><Link className="btn" href={`/title/audiobook/${externalId}?narrators=choose`}>Request another narrator</Link></p>
       )}
+
+      {podcast && <p className="note">New episodes arrive by themselves.</p>}
 
       {scope !== 'title' && (
         <section className="block" aria-labelledby="books">
@@ -72,7 +75,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
               <section>
                 <h3>Problems</h3>
                 {problems.length ? <Cases problems={problems} /> : <p className="muted">No Problems with this Request.</p>}
-                {request.status !== 'available' && (
+                {request.status !== 'available' && !podcast && (
                   <ManualBox id={request.id} mediaType={request.mediaType}
                     books={scope === 'title' ? undefined : booksOf(request.id).filter((b) => b.available_at === null).map(({ id, title }) => ({ id, title }))} />
                 )}

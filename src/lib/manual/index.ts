@@ -38,6 +38,7 @@ function requestFor(admin: Account, id: number): RequestDbRow {
   if (admin?.role !== 'admin') throw new Refused('Only the Admin can do that.', 403)
   const r = requestRow(id)
   if (!r || r.removing) throw new Refused('That Request no longer exists.', 404)
+  if (r.media_type === 'podcast') throw new Refused('Audiobookshelf downloads podcasts itself.')
   return r
 }
 

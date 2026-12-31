@@ -1,6 +1,7 @@
 // What people do with Requests: search, request, look, and the Admin's own actions.
 import type { Account } from '../accounts.ts'
 import { arr } from '../apps/arr.ts'
+import { podcastLibrary } from '../apps/abs-podcasts.ts'
 import { audiobookLibrary } from '../apps/audiobookshelf.ts'
 import { filerUp } from '../apps/filer.ts'
 import { HttpError } from '../apps/http.ts'
@@ -16,8 +17,9 @@ import { notSpinoffs, type Work } from './bookrules.ts'
 import { bookFacts, forgetBooks, markOwned, PLACE, searchBooksNow } from './books.ts'
 import { narratorKey } from './editionrules.ts'
 import { seriesOf } from './editions.ts'
-import { grab, ready, remove, searchFor } from './loop.ts'
+import { checkSoon, grab, ready, remove, searchFor } from './loop.ts'
 import { appFor, connection, deleteTorrents, lookup, lookupOne, readQueue, readTorrents, type Title } from './media.ts'
+import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
   type BookMedia, CATEGORY, isBook, type LogStep, type MediaType, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
@@ -32,12 +34,20 @@ export type RequestRow = {
   status: RequestStatus; percent: number | null; requestedBy: string; requestedAt: string; availableAt: string | null
   /** Safe for a Requester: no release names, no reasons from the apps. stuck() says more. */
   stuckReason: string | null
+  /** Of a podcast that is not Available: what it waits for, in words anyone may read. */
+  waiting: string | null
 }
 export type SearchResult = Title & { request: { id: number; status: RequestStatus; percent: number | null; seasons: number[] | null } | null }
 export type Suggestion = Pick<Title, 'mediaType' | 'title' | 'year' | 'poster' | 'tmdbId' | 'tvdbId' | 'workId'>
 export { findGroups }
 
 // --- Search
+
+const podcastTitle = (p: Awaited<ReturnType<typeof findPodcasts>>[number]): Title => ({
+  // workId carries the iTunes id
+  mediaType: 'podcast', title: p.title, year: null, poster: p.cover, workId: p.itunesId, author: p.artist, owned: p.owned, overview: '', tmdbId: null, tvdbId: null, seasons: null,
+  backdrop: null, rating: null, runtime: null, genres: p.genres, trailer: null,
+})
 
 const bookTitle = (mediaType: BookMedia, w: Pick<Work, 'workId' | 'title' | 'author' | 'year' | 'poster'>): Title => ({
   mediaType, title: w.title, year: w.year, poster: w.poster, workId: w.workId, author: w.author, overview: '', tmdbId: null, tvdbId: null, seasons: null,
@@ -51,7 +61,9 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
   const types = type === 'all' ? all : [type]
   // one question for audiobooks and ebooks: OpenLibrary's works are both
   const works = types.some(isBook) ? searchWorks(text).then(notSpinoffs) : Promise.resolve([])
-  const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, type === 'all' ? 10 : 30).map((w) => bookTitle(t, w))) : lookup(t, text)).catch((error) => {
+  const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, type === 'all' ? 10 : 30).map((w) => bookTitle(t, w)))
+    : t === 'podcast' ? findPodcasts(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(podcastTitle))
+    : lookup(t, text)).catch((error) => {
     console.error(`[requests] ${(error as Error).message}`)
     return []
   })))
@@ -66,16 +78,20 @@ function withRequest(title: Title): SearchResult {
     const downloads = book ? downloadsOf(book.request_id).filter((d) => itemsOf(d).includes(book.id)) : []
     return { ...title, request: book ? { id: book.request_id, status: statusOf(book.available_at, downloads), percent: null, seasons: null } : null }
   }
-  const row = rowFor(title.mediaType, (title.mediaType === 'movie' ? title.tmdbId : title.tvdbId)!)
+  const row = rowFor(title.mediaType, (title.mediaType === 'movie' ? title.tmdbId : title.mediaType === 'tv' ? title.tvdbId : title.workId)!)
   const request = row && toRow(row)
   return { ...title, request: request ? { id: request.id, status: request.status, percent: request.percent, seasons: request.seasons } : null }
 }
 
 export const search = async (term: string, type: MediaType | 'all'): Promise<SearchResult[]> =>
-  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook'])).map(withRequest)
+  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook', 'podcast'])).map(withRequest)
 
-/** One title by its id in the app, for its own page. */
-export async function titleFor(mediaType: MediaType, id: number): Promise<SearchResult | undefined> {
+/** One title by its id in the app, for its own page. term: a podcast is only found by searching again for what found it. */
+export async function titleFor(mediaType: MediaType, id: number, term = ''): Promise<SearchResult | undefined> {
+  if (mediaType === 'podcast') {
+    const found = (await findPodcasts(term)).find((p) => p.itunesId === id)
+    return found && withRequest(podcastTitle(found))
+  }
   if (isBook(mediaType)) {
     const book = (await bookGroup('title', id))?.books[0]
     return book && withRequest(bookTitle(mediaType, book))
@@ -104,6 +120,8 @@ const problemOf = (id: number) =>
   db().prepare("SELECT summary, status FROM problems WHERE request_id = ? AND status <> 'resolved' ORDER BY id LIMIT 1").get(id) as Pick<Problem, 'summary' | 'status'> | undefined
 
 function reasonFor(r: RequestDbRow, detailed: boolean): string | null {
+  // waiting is not Stuck for a podcast: only a Problem is
+  if (r.media_type === 'podcast' && !problemOf(r.id)) return null
   const book = isBook(r.media_type)
   const reason = stuckReason(book ? bookFacts(r) : r, downloadsOf(r.id), problemOf(r.id), Date.now(), detailed, isBook(r.media_type) ? PLACE[r.media_type] : undefined)
   const count = reason && booksCount(r)
@@ -120,10 +138,11 @@ function toRow(r: RequestDbRow): RequestRow {
   const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads)
   return {
     id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r),
-    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : null, narrator: r.narrator || null, books: booksCount(r),
+    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r),
     status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
     availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false),
+    waiting: r.media_type !== 'podcast' || r.available_at !== null ? null : r.added ? 'Waiting for the first episodes.' : 'Waiting to subscribe.',
   }
 }
 
@@ -219,12 +238,29 @@ async function createBookRequest(account: Account, { mediaType, scope, id, books
   return toRow(requestRow(row.id)!)
 }
 
+async function createPodcastRequest(account: Account, id: number, term: unknown): Promise<RequestRow> {
+  if (!Number.isSafeInteger(id) || id < 1 || typeof term !== 'string') throw new Error('That title is not known.')
+  const before = rowFor('podcast', id)
+  if (before) return toRow(before)
+  const found = await checkPodcast(term.trim().slice(0, 200), id)
+  const now = Date.now()
+  // next_search_at null: there is nothing to search for
+  const { changes } = db().prepare(`INSERT INTO requests (media_type, external_id, title, poster, podcast, requested_by, requested_at, asked_at, next_search_at)
+    VALUES ('podcast', ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT DO NOTHING`)
+    .run(id, found.title, found.cover, JSON.stringify(found), account.username, now, now)
+  const row = rowFor('podcast', id)!
+  if (changes) logMoment(row.id, 'requested', `Requested by ${account.username}`)
+  checkSoon()
+  return toRow(row)
+}
+
 /** Its errors are plain words that can be shown to anyone. The loop does the rest within seconds. */
 export async function createRequest(
-  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[] } | BookInput,
+  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[] } | { mediaType: 'podcast'; id: number; term: string } | BookInput,
 ): Promise<RequestRow> {
   // callers pass on what a browser sent
   if (isBook(input?.mediaType)) return createBookRequest(account, input as BookInput)
+  if (input?.mediaType === 'podcast') return createPodcastRequest(account, input.id, input.term)
   if (input?.mediaType !== 'movie' && input?.mediaType !== 'tv') throw new Error('That cannot be requested.')
   const type = input.mediaType, externalId = input.mediaType === 'movie' ? input.tmdbId : input.tvdbId
   if (!Number.isSafeInteger(externalId) || externalId < 1) throw new Error('That title is not known.')
@@ -287,6 +323,8 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
     ...(waiting('audiobook') ? [says(() => audiobookLibrary(5_000), 'Arrmy cannot read the AudioBooks library of Audiobookshelf, so audiobooks are waiting. Check ABS_API_KEY.')] : []),
     ...(db().prepare('SELECT 1 FROM request_books WHERE narrator IS NOT NULL AND available_at IS NULL').get()
       ? [says(() => filerUp(5_000), 'The filer is not answering, so audiobooks with a chosen narrator cannot be filed.')] : []),
+    ...(db().prepare("SELECT 1 FROM requests WHERE media_type = 'podcast' AND available_at IS NULL").get()
+      ? [says(() => podcastLibrary(5_000), 'Arrmy cannot read the Podcasts library of Audiobookshelf, so podcasts are waiting.')] : []),
     ...(waiting('ebook') ? [says(() => kavita.version(5_000), 'Kavita is not answering, so ebooks are waiting.')] : []),
   ])
   const rows = db().prepare('SELECT * FROM requests WHERE available_at IS NULL ORDER BY asked_at').all() as RequestDbRow[]
@@ -317,16 +355,21 @@ export async function searchAgain(admin: Account, id: number): Promise<void> {
   const r = adminOnly(admin, id)
   audit(admin.username, 'Searched again', { request: id, title: r.title })
   logMoment(id, 'admin', `${whoAsked(admin)} asked for another search`)
-  if (isBook(r.media_type)) searchBooksNow(id)
+  if (r.media_type === 'podcast') {
+    updateRequest(id, { failed_searches: 0 })
+    checkSoon()
+  } else if (isBook(r.media_type)) searchBooksNow(id)
   else searchNow(id)
 }
 
 const BOOKS_PICKED = 'LazyLibrarian picks the releases of books itself, and Arrmy those of a chosen narrator.'
+const NO_RELEASES = 'Audiobookshelf downloads podcast episodes itself: there are no releases to choose.'
 
 /** Drops the downloads that are not moving, or all of them if every one moves. */
 export async function tryAnotherRelease(admin: Account, id: number): Promise<void> {
   const r = adminOnly(admin, id)
   if (isBook(r.media_type)) throw new Error(BOOKS_PICKED)
+  if (r.media_type === 'podcast') throw new Error(NO_RELEASES)
   audit(admin.username, 'Tried another release', { request: id, title: r.title })
   logMoment(id, 'admin', `${whoAsked(admin)} asked for another release`)
   const active = downloadsOf(id).filter((d) => d.state === 'active')
@@ -335,7 +378,7 @@ export async function tryAnotherRelease(admin: Account, id: number): Promise<voi
   searchNow(id)
 }
 
-/** The only code that deletes media files. A book Request is only forgotten: its files, downloads and torrents stay. */
+/** The only code that deletes media files. A book or podcast Request is only forgotten: its files, downloads and torrents stay. */
 export async function removeRequest(admin: Account, id: number): Promise<void> {
   adminOnly(admin, id)
   // the loop leaves it alone from here on, and lock() waits for what it is doing
@@ -344,8 +387,8 @@ export async function removeRequest(admin: Account, id: number): Promise<void> {
     await lock(id, async () => {
       const r = requestRow(id)
       if (!r) return
-      if (isBook(r.media_type)) {
-        await forgetBooks(r)
+      if (isBook(r.media_type) || r.media_type === 'podcast') {
+        if (isBook(r.media_type)) await forgetBooks(r)
         resolveProblemsOf(id, 'The Request was removed')
         db().prepare('DELETE FROM requests WHERE id = ?').run(id)
         audit(admin.username, 'Request removed', { request: id, title: r.title, mediaType: r.media_type, requestedBy: r.requested_by, files: 'kept' })
@@ -406,6 +449,7 @@ async function removeFromApp(r: RequestDbRow): Promise<Set<string>> {
 function notABook(requestId: number) {
   const r = requestRow(requestId)
   if (r && isBook(r.media_type)) throw new Error(BOOKS_PICKED)
+  if (r?.media_type === 'podcast') throw new Error(NO_RELEASES)
 }
 
 /** A fresh search: every release, with why it was turned down. Takes as long as the indexers do. */

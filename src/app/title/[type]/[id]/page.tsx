@@ -55,14 +55,15 @@ async function GroupPage({ type, scope, id, choosing }: { type: BookMedia; scope
 
 /** A title nobody has requested yet. Once it is, its Request page takes over. */
 export default async function TitlePage({ params, searchParams }: {
-  params: Promise<{ type: string; id: string }>; searchParams: Promise<{ scope?: string | string[]; narrators?: string | string[] }>
+  params: Promise<{ type: string; id: string }>; searchParams: Promise<{ scope?: string | string[]; narrators?: string | string[]; q?: string | string[] }>
 }) {
   await requireAccount()
   const { type: rawType, id: rawId } = await params, asked = await searchParams
   const type = searchType(rawType), id = positiveId(rawId), scope = scopeOf(asked.scope), choosing = type === 'audiobook' && asked.narrators === 'choose'
   if (type === 'all' || id === null) notFound()
   if (isBookType(type) && scope !== 'title') return <GroupPage type={type} scope={scope} id={id} choosing={choosing} />
-  const title = await titleFor(type, id).catch((error) => {
+  const term = type === 'podcast' && typeof asked.q === 'string' ? asked.q.slice(0, 200) : undefined
+  const title = await titleFor(type, id, term).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return null
   })
@@ -75,7 +76,9 @@ export default async function TitlePage({ params, searchParams }: {
       <TitleHead title={title} />
       {choosing ? <Suspense fallback={<Looking title={title.title} />}><Narrators id={id} title={title.title} /></Suspense> : (
         <>
-          <RequestForm mediaType={type} id={id} title={title.title} seasons={title.seasons} requested={null} />
+          {title.owned
+            ? <p className="note">Available. Audiobookshelf already has this podcast.</p>
+            : <RequestForm mediaType={type} id={id} title={title.title} seasons={title.seasons} requested={null} term={term} />}
           {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
         </>
       )}

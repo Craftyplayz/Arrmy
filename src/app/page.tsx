@@ -7,7 +7,7 @@ import { SearchField } from './search/SearchField.tsx'
 
 export const metadata = { title: 'Search · Arrmy' }
 
-const TABS = [['all', 'All'], ['movie', 'Movies'], ['tv', 'TV'], ['audiobook', 'Audiobooks'], ['ebook', 'Ebooks']] as const
+const TABS = [['all', 'All'], ['movie', 'Movies'], ['tv', 'TV'], ['audiobook', 'Audiobooks'], ['ebook', 'Ebooks'], ['podcast', 'Podcasts']] as const
 
 export default async function Search({ searchParams }: { searchParams: Promise<{ q?: string | string[]; type?: string | string[] }> }) {
   const account = await requireAccount()
@@ -47,8 +47,8 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
       {results && (results.length ? (
         <>
           <p className="said" role="status">{results.length} {results.length === 1 ? 'title' : 'titles'} for {q}</p>
-          <ul className="grid">
-            {results.map((r, i) => <Result key={`${r.mediaType}${titleId(r)}`} result={r} eager={i < 6} />)}
+          <ul className={type === 'podcast' ? 'grid real' : 'grid'}>
+            {results.map((r, i) => <Result key={`${r.mediaType}${titleId(r)}`} result={r} q={q} eager={i < 6} />)}
           </ul>
         </>
       ) : <p className="said" role="status">Nothing found. If you expected results, try again in a few minutes.</p>)}
@@ -57,13 +57,14 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
 }
 
 /** Every card opens a page: the Request when there is one, the title's own page when not. */
-function Result({ result, eager }: { result: SearchResult; eager: boolean }) {
-  const { mediaType, title, author, year, poster, request } = result
+function Result({ result, q, eager }: { result: SearchResult; q: string; eager: boolean }) {
+  const { mediaType, title, author, year, poster, request, owned } = result
   return (
     <li>
-      <Link className="t" href={request ? `/requests/${request.id}` : `/title/${mediaType}/${titleId(result)}`}>
+      <Link className="t" href={request ? `/requests/${request.id}` : `/title/${mediaType}/${titleId(result)}${mediaType === 'podcast' ? `?${new URLSearchParams({ q })}` : ''}`}>
         <Poster src={poster} title={title} eager={eager}>
           {request && <span className={`tag ${request.status}`}>{STATUS[request.status]}{request.percent !== null && ` ${request.percent}%`}</span>}
+          {!request && owned && <span className="tag available">{STATUS.available}</span>}
         </Poster>
         <span className="words"><b>{title}</b>{[author, year, MEDIA_TYPES[mediaType]].filter(Boolean).join(', ')}</span>
       </Link>
