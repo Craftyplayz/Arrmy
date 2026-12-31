@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -20,7 +20,7 @@ const MINUTE = 60_000, HASH = 'AB'.repeat(20)
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 Object.assign(process.env, {
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', RADARR_API_KEY: 'k', SONARR_API_KEY: 'k', QBIT_PASSWORD: 'q', LAZYLIBRARIAN_API_KEY: 'k',
-  ABS_API_KEY: 'k', HARDCOVER_TOKEN: 'Bearer t', ADMIN_USERNAME: 'boss', ADMIN_PASSWORD: 'password1',
+  ABS_API_KEY: 'k', HARDCOVER_TOKEN: 'Bearer t', ADMIN_USERNAME: 'boss', ADMIN_PASSWORD: 'password1', UPLOADS_DIR: join(dir, 'uploads'),
 })
 mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T12:00:00Z') })
 const servers: Server[] = []
@@ -72,6 +72,9 @@ class World {
   kavitaScans = 0
   torrents: any[] = []
   qbitPosts: string[] = []
+  /** What FadedPage's title search answers. */
+  faded: any[] = []
+  imported: string[] = []
   ll = ({ form }: Call): unknown => {
     const cmd = form.get('cmd')!, id = form.get('id')!, book = this.books.find((b) => b.BookID === id)
     if (!cmd.startsWith('get')) this.commands.push([cmd, id, form.get('type')].filter(Boolean).join(' '))
@@ -86,6 +89,8 @@ class World {
     if (cmd === 'queueBook') return (book[column] = 'Wanted'), 'OK'
     if (cmd === 'unqueueBook') return (book[column] = 'Skipped'), 'OK'
     if (cmd === 'forceProcess') return 'OK'
+    if (cmd === 'readCFG') return '[epub, mobi, pdf]'
+    if (cmd === 'importBook') return this.imported.push(form.get('dir')!), 'true'
     if (cmd === 'searchBook') {
       const found = this.finds.shift()
       if (found) {
@@ -138,6 +143,8 @@ process.env.OPENLIBRARY_URL = await serve(({ path, query }) => {
   const one = /key:"([^"]+)"/.exec(query.get('q')!)?.[1]
   return { docs: one ? WORKS.filter((w) => w.key === one) : WORKS }
 })
+process.env.FADEDPAGE_URL = await serve(({ path, query }) =>
+  path === '/csearc2.php' ? { rows: world.faded } : path === '/link.php' && query.get('file') === '20190424.epub' ? 'PK epub' : 'Not found')
 process.env.HARDCOVER_URL = await serve(({ data, headers }) => {
   assert.equal(headers.authorization, 'Bearer t')
   if (data.query.includes('search(')) return { data: { search: { ids: ['12'] } } }
@@ -181,6 +188,32 @@ test('an ebook goes from the Request to Kavita', async () => {
   assert.ok(!JSON.stringify(log).includes('SECRET'))
   assert.ok(!JSON.stringify(requestLog(id, mum)).includes('GROUP'), 'a Requester sees no release names')
   assert.deepEqual(world.qbitPosts.filter((p) => /delete|setCategory|pause|stop/.test(p)), [])
+})
+
+test('an ebook LazyLibrarian finds nothing for comes from FadedPage, and its file is cleared once filed', async () => {
+  const { id } = await emma('ebook')
+  world.faded = [
+    { pid: '1', title: 'Emma', lang: 'en', authors: [{ type: 'author', realname: 'Someone, Else' }] },
+    { pid: '20190424', title: 'Emma (Austen #4)', lang: 'en', authors: [{ type: 'illustrator', realname: 'Brock, C. E.' }, { type: 'author', realname: 'Austen, Jane' }] },
+  ]
+  await bookSearches()
+  const [d] = downloadsOf(id)
+  assert.deepEqual([d!.indexer, d!.guid, d!.title, d!.state], ['FadedPage', 'fadedpage:20190424', 'Emma.epub', 'active'])
+  assert.ok(existsSync(join(d!.path!, 'Emma.epub')))
+  await round()
+  assert.deepEqual(world.imported, [d!.path])
+  world.books[0].Status = 'Open'
+  await round()
+  assert.equal(downloadsOf(id)[0]!.state, 'imported')
+  assert.ok(!existsSync(join(d!.path!, 'Emma.epub')))
+})
+
+test('FadedPage being down is a search that found nothing', async () => {
+  const { id } = await emma('ebook')
+  world.faded = [{ pid: '666', title: 'Emma', lang: 'en', authors: [{ type: 'author', realname: 'Austen, Jane' }] }]
+  await bookSearches()
+  assert.deepEqual(downloadsOf(id), [])
+  assert.equal(getRequest(id)!.stuckReason?.startsWith('Nothing acceptable found'), true)
 })
 
 test('an audiobook: only the AudioBooks library of Audiobookshelf is scanned', async () => {

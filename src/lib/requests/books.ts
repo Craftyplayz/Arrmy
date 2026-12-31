@@ -2,14 +2,20 @@
 // asks it to search, follows what became of it, and watches for the book to show in Audiobookshelf or Kavita.
 // Nothing here deletes or moves a file or touches a torrent, and a book the library already has is never handed over:
 // LazyLibrarian overwrites a book of the same author and title. A book with a named narrator is not LazyLibrarian's: editions.ts.
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { audiobooks, scanAudiobooks } from '../apps/audiobookshelf.ts'
 import { HttpError, redact } from '../apps/http.ts'
 import { kavita } from '../apps/kavita.ts'
 import { type BookType, lazylibrarian } from '../apps/lazylibrarian.ts'
 import { kavitaHas } from '../books/kavita.ts'
+import { fadedPageEpub, pickFadedPage, searchFadedPage } from '../books/fadedpage.ts'
 import { workKey } from '../books/openlibrary.ts'
 import { db } from '../db.ts'
-import { endManual, fileBook, manualStep, refusal, unmatchedAt } from '../manual/import.ts'
+import { env } from '../env.ts'
+import { acceptedBooks, endManual, fileBook, manualStep, refusal, unmatchedAt } from '../manual/import.ts'
+import { safeName } from '../manual/rules.ts'
+import { clearUpload } from '../manual/uploads.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
 import { isOut, type Named, notMatched, sameBook } from './bookrules.ts'
 import { isEditionOf } from './editionrules.ts'
@@ -182,7 +188,8 @@ async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]
         continue
       }
       if (d.finished_at === null) finished(d.id, now, of(r, b))
-      if (d.path && d.import_tries) logMoment(r.id, 'import', `Arrmy filed it itself${of(r, b)}`, { release: d.title, note: 'LazyLibrarian could not match the download.' })
+      if (d.indexer === FADEDPAGE && d.path) await clearUpload(d.path, d.title)
+      else if (d.path && d.import_tries) logMoment(r.id, 'import', `Arrmy filed it itself${of(r, b)}`, { release: d.title, note: 'LazyLibrarian could not match the download.' })
       updateDownload(d.id, { state: 'imported', progress: 1, ended_at: now })
       closeStep(r.id, 'import', {}, d.id)
     }
@@ -339,9 +346,36 @@ async function searchBook(id: number): Promise<void> {
     }
     solved(id, 'The search works again', 'search-failing')
     checkSoon()
-    if (downloadsFor(b).some(isLive)) return updateBook(id, { phase: 'covered', searched_at: now, empty_searches: 0, failed_searches: 0 })
+    if (downloadsFor(b).some(isLive) || (r.media_type === 'ebook' && await fromFadedPage(r, b, step))) {
+      return updateBook(id, { phase: 'covered', searched_at: now, empty_searches: 0, failed_searches: 0 })
+    }
     cameUpEmpty(r, b, now, 'that LazyLibrarian accepts')
   })
+}
+
+const FADEDPAGE = 'FadedPage'
+
+/** An epub of FadedPage's, saved where uploads go and followed as a finished download that LazyLibrarian files. Call it inside lock(). */
+async function fromFadedPage(r: BookRequest, b: BookRow, step: number): Promise<boolean> {
+  try {
+    const found = pickFadedPage(await searchFadedPage(b.title), b)
+    if (!found || !(await acceptedBooks('ebook')).includes('epub')) return false
+    const guid = `fadedpage:${found.pid}`
+    if (downloadsFor(b).some((d) => d.guid === guid && d.state === 'dead')) return false
+    const epub = await fadedPageEpub(found.pid), name = safeName(`${b.title}.epub`, 'ebook'), dir = join(env.UPLOADS_DIR, String(r.id), `fadedpage-${found.pid}`)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, name), epub)
+    const { lastInsertRowid } = db().prepare(`INSERT INTO downloads (request_id, state, protocol, guid, title, indexer, size, items, grabbed_at, path, progress, has_metadata)
+      VALUES (?, 'active', 'direct', ?, ?, ?, ?, ?, ?, ?, 1, 1)`)
+      .run(r.id, guid, name, FADEDPAGE, epub.length, JSON.stringify([b.id]), Date.now(), dir)
+    logMoment(r.id, 'grab', `Release picked${of(r, b)}`, { release: found.title, indexer: FADEDPAGE, size: epub.length, by: 'Arrmy', note: 'LazyLibrarian found nothing, FadedPage has it.' })
+    finished(Number(lastInsertRowid), Date.now(), of(r, b))
+    return true
+  } catch (error) {
+    // FadedPage is only a fallback: when it is down, the search simply found nothing
+    patchStep(step, { fadedpage: (error as Error).message })
+    return false
+  }
 }
 
 /** A search that found nothing (more). which: the releases that count. */
