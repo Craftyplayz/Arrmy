@@ -1,0 +1,65 @@
+import Link from 'next/link'
+import { type DoctarrRun, runsForProblem } from '../../lib/doctarr/index.ts'
+import type { Problem } from '../../lib/problems.ts'
+import { when } from '../requests/view.ts'
+
+const PROBLEM_STATUS = { open: 'Open', doctarr: 'The Doctarr is working on it', 'needs-admin': 'Needs the Admin', resolved: 'Resolved' }
+const SOLVED = { true: 'Resolved the Problem', false: 'Did not resolve the Problem', null: 'Not checked yet' }
+
+const Time = ({ at }: { at: string }) => <time dateTime={at}>{when(at)}</time>
+
+/** What the Doctarr did, run by run. Admin only. */
+export const Runs = ({ runs }: { runs: DoctarrRun[] }) => (
+  <ol className="doctarr-runs">
+    {runs.map((run) => (
+      <li key={run.id}>
+        <p>
+          {run.kind === 'reply' ? 'Reply' : 'Investigation'} of Problem {run.problemId} by {run.model}, <Time at={run.startedAt} />
+          {run.endedAt ? <> to <Time at={run.endedAt} />. {SOLVED[`${run.solved}`]}.</> : ', running now.'}
+        </p>
+        {(['get', 'fix', 'denied'] as const).map((kind) => {
+          const steps = run.steps.filter((s) => s.kind === kind)
+          return steps.length > 0 && (
+            <details key={kind} className={kind}>
+              <summary>{{ get: 'Checks', fix: 'Fixes', denied: 'Refused' }[kind]} ({steps.length})</summary>
+              <ul>
+                {steps.map((s, i) => (
+                  <li key={i}><code>{s.command}</code> {s.ok ? 'worked' : 'failed'} <pre>{s.result}</pre></li>
+                ))}
+              </ul>
+            </details>
+          )
+        })}
+        {run.answer && <p className="answer">{run.answer}</p>}
+        {run.error && <p className="run-error">{run.error}</p>}
+      </li>
+    ))}
+  </ol>
+)
+
+/** Admin only. */
+export function Problems({ problems }: { problems: Problem[] }) {
+  if (!problems.length) return <p>No Problems.</p>
+  return (
+    <ul className="problems">
+      {problems.map((p) => {
+        const runs = runsForProblem(p.id)
+        return (
+          <li key={p.id} data-status={p.status}>
+            <h3>{p.summary}</h3>
+            <p>
+              Problem {p.id}: {PROBLEM_STATUS[p.status]}. Opened <Time at={p.openedAt} />.
+              {p.resolvedAt && <> Resolved <Time at={p.resolvedAt} />: {p.resolution}.</>}
+              {p.requestId !== null && <> <Link href={`/requests/${p.requestId}`}>See the Request</Link></>}
+            </p>
+            <details>
+              <summary>Details</summary>
+              <pre>{JSON.stringify(p.detail, null, 2)}</pre>
+            </details>
+            {runs.length ? <Runs runs={runs} /> : <p>The Doctarr has not looked at it.</p>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
