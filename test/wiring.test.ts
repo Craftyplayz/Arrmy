@@ -10,6 +10,7 @@ import { db } from '../src/lib/db.ts'
 import { kapowarr } from '../src/lib/wiring/kapowarr.ts'
 import { lidarr } from '../src/lib/wiring/lidarr.ts'
 import { mangarr } from '../src/lib/wiring/mangarr.ts'
+import { SITES, STORE, suwayomi } from '../src/lib/wiring/suwayomi.ts'
 import { arrLogin } from '../src/lib/wiring/logins.ts'
 import { mediaArr } from '../src/lib/wiring/mediaarr.ts'
 import { indexers, wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
@@ -260,6 +261,51 @@ test('Mangarr: root folder, qBittorrent and Nyaa are set once, Prowlarr is disco
   await mangarr()
   process.env.QBIT_PASSWORD = 'qpw'
   assert.deepEqual([writes(), given], [['PUT /api/v1/settings'], 'new'])
+})
+
+test('Suwayomi: connected through Mangarr, one store, the fixed sites once each, and what the Admin did is kept', async () => {
+  const state = { state: 'missing', message: '', saved_address: false, stores: [] as { url: string }[], sites: [{ id: '1', pkg: 'the.admins.own', missing: false, checking: false, check: { result: 'broken' }, enabled: false }] as any[] }
+  let given: any
+  const calls: Call[] = []
+  process.env.SUWAYOMI_PASSWORD = 'one'
+  process.env.MANGARR_URL = await serve(({ method, path, body }) => {
+    const data = body ? JSON.parse(body) : undefined
+    if (method === 'PUT') Object.assign(state, { state: 'ready', saved_address: true }), (given = data)
+    if (path.endsWith('/stores')) state.stores.push(data)
+    if (path.endsWith('/sites')) {
+      state.sites = state.sites.filter((s) => s.pkg !== data.pkg)
+      state.sites.push({ id: data.pkg, pkg: data.pkg, missing: false, checking: false, check: { result: 'works' }, enabled: true })
+    }
+    return state
+  }, calls)
+  const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path.replace('/api/v1/suwayomi', '')}`)
+
+  await suwayomi()
+  assert.deepEqual(writes(), ['PUT /connection', 'POST /stores', ...SITES.map(() => 'POST /sites')])
+  assert.deepEqual(given, { url: 'http://127.0.0.1:4567', auth: 'basic', username: 'admin', password: 'one' })
+  assert.deepEqual(state.stores, [{ url: STORE }])
+
+  // the Admin switched one of ours off
+  state.sites.find((s) => s.pkg === SITES[0]).enabled = false
+  calls.length = 0
+  await suwayomi()
+  assert.deepEqual(writes(), [])
+  assert.equal(state.sites.length, SITES.length + 1)
+
+  // its settings were lost, and one of ours fails its test: that one is tested again, once a day
+  Object.assign(state.sites.find((s) => s.pkg === SITES[1]), { missing: true })
+  Object.assign(state.sites.find((s) => s.pkg === SITES[2]), { id: '3', check: { result: 'cloudflare' } })
+  await suwayomi()
+  assert.deepEqual(writes(), ['POST /sites', 'POST /sites/3/check'])
+  calls.length = 0
+  await suwayomi()
+  assert.deepEqual(writes(), [])
+
+  process.env.SUWAYOMI_PASSWORD = 'two'
+  await suwayomi()
+  assert.deepEqual([writes(), given.password], [['PUT /connection'], 'two'])
+  Object.assign(state, { state: 'unreachable', message: 'Suwayomi does not answer' })
+  await assert.rejects(suwayomi(), /does not answer/)
 })
 
 test('Kapowarr: login, folders, naming, ComicVine key and GetComics are set once, and a new password again', async () => {

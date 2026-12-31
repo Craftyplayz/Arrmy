@@ -6,13 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { metricsToken } from '../src/lib/metrics/index.ts'
-import { bazarrConfig, gluetunAuth, init, kapowarrDb, llConfig, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
+import { STORE } from '../src/lib/wiring/suwayomi.ts'
+import { bazarrConfig, gluetunAuth, init, kapowarrDb, llConfig, qbitConf, sabIni, servarrConfig, SUWAYOMI_UID, suwayomiFirewall, tautulliConfig, writeNew } from '../scripts/init.mjs'
 
 const keys = Object.fromEntries(
   ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((n) => [n, `${n}-value`]),
 )
 keys.LAZYLIBRARIAN_API_KEY = 'a'.repeat(32)
 keys.MANGARR_API_KEY = 'MANGARR_API_KEY-value'
+keys.SUWAYOMI_PASSWORD = 'b'.repeat(32)
 keys.KAPOWARR_API_KEY = 'KAPOWARR_API_KEY-value'
 keys.COMICVINE_API_KEY = 'COMICVINE_API_KEY-value'
 
@@ -60,6 +62,7 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   assert.throws(() => init({ ...keys, SONARR_API_KEY: '' }, dirs), /SONARR_API_KEY/)
   assert.throws(() => init({ ...keys, ADMIN_PASSWORD: 'a"\n[PMS]' }, dirs), /double quote/)
   assert.throws(() => init({ ...keys, LAZYLIBRARIAN_API_KEY: 'short' }, dirs), /32 characters/)
+  assert.throws(() => init({ ...keys, SUWAYOMI_PASSWORD: 'has/a/slash/in/it/' }, dirs), /SUWAYOMI_PASSWORD/)
   assert.equal(existsSync(dirs.config), false)
   init(keys, dirs)
   const conf = () => readFileSync(join(dirs.config, 'qbittorrent/qBittorrent/qBittorrent.conf'), 'utf8')
@@ -91,9 +94,31 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   const hash = (text: string) => pbkdf2Sync(text, row.auth_salt, 100_000, 32, 'sha256').toString('base64').replaceAll('+', '-').replaceAll('/', '_')
   assert.deepEqual([row.api_key, row.auth_username, row.auth_password], [keys.KAPOWARR_API_KEY, hash(keys.ADMIN_USERNAME!), hash(keys.ADMIN_PASSWORD!)])
   assert.equal(kapowarrDb(join(dirs.config, 'kapowarr/Kapowarr.db'), keys), false, 'a database that is there is left alone')
-  assert.ok(existsSync(join(dirs.config, 'mangarr')))
+  assert.ok(existsSync(join(dirs.config, 'mangarr')) && existsSync(join(dirs.config, 'suwayomi')))
+  assert.equal(readFileSync(join(dirs.config, 'gluetun/iptables/post-rules.txt'), 'utf8'), suwayomiFirewall)
   assert.ok(existsSync(join(dirs.data, 'uploads')), 'where Arrmy keeps the files the Admin uploads')
   assert.equal(existsSync(join(dirs.config, 'plex')), false)
   assert.equal(existsSync(join(dirs.config, 'audiobookshelf')), false)
   rmSync(root, { recursive: true })
+})
+
+test('Suwayomi, which runs other people\'s code, is locked in', () => {
+  const compose = readFileSync(join(import.meta.dirname, '../docker-compose.yml'), 'utf8').replaceAll('\r', '')
+  const service = /^  suwayomi:\n(?:(?:    .*)?\n)*/m.exec(compose)![0]
+  for (const part of [`user: "${SUWAYOMI_UID}:${SUWAYOMI_UID}"`, 'network_mode: service:gluetun', 'cap_drop: [ALL]', 'no-new-privileges:true', 'read_only: true', 'mem_limit:', 'pids_limit:', 'BIND_IP: 127.0.0.1', 'WEB_UI_ENABLED: "false"', 'AUTH_MODE: basic_auth', 'FLARESOLVERR_ENABLED: "false"', `EXTENSION_STORES: '["${STORE}"]'`]) assert.ok(service.includes(part), part)
+  assert.match(service, /image: \S+:v[\d.]+\n/)
+  assert.doesNotMatch(service, /ports:|DATA_DIR/)
+  assert.deepEqual(service.match(/\$\{CONFIG_DIR.*/g), ['${CONFIG_DIR:?}/suwayomi:/home/suwayomi/.local/share/Tachidesk'])
+  assert.deepEqual(service.match(/\$\{\w*(KEY|TOKEN|PASS|SECRET|USER)\w*/g), ['${SUWAYOMI_PASSWORD'], 'no secret but its own')
+  // nothing else may run as its user, or the firewall would lock that in too
+  assert.equal(compose.match(/user: "4567/g)!.length, 1)
+
+  // each rule goes on top of the ones before it, so the drops come first and nothing is let through but these
+  const rules = suwayomiFirewall.split('\n').filter((line) => /^ip6?tables /.test(line))
+  assert.ok(rules.every((rule) => / -I OUTPUT -m owner --uid-owner 4567 /.test(rule)))
+  assert.deepEqual(rules.map((rule) => rule.replace(/^.*?--uid-owner 4567 /, '') + (rule.startsWith('ip6') ? ' (v6)' : '')), [
+    '! -o tun0 -j DROP (v6)', '! -o tun0 -j DROP',
+    '-o lo -d 127.0.0.1 -p tcp --dport 53 -j ACCEPT', '-o lo -d 127.0.0.1 -p udp --dport 53 -j ACCEPT',
+    '-o lo -p tcp --sport 4567 -m conntrack --ctstate ESTABLISHED -j ACCEPT',
+  ])
 })

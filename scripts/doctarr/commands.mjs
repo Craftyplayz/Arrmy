@@ -103,6 +103,7 @@ export function commands({ apps, docker, ask, stack = '/stack', backupDir = '/ba
     await docker.restart('qbittorrent')
     await docker.restart('flaresolverr')
     await docker.restart('mangarr')
+    await docker.restart('suwayomi')
     const { connection_status, listen_port, error } = await connection(24)
     const report = `VPN moved to ${region}. qBittorrent says: ${connection_status}, port ${listen_port || 'none'}${error ? ` (${error})` : ''}`
     if (connection_status === 'disconnected' || !listen_port) throw new Error(report)

@@ -38,6 +38,7 @@ services:
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
       MANGARR_API_KEY: ${MANGARR_API_KEY}
+      SUWAYOMI_PASSWORD: ${SUWAYOMI_PASSWORD}
       KAPOWARR_API_KEY: ${KAPOWARR_API_KEY}
       COMICVINE_API_KEY: ${COMICVINE_API_KEY}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
@@ -71,6 +72,7 @@ services:
       QBIT_PASSWORD: ${QBIT_PASSWORD}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
       MANGARR_API_KEY: ${MANGARR_API_KEY}
+      SUWAYOMI_PASSWORD: ${SUWAYOMI_PASSWORD}
       KAPOWARR_API_KEY: ${KAPOWARR_API_KEY}
       COMICVINE_API_KEY: ${COMICVINE_API_KEY}
       ABB_HOST: ${ABB_HOST:-}
@@ -120,6 +122,7 @@ services:
         /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}" http://127.0.0.1:8080/api/v2/app/setPreferences'
     volumes:
       - ${CONFIG_DIR:?}/gluetun:/gluetun
+      - ${CONFIG_DIR:?}/gluetun/iptables:/iptables:ro # the firewall rules that lock Suwayomi in; init writes them
     ports:
       - ${QBIT_PORT:-7655}:8080 # qBittorrent, which lives in gluetun's network
       - ${MANGARR_PORT:-7666}:6996 # Mangarr too
@@ -238,6 +241,63 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/mangarr:/config
       - ${DATA_DIR:?}:/data
+    depends_on:
+      <<: *after-init
+      gluetun:
+        condition: service_healthy
+
+  # Reads manga sites for Mangarr, which takes the pages from its API and writes the CBZ itself. The code for each site comes from
+  # a public store (Keiyoushi) and nobody here has read it, so it gets as little as possible: no media, no other app's settings, no
+  # password but its own, no capabilities, and its own user, which gluetun's firewall lets nowhere but out through the VPN
+  # (scripts/init.mjs). It refuses to start without that firewall. The Wiring sets it up through Mangarr. Pinned: Mangarr needs at
+  # least this release. Never give it FlareSolverr: that fetches any address for whoever asks, qBittorrent's included.
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:v2.4.2373
+    logging: *logging
+    restart: unless-stopped
+    network_mode: service:gluetun
+    user: "4567:4567" # init.mjs has the same number
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    pids_limit: 512
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      JAVA_TOOL_OPTIONS: -Xmx512m -Djava.util.prefs.userRoot=/home/suwayomi/.local/share/Tachidesk
+      BIND_IP: 127.0.0.1 # Mangarr shares its network; the rest of the stack cannot reach it
+      WEB_UI_ENABLED: "false"
+      AUTH_MODE: basic_auth
+      AUTH_USERNAME: admin
+      AUTH_PASSWORD: ${SUWAYOMI_PASSWORD} # never the Admin's: the site code can read it
+      EXTENSION_STORES: '["https://github.com/keiyoushi/extensions/raw/repo/index.pb"]' # put back to this one on every start
+      FLARESOLVERR_ENABLED: "false"
+      KCEF_ENABLED: "false" # no built-in browser
+      UPDATE_INTERVAL: 0 # Mangarr does the looking
+      BACKUP_INTERVAL: 0 # the nightly backup has it
+    # 1. gluetun's control server must be out of reach: no answer at all (28), where a missing firewall gives one. ::1 may also not
+    #    exist (7). 2. The image unpacks its first settings into its own folder, which is read-only here. 3. It never clears the
+    #    pages it has served.
+    command:
+      - sh
+      - -c
+      - |
+        curl -s -m 3 -o /dev/null http://127.0.0.1:8000/; v4=$$?
+        curl -g -s -m 3 -o /dev/null 'http://[::1]:8000/'; v6=$$?
+        if [ $$v4 != 28 ] || { [ $$v6 != 28 ] && [ $$v6 != 7 ]; }; then
+          echo "Not starting: gluetun's firewall does not lock Suwayomi in (curl said $$v4 and $$v6, not 28)"
+          sleep 30
+          exit 1
+        fi
+        conf=/home/suwayomi/.local/share/Tachidesk/server.conf
+        [ -s $$conf ] || unzip -p /home/suwayomi/startup/tachidesk_latest.jar server-reference.conf > $$conf || exit 1
+        while sleep 60; do find /tmp/Tachidesk/manga-cache -type f -mmin +3 -delete 2>/dev/null; done &
+        exec /home/suwayomi/startup_script.sh
+    volumes:
+      - ${CONFIG_DIR:?}/suwayomi:/home/suwayomi/.local/share/Tachidesk
     depends_on:
       <<: *after-init
       gluetun:
@@ -371,6 +431,7 @@ services:
       SABNZBD_API_KEY: ${SABNZBD_API_KEY}
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       QBIT_PASSWORD: ${QBIT_PASSWORD}
+      SUWAYOMI_PASSWORD: ${SUWAYOMI_PASSWORD} # the same
       MANGARR_API_KEY: ${MANGARR_API_KEY} # only so it is blanked out of the logs it reads
       KAPOWARR_API_KEY: ${KAPOWARR_API_KEY} # the same
       COMICVINE_API_KEY: ${COMICVINE_API_KEY} # the same
@@ -433,7 +494,7 @@ services:
             --exclude='*/Plex Media Server/Metadata' --exclude='*/Plex Media Server/Logs' \
             --exclude='audiobookshelf/metadata/cache' --exclude='audiobookshelf/metadata/logs' \
             --exclude='audiobookshelf/metadata/backups' --exclude='audiobookshelf/metadata/streams' \
-            --exclude='sabnzbd/logs' .; then
+            --exclude='sabnzbd/logs' --exclude='suwayomi/logs' --exclude='suwayomi/cache' .; then
           mv "$$name.part" "$$name" && echo "[backup] saved $$name ($$(du -h "$$name" | cut -f1))"
           find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mtime +${BACKUP_KEEP_DAYS:-7} -delete
         else

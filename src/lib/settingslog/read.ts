@@ -37,9 +37,14 @@ export const READERS: Readers = {
   bazarr: async () => object('bazarr', await bazarr.get('/system/settings')),
   mangarr: async () => {
     const api = mangarr()
-    // when Prowlarr was last copied is no setting
-    const { prowlarr_sync, ...settings } = object('mangarr', await api.get<Record<string, unknown>>('/settings'))
+    // when Prowlarr was last copied is no setting; Suwayomi's sites carry their last check, and have their own reader
+    const { prowlarr_sync, suwayomi_sources, ...settings } = object('mangarr', await api.get<Record<string, unknown>>('/settings'))
     return { settings, rootfolder: object('mangarr', await api.get('/rootfolders')) }
+  },
+  suwayomi: async () => {
+    const { state, stores, sites } = object('suwayomi', await mangarr().get<{ state: string; stores: unknown; sites: Record<string, unknown>[] }>('/suwayomi'))
+    if (state !== 'ready') throw new Error(`suwayomi: ${state}`) // without it Mangarr lists no stores
+    return { stores, sites: sites.map(({ id, name, enabled, auto_link }) => ({ id, name, enabled, auto_link })) }
   },
   kapowarr: async () => {
     const api = kapowarr()

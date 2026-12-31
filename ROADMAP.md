@@ -76,6 +76,7 @@ Stage 6 so far, seen on the server on 2026-12-31:
 - Mangarr runs inside the VPN's network, because it ignores proxy settings. Other containers have no names in there, so it reaches qBittorrent at its own address and searches Nyaa itself, without Prowlarr.
 - A manga Request added the series, its first chapters were filed as `media/comics/manga/Series/Series - Ch. 0154.cbz`, and Kavita's Manga library showed the series by itself. Remove leaves the files.
 - Weak point: through the VPN several manga sites answer 403 and Nyaa answers 429, so only 4 of 244 chapters of the test series arrived. Ways on: give Mangarr Prowlarr's address by IP, or add Suwayomi as a source.
+- Suwayomi is built as that source, locked in because its site extensions are other people's code (compose file, `scripts/init.mjs`): Unit only, not yet on the server.
 
 Where each kind of media is kept, decided by the Admin on 2026-12-31:
 

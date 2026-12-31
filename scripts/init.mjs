@@ -108,6 +108,23 @@ routes = [
 ]
 `
 
+/** Suwayomi's own user, which nothing else runs as: the firewall below tells its traffic from its neighbours' by it. */
+export const SUWAYOMI_UID = 4567
+
+// gluetun runs these after its own rules. Suwayomi runs other people's code beside qBittorrent, which asks for no login on
+// localhost and can write to all of /data. So it may go out through the VPN, ask gluetun's DNS and answer on its own port, and
+// nothing else: no neighbour, no other container, nothing on the home network. Each -I goes on top, so read from the bottom up.
+// Answers count only from its own port, or it could take a restarting neighbour's port and be sent that one's password.
+// gluetun does not start when a rule fails.
+const suwayomiRule = (rule) => `-I OUTPUT -m owner --uid-owner ${SUWAYOMI_UID} ${rule}`
+export const suwayomiFirewall = `# Written by Arrmy's init on every start
+ip6tables ${suwayomiRule('! -o tun0 -j DROP')}
+iptables ${suwayomiRule('! -o tun0 -j DROP')}
+iptables ${suwayomiRule('-o lo -d 127.0.0.1 -p tcp --dport 53 -j ACCEPT')}
+iptables ${suwayomiRule('-o lo -d 127.0.0.1 -p udp --dport 53 -j ACCEPT')}
+iptables ${suwayomiRule('-o lo -p tcp --sport 4567 -m conntrack --ctstate ESTABLISHED -j ACCEPT')}
+`
+
 // Kapowarr keeps its settings in SQLite, cannot be given an API key through its API, and starts with no login. So its database
 // is made here with only those rows; it adds everything else. A database that is there already skips Kapowarr's first-run
 // step (adding GetComics), which the Wiring does instead. Its hash: PBKDF2-HMAC-SHA256, 100000 rounds, padded base64url.
@@ -180,7 +197,7 @@ export function ensureDir(path, uid, gid) {
 }
 
 export function init(environment, { data = '/data', config = '/config' } = {}) {
-  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'MANGARR_API_KEY', 'KAPOWARR_API_KEY', 'COMICVINE_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'MANGARR_API_KEY', 'SUWAYOMI_PASSWORD', 'KAPOWARR_API_KEY', 'COMICVINE_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
@@ -188,12 +205,19 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
   if (/["\r\n]/.test(environment.ADMIN_USERNAME + environment.ADMIN_PASSWORD)) throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD cannot hold a double quote or a line break')
   // it refuses any other length
   if (environment.LAZYLIBRARIAN_API_KEY.length !== 32) throw new Error('LAZYLIBRARIAN_API_KEY must be 32 characters: openssl rand -hex 16')
+  // its image writes it into a config file with sed
+  if (!/^[A-Za-z0-9]{16,}$/.test(environment.SUWAYOMI_PASSWORD)) throw new Error('SUWAYOMI_PASSWORD must be at least 16 letters and digits: openssl rand -hex 16')
   const uid = Number(environment.PUID || 1000)
   const gid = Number(environment.PGID || 1000)
 
   for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'torrents/music', 'torrents/manga', 'torrents/kapowarr', 'usenet', 'media/movies', 'media/tv', 'media/music', 'media/books', 'media/audiobooks', 'media/comics/manga', 'media/comics/comics', 'media/podcasts', 'uploads']) ensureDir(join(data, dir), uid, gid)
   // never plex or audiobookshelf: their data is kept as it is
   for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita', 'mangarr', 'kapowarr']) ensureDir(join(config, app), uid, gid)
+
+  ensureDir(join(config, 'suwayomi'), SUWAYOMI_UID, SUWAYOMI_UID)
+  // rewritten on every run: it is Arrmy's own, and gluetun reads it when it starts
+  ensureDir(join(config, 'gluetun/iptables'), 0, 0)
+  writeFileSync(join(config, 'gluetun/iptables/post-rules.txt'), suwayomiFirewall)
 
   const files = {
     'radarr/config.xml': servarrConfig(environment.RADARR_API_KEY),

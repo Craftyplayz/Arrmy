@@ -27,6 +27,7 @@ const APPS: Record<string, { name: string; host?: [string, string?] }> = {
   lazylibrarian: { name: 'LazyLibrarian' },
   kavita: { name: 'Kavita' },
   mangarr: { name: 'Mangarr' },
+  suwayomi: { name: 'Suwayomi' },
   kapowarr: { name: 'Kapowarr' },
   gluetun: { name: 'VPN (gluetun)' },
   plex: { name: 'Plex', host: ['plex', '/web'] },

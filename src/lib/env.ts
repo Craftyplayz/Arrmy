@@ -43,6 +43,7 @@ export const env = {
   /** Mangarr lives in gluetun's network. */
   get MANGARR_URL() { return or('MANGARR_URL', 'http://gluetun:6996') },
   get MANGARR_API_KEY() { return opt('MANGARR_API_KEY') },
+  get SUWAYOMI_PASSWORD() { return opt('SUWAYOMI_PASSWORD') },
   get KAPOWARR_URL() { return or('KAPOWARR_URL', 'http://kapowarr:5656') },
   get KAPOWARR_API_KEY() { return opt('KAPOWARR_API_KEY') },
   get COMICVINE_API_KEY() { return opt('COMICVINE_API_KEY') },

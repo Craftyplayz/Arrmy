@@ -36,6 +36,12 @@ const checks: Record<string, () => Promise<string | null>> = {
   kavita: () => kavita.version(TIMEOUT),
   kapowarr: async () => (await kapowarr(TIMEOUT).get<{ version: string }>('/system/about')).version,
   mangarr: async () => (await mangarr(TIMEOUT).get<{ version: string }>('/system/status')).version,
+  // only Mangarr can reach it. Longer: once an hour Mangarr first waits up to 8 seconds for the extension list
+  suwayomi: async () => {
+    const { state, message, version } = await mangarr(12_000).get<{ state: string; message: string; version: string }>('/suwayomi')
+    if (state !== 'ready') throw new Error(message || `Mangarr says: ${state}`)
+    return version
+  },
   plex: () => plexVersion(TIMEOUT),
   audiobookshelf: () => audiobookshelfVersion(TIMEOUT),
 }

@@ -5,6 +5,7 @@ import { kavita } from './kavita.ts'
 import { lazylibrarian } from './lazylibrarian.ts'
 import { lidarr } from './lidarr.ts'
 import { mangarr } from './mangarr.ts'
+import { suwayomi } from './suwayomi.ts'
 import { arrLogin, sabnzbd } from './logins.ts'
 import { mediaArr } from './mediaarr.ts'
 import { indexers, prowlarr } from './prowlarr.ts'
@@ -29,6 +30,7 @@ const STEPS: [string, () => Promise<void>][] = [
   ['prowlarr', prowlarr],
   ['indexers', indexers],
   ['mangarr', mangarr],
+  ['suwayomi', suwayomi], // through Mangarr
 ]
 
 /** Runs every step, whatever the others did; true if all succeeded. */
