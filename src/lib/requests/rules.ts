@@ -89,8 +89,11 @@ export function commonestReasons(releases: Release[], top = 3): string {
 export type Item = { id: number; season: number | null; number: number | null; aired: boolean; airsOn: string | null; hasFile: boolean; fileId: number | null }
 export type Phase = 'unreleased' | 'missing' | 'covered' | 'imported'
 
-/** covered: what current downloads bring. A show is imported when every aired episode is in. */
-export function phaseOf(items: Item[], covered: Set<number>): { phase: Phase; uncovered: Item[]; releasesOn: string | null } {
+/** Specials of a show are often never released, so once a search came up empty they don't hold up the rest. */
+export const isSpecial = (i: Item) => i.season === 0
+
+/** covered: what current downloads bring. A show is imported when every aired episode is in, specials only until a search came up empty. */
+export function phaseOf(items: Item[], covered: Set<number>, emptySearches = 0): { phase: Phase; uncovered: Item[]; releasesOn: string | null } {
   const wanted = items.filter((i) => i.aired || i.hasFile)
   const missing = wanted.filter((i) => !i.hasFile)
   const uncovered = missing.filter((i) => !covered.has(i.id))
@@ -99,8 +102,16 @@ export function phaseOf(items: Item[], covered: Set<number>): { phase: Phase; un
     if (items.some((i) => covered.has(i.id))) return { phase: 'covered', uncovered, releasesOn: null }
     return { phase: 'unreleased', uncovered, releasesOn: items.flatMap((i) => i.airsOn ?? []).sort()[0] ?? null }
   }
+  if (emptySearches && missing.length && missing.every((i) => isSpecial(i) && !covered.has(i.id)) && !wanted.every(isSpecial)) {
+    return { phase: 'imported', uncovered, releasesOn: null }
+  }
   return { phase: !missing.length ? 'imported' : uncovered.length ? 'missing' : 'covered', uncovered, releasesOn: null }
 }
+
+/** The regular seasons with an episode out that a Request lacks. One that is only announced waits: there is nothing to search for yet. */
+export const newSeasons = (episodes: { seasonNumber: number; airDateUtc?: string }[], had: number[], now: number): number[] =>
+  [...new Set(episodes.filter((e) => e.airDateUtc && Date.parse(e.airDateUtc) <= now).map((e) => e.seasonNumber))]
+    .filter((s) => s > 0 && !had.includes(s)).sort((a, b) => a - b)
 
 // --- Torrents
 

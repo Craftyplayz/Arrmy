@@ -28,11 +28,13 @@ import {
   type BookMedia, CATEGORY, isBook, type LogStep, type MediaType, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
 import {
-  type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
+  addSeasons, type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
 } from './store.ts'
 
 export type RequestRow = {
   id: number; mediaType: MediaType; title: string; year: number | null; poster: string | null; seasons: number[] | null
+  /** A show whose new seasons are added when they come out. shortcut: optional until safeRequest in src/app/requests/view.ts passes it on, then make it required. */
+  follows?: boolean
   /** Of a book Request; books only when it asks for a series or author. */
   author: string | null; narrator: string | null; books: { available: number; total: number } | null
   /** Of a music Request. */
@@ -185,7 +187,7 @@ function mangaRow(r: RequestDbRow) {
 function toRow(r: RequestDbRow): RequestRow {
   const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads)
   const row: RequestRow = {
-    id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r),
+    id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r), follows: r.follow === 1,
     author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r), albums: albumsCount(r), chapters: null,
     status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
@@ -394,7 +396,7 @@ async function createMangaRequest(account: Account, id: number, term: unknown): 
 
 /** Its errors are plain words that can be shown to anyone. The loop does the rest within seconds. */
 export async function createRequest(
-  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[] } | { mediaType: 'podcast' | 'manga'; id: number; term: string } | { mediaType: 'music'; mbid: string; albums: string[] } | BookInput,
+  account: Account, input: { mediaType: 'movie'; tmdbId: number } | { mediaType: 'tv'; tvdbId: number; seasons?: number[]; follow?: boolean } | { mediaType: 'podcast' | 'manga'; id: number; term: string } | { mediaType: 'music'; mbid: string; albums: string[] } | BookInput,
 ): Promise<RequestRow> {
   // callers pass on what a browser sent
   if (isBook(input?.mediaType)) return createBookRequest(account, input as BookInput)
@@ -416,19 +418,20 @@ export async function createRequest(
   }
   if (!title) throw new Error('That title is not known.')
 
-  let seasons: number[] | null = null
+  let seasons: number[] | null = null, follow = false
   if (input.mediaType === 'tv') {
     const all = title.seasons!
     seasons = input.seasons === undefined ? all.filter((s) => s > 0) : Array.isArray(input.seasons) ? [...new Set(input.seasons)].sort((a, b) => a - b) : []
+    follow = input.follow === true
     if (!seasons.length) throw new Error('Choose at least one season.')
     if (!seasons.every((s) => all.includes(s))) throw new Error('This show does not have that season.')
   }
 
   // no waiting from here on, so two people asking at once cannot get in between
   const now = Date.now()
-  const { changes } = db().prepare(`INSERT INTO requests (media_type, external_id, title, year, poster, seasons, requested_by, requested_at, asked_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
-    .run(type, externalId, title.title, title.year, title.poster, seasons && JSON.stringify(seasons), account.username, now, now)
+  const { changes } = db().prepare(`INSERT INTO requests (media_type, external_id, title, year, poster, seasons, follow, requested_by, requested_at, asked_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`)
+    .run(type, externalId, title.title, title.year, title.poster, seasons && JSON.stringify(seasons), Number(follow), account.username, now, now)
   const row = rowFor(type, externalId)!
   if (changes) {
     logMoment(row.id, 'requested', `Requested by ${account.username}`, seasons ? { seasons } : {})
@@ -436,13 +439,9 @@ export async function createRequest(
     if (row.removing) throw new Error('This show is being removed. Try again in a minute.')
     const had = seasonsOf(row)!
     const added = seasons.filter((s) => !had.includes(s))
-    if (added.length) {
-      updateRequest(row.id, {
-        seasons: JSON.stringify([...had, ...added].sort((a, b) => a - b)), asked_at: now, available_at: null, added: 0, phase: 'missing',
-        next_search_at: 0, empty_searches: 0, failed_searches: 0, plex_tries: 0, plex_tried_at: null,
-      })
-      logMoment(row.id, 'requested', `${account.username} added ${seasonList(added)}`, { seasons: added })
-    }
+    if (added.length) addSeasons(row, added, `${account.username} added ${seasonList(added)}`)
+    // only ever turned on here: adding one season does not say the others are no longer wanted
+    if (follow) updateRequest(row.id, { follow: 1 })
   }
   return toRow(requestRow(row.id)!)
 }

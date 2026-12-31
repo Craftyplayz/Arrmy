@@ -17,15 +17,15 @@ import { dropEdition, isEdition, reconcileEditions } from './editions.ts'
 import { mangaRound } from './manga.ts'
 import { reconcilePodcasts } from './podcasts.ts'
 import {
-  appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readHistory,
-  readMedia, readQueue, readReleases, readTorrents, refreshQueue, sendRelease,
+  appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readEpisodes, readHistory,
+  readMedia, readQueue, readReleases, readShows, readTorrents, refreshQueue, sendRelease,
 } from './media.ts'
 import {
-  backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, isBook, type Item, markTried,
-  MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch,
+  backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, isBook, isSpecial, type Item, markTried,
+  MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, newSeasons, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch,
 } from './rules.ts'
 import {
-  albumsOf, attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
+  addSeasons, albumsOf, attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
   requestRow, seasonsOf, shared, updateDownload, updateRequest,
 } from './store.ts'
 
@@ -34,6 +34,7 @@ export { checkSoon }
 const TICK = 5_000
 const RECONCILE_EVERY = 30_000
 const SAMPLE_EVERY = 60_000
+const NEW_SEASONS_EVERY = 60 * 60_000
 
 export function startRequests(): void {
   const state = shared()
@@ -65,6 +66,7 @@ export async function tick(): Promise<void> {
   const state = shared()
   if (Date.now() < state.reconcileAt) return
   state.reconcileAt = Date.now() + RECONCILE_EVERY
+  await attempt('new seasons', followShows)
   await reconcile()
   await attempt('LazyLibrarian', reconcileBooks)
   await attempt('Editions', reconcileEditions)
@@ -192,6 +194,29 @@ function died(d: Download) {
   checkSoon()
 }
 
+// --- New seasons of the shows that are followed
+
+/** Hourly: one call for all shows, and one more for each that lists a season its Request lacks. */
+async function followShows(): Promise<void> {
+  const state = shared()
+  if (Date.now() < state.newSeasonsAt) return
+  const rows = db().prepare("SELECT * FROM requests WHERE media_type = 'tv' AND follow = 1 AND removing = 0").all() as RequestDbRow[]
+  if (!rows.length) return
+  const shows = new Map((await readShows()).map((s) => [s.tvdbId, s]))
+  state.newSeasonsAt = Date.now() + NEW_SEASONS_EVERY
+  for (const row of rows) {
+    const { id } = row, show = shows.get(row.external_id), had = seasonsOf(row)!
+    if (!show?.seasons.some((s) => s.seasonNumber > 0 && !had.includes(s.seasonNumber))) continue
+    await attempt(`new seasons of request ${id}`, () => lock(id, async () => {
+      const episodes = await readEpisodes(show.id)
+      const r = requestRow(id) // read again: someone may have added seasons meanwhile
+      if (!r || r.removing) return
+      const added = newSeasons(episodes, seasonsOf(r)!, Date.now())
+      if (added.length) addSeasons(r, added, `Season${added.length === 1 ? '' : 's'} ${added.join(', ')} came out and ${added.length === 1 ? 'was' : 'were'} added`)
+    }))
+  }
+}
+
 // --- Reconcile: what the apps say
 
 export async function reconcile(): Promise<void> {
@@ -258,7 +283,7 @@ async function look(id: number): Promise<Seen | null> {
     }
   }
 
-  let { phase, uncovered, releasesOn } = phaseOf(media.items, new Set(live().flatMap(itemsOf)))
+  let { phase, uncovered, releasesOn } = phaseOf(media.items, new Set(live().flatMap(itemsOf)), r.empty_searches)
   // a show is Available without the episodes still to come, but chosen albums all have to be in
   const later = r.media_type === 'music' && phase === 'imported' ? media.items.filter((i) => !i.hasFile) : []
   if (later.length) [phase, releasesOn] = ['unreleased', later.flatMap((i) => i.airsOn ?? []).sort()[0] ?? null]
@@ -376,11 +401,12 @@ async function follow(r: RequestDbRow, d: Download, lines: QueueItem[], history:
 async function inPlex(id: number, media: Media): Promise<void> {
   const r = requestRow(id), type = r?.media_type
   if (!r || r.available_at !== null || isBook(type) || type === 'podcast' || type === 'manga' || !type) return
-  if (!env.PLEX_TOKEN) return available(r, `PLEX_TOKEN is not set, so this is the moment ${appName(r.media_type)} imported it`)
+  const without = media.items.filter((i) => isSpecial(i) && i.aired && !i.hasFile).length
+  if (!env.PLEX_TOKEN) return available(r, without, `PLEX_TOKEN is not set, so this is the moment ${appName(r.media_type)} imported it`)
   const step = openStepOf(id, 'plex') ?? openStep(id, 'plex', 'Waiting for it to show in Plex')
   const now = Date.now(), due = now - (r.plex_tried_at ?? 0) >= PLEX_WAIT
   if (r.plex_tries > MAX_PLEX_TRIES && !due) return
-  if (await plexHas(type, r.external_id, await filesOf(r, media))) return available(r)
+  if (await plexHas(type, r.external_id, await filesOf(r, media))) return available(r, without)
   if (!due) return
   if (r.plex_tries >= MAX_PLEX_TRIES) {
     openProblem('not-in-plex', `${r.title} is in the library but Plex does not show it`, { scans: r.plex_tries }, id)
@@ -390,11 +416,11 @@ async function inPlex(id: number, media: Media): Promise<void> {
   patchStep(step, { scans: r.plex_tries + 1 })
 }
 
-function available(r: RequestDbRow, note?: string) {
+function available(r: RequestDbRow, without: number, note?: string) {
   const now = Date.now()
   updateRequest(r.id, { available_at: now, next_search_at: null })
   closeStep(r.id, 'plex')
-  logMoment(r.id, 'available', r.media_type === 'music' ? 'Ready to listen' : 'Ready to watch', { totalMs: now - r.asked_at, ...(note && { note }) }, r.asked_at)
+  logMoment(r.id, 'available', r.media_type === 'music' ? 'Ready to listen' : `Ready to watch${without ? ` (${without} special${without === 1 ? '' : 's'} not found)` : ''}`, { totalMs: now - r.asked_at, ...(note && { note }) }, r.asked_at)
   resolveProblemsOf(r.id, 'It became Available')
 }
 

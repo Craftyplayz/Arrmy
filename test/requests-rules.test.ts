@@ -73,6 +73,12 @@ test('what a Request still needs', () => {
   assert.equal(phase([item({ hasFile: true }), later]).phase, 'imported', 'every aired episode is in')
   assert.deepEqual(phase([item({}), item({ id: 2 }), later], [1]).uncovered.map((i) => i.id), [2])
   assert.equal(phase([item({}), item({ id: 2 })], [1, 2]).phase, 'covered')
+  const special = item({ id: 5, season: 0 }), done = item({ hasFile: true })
+  assert.equal(phaseOf([done, special], new Set()).phase, 'missing', 'specials are searched first')
+  assert.deepEqual(phaseOf([done, special], new Set(), 1), { phase: 'imported', uncovered: [special], releasesOn: null })
+  assert.equal(phaseOf([done, special], new Set([5]), 1).phase, 'covered', 'one is downloading')
+  assert.equal(phaseOf([item({}), special], new Set(), 1).phase, 'missing', 'an episode is still missing')
+  assert.equal(phaseOf([special], new Set(), 1).phase, 'missing', 'only specials were asked for')
   // the Admin picked a release early
   assert.equal(phase([later], [3]).phase, 'covered')
 })

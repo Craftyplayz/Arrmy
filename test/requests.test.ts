@@ -475,6 +475,65 @@ test('a show: only the seasons asked for, seasons added by anyone, and removing 
   assert.equal(db().prepare('SELECT action FROM audit_log ORDER BY id DESC').get()?.action, 'Request removed')
 })
 
+test('a show that is followed gets a new season once an episode of it is out, also when Available', async () => {
+  await begin(true)
+  const episode = (id: number, seasonNumber: number, airDateUtc: string, hasFile = false) => ({ id, seasonNumber, episodeNumber: 1, airDateUtc, hasFile, monitored: false })
+  world.episodes = [episode(101, 1, '2020-01-01T00:00:00Z', true), episode(102, 2, '2021-01-01T00:00:00Z', true)]
+  const { id, follows } = await createRequest(mum, { mediaType: 'tv', tvdbId: 55, seasons: [1, 2], follow: true })
+  assert.equal(follows, true)
+  await now()
+  await pass(1)
+  assert.equal(getRequest(id)!.status, 'available')
+
+  // announced, with a special that is out: nothing to search for yet
+  world.library[0].seasons.push({ seasonNumber: 3, monitored: false })
+  world.episodes.push(episode(100, 0, '2021-06-01T00:00:00Z'), episode(103, 3, new Date(Date.now() + 90 * 60_000).toISOString()))
+  world.offered = ['Show.E3']
+  await pass(61)
+  assert.deepEqual([getRequest(id)!.status, getRequest(id)!.seasons, world.grabs], ['available', [1, 2], []])
+
+  await pass(61)
+  assert.deepEqual([getRequest(id)!.status, getRequest(id)!.seasons, world.grabs], ['downloading', [1, 2, 3], ['Show.E3']])
+  assert.deepEqual(steps(id, 'requested').map((s) => s.label), ['Requested by mum', 'Season 3 came out and was added'])
+  assert.deepEqual(world.library[0].seasons.map((s: any) => s.monitored), [false, true, true, true])
+  assert.equal(listProblems().length, 0)
+})
+
+test('a show that is not followed gets no new season until someone turns that on; adding seasons without it leaves it on', async () => {
+  await begin(true)
+  world.episodes = [1, 2, 3].map((season) => ({ id: 100 + season, seasonNumber: season, episodeNumber: 1, airDateUtc: '2020-01-01T00:00:00Z', hasFile: true, monitored: false }))
+  const { id, follows } = await createRequest(mum, { mediaType: 'tv', tvdbId: 55, seasons: [1] })
+  assert.equal(follows, false)
+  await now()
+  world.library[0].seasons.push({ seasonNumber: 3, monitored: false })
+  await pass(61)
+  assert.deepEqual([getRequest(id)!.status, getRequest(id)!.seasons], ['available', [1]])
+
+  assert.equal((await createRequest(mum, { mediaType: 'tv', tvdbId: 55, seasons: [2], follow: true })).follows, true)
+  assert.equal((await createRequest(mum, { mediaType: 'tv', tvdbId: 55, seasons: [0] })).follows, true)
+  await pass(1)
+  assert.deepEqual(getRequest(id)!.seasons, [0, 1, 2, 3])
+})
+
+test('specials without a release do not hold up the show, but are searched for', async () => {
+  await begin(true)
+  world.episodes = [0, 1].map((season) => ({ id: 101 + season, seasonNumber: season, episodeNumber: 1, airDateUtc: '2020-01-01T00:00:00Z', hasFile: season === 1, monitored: true }))
+  const { id } = await createRequest(mum, { mediaType: 'tv', tvdbId: 55, seasons: [1] })
+  await now()
+  await pass(1)
+  assert.equal(getRequest(id)!.status, 'available')
+  await createRequest(mum, { mediaType: 'tv', tvdbId: 55, seasons: [0] })
+  assert.equal(getRequest(id)!.status, 'requested')
+  await pass(2)
+  assert.equal(steps(id, 'search').length, 1)
+  assert.equal(getRequest(id)!.status, 'available')
+  assert.equal(steps(id, 'available')[1].label, 'Ready to watch (1 special not found)')
+  world.offered = ['Show.E1']
+  await searchAgain(admin, id)
+  await pass(1)
+  assert.deepEqual(world.grabs, ['Show.E1'], 'Search again still looks for them')
+})
+
 test('Remove leaves the seasons nobody requested here', async () => {
   await begin(true)
   world.episodes = [1, 2].map((season) => ({ id: 100 + season, seasonNumber: season, episodeNumber: 1, airDateUtc: '2020-01-01T00:00:00Z', hasFile: true, monitored: true }))

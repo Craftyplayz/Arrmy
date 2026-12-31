@@ -10,6 +10,8 @@ export type RequestDbRow = RequestFacts & {
   plex_tries: number; plex_tried_at: number | null; removing: number
   /** 1: in the app with everything asked for; of a podcast, in Audiobookshelf. */
   added: number
+  /** 1: a TV Request that also gets the seasons that come out later. */
+  follow: number
   /** Of a podcast Request; see podcasts.ts. */
   podcast: string | null
   /** Of a music Request: the artist's MusicBrainz id ('' otherwise) and its Albums (JSON). */
@@ -80,6 +82,15 @@ export function logMoment(requestId: number, kind: string, label: string, detail
   patchStep(openStep(requestId, kind, label, detail, undefined, startedAt), {}, Date.now())
 }
 
+/** More seasons for a show's Request, which starts over for them, also when it was Available. */
+export function addSeasons(r: RequestDbRow, added: number[], label: string): void {
+  updateRequest(r.id, {
+    seasons: JSON.stringify([...seasonsOf(r)!, ...added].sort((a, b) => a - b)), asked_at: Date.now(), available_at: null, added: 0, phase: 'missing',
+    next_search_at: 0, empty_searches: 0, failed_searches: 0, plex_tries: 0, plex_tried_at: null,
+  })
+  logMoment(r.id, 'requested', label, { seasons: added })
+}
+
 export const openStepOf = (requestId: number, kind: string, downloadId: number | null = null) =>
   db().prepare('SELECT id FROM request_steps WHERE request_id = ? AND kind = ? AND download_id IS ? AND ended_at IS NULL')
     .get(requestId, kind, downloadId)?.id as number | undefined
@@ -117,10 +128,10 @@ export function allSteps(requestId: number): LogStep[] {
 
 // --- Shared in memory. On globalThis because Next bundles the loop and the pages apart. Losing it loses nothing.
 
-type Shared = { started: boolean; reconcileAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
+type Shared = { started: boolean; reconcileAt: number; newSeasonsAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
 const globals = globalThis as { arrmyRequests?: Shared }
 export const shared = (): Shared =>
-  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
+  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, newSeasonsAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
 
 /** The next tick reads the apps again instead of waiting its 30 seconds. */
 export const checkSoon = () => { shared().reconcileAt = shared().mangaAt = 0 }

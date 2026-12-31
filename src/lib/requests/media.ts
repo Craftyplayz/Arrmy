@@ -110,6 +110,10 @@ export async function ensureAdded(r: RequestDbRow): Promise<boolean> {
   return true
 }
 
+/** Every show in Sonarr with the seasons it lists, in one call. */
+export const readShows = () => arr('sonarr').get<{ id: number; tvdbId: number; seasons: { seasonNumber: number }[] }[]>('/series')
+export const readEpisodes = (showId: number) => arr('sonarr').get<any[]>(`/episode?seriesId=${showId}`)
+
 export type Media = { appId: number; items: Item[]; movieFile?: string; albums?: Album[]; unlisted?: number }
 
 /** Null when the app doesn't have it, or is still loading its episodes. */
@@ -127,7 +131,7 @@ export async function readMedia(r: RequestDbRow): Promise<Media | null> {
       }],
     }
   }
-  const episodes = await arr('sonarr').get<any[]>(`/episode?seriesId=${found.id}`)
+  const episodes = await readEpisodes(found.id)
   if (!episodes.length && found.status !== 'upcoming') return null
   const seasons = seasonsOf(r) ?? []
   return {

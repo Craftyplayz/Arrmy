@@ -29,7 +29,7 @@ The Admin taking a Request away, with its files. For books only the Request goes
 _Avoid_: unrequest, delete request
 
 **Available**:
-A Request whose media is fully imported and can be watched, heard or read in a Media Server. A Request for a series or author is Available when every book of it that is out is.
+A Request whose media is fully imported and can be watched, heard or read in a Media Server. A Request for a series or author is Available when every book of it that is out is. A show is Available without the specials (season 0) that a search did not find.
 _Avoid_: done, complete, ready
 
 **Edition**:
