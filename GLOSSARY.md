@@ -1,48 +1,48 @@
 # Arrmy
 
-One website that lets the Admin run a self-hosted *arr stack and lets Requesters ask for media of every Media Type from a single place.
+One website where the Admin's family signs in, requests media of every Media Type, and sees every Request and its status. The Stack behind it fills each Request and fixes itself.
 
 ## Language
 
 ### People
 
 **Admin**:
-The owner of the Plex server, who runs the stack and can change or fix anything in Arrmy.
+The one account that runs the Stack and can do everything in Arrmy, including Remove. Created from environment variables on first start.
 _Avoid_: owner, superuser
 
 **Requester**:
-A friend or family member with access to the Admin's Plex server. Can request and watch media, but cannot touch the stack.
+A family member whose account the Admin created. Can search, request, add seasons to a requested show, and see every Request with its status and who asked. Cannot edit, remove or cancel anything, and sees no release names, logs or errors.
 _Avoid_: friend, user, guest
 
 ### Media
 
 **Media Type**:
-A kind of media Arrmy can request: Movie, TV Show, Book, Audiobook, Music, Periodical, Comic or Manga.
+A kind of media Arrmy can request: Movie, TV, Audiobook, Ebook, Music, Comic, Manga or Podcast.
 _Avoid_: category, library
 
-**Periodical**:
-A newspaper or magazine title that keeps publishing new issues.
-_Avoid_: newspaper, magazine (as Media Type names)
-
 **Request**:
-A Requester's ask for the smallest useful unit of a known title (a movie, chosen seasons, an album, a book, a comic series) to be added to the library. Approved the moment it is made.
+An ask for a known title to be added to the library: one movie, chosen seasons of a show, a book (or a whole series, or everything by an author), chosen albums, a comic or manga series, or a podcast subscription. No approval step, quotas or limits.
 _Avoid_: order, ticket
 
 **Remove**:
-Taking back a Request. Cancels it if nothing has downloaded yet; otherwise deletes the download and the files, except what another Request still wants.
+The Admin taking a Request away, with its files. Requesters cannot.
 _Avoid_: unrequest, delete request
 
 **Available**:
 A Request whose media is fully imported and can be watched in a Media Server.
 _Avoid_: done, complete, ready
 
+**Edition**:
+An audiobook Request that names a narrator. Found and filed by Arrmy itself, since LazyLibrarian knows no narrators.
+_Avoid_: version, recording
+
+**Request Log**:
+Every step of a Request with its start, end and duration, from the search to the moment it shows in a Media Server. The Admin sees all of it; a Requester sees the status and steps only.
+_Avoid_: history, timeline
+
 **Anime**:
 A Movie or TV Show that is Japanese animation. Not a Media Type of its own: it is requested as a Movie or TV Show and filled by anime-specific Services.
 _Avoid_: Anime as a Media Type
-
-**Size Limit**:
-The Admin's maximum size for a movie, for an hour of episode, and for a whole show. Bigger movies and episodes are never downloaded; a TV Request that could go over the show limit is refused.
-_Avoid_: quota, cap
 
 ### Stack
 
@@ -69,7 +69,7 @@ _Avoid_: player, reader, library app
 ### Problems
 
 **Problem**:
-Something stopping a Request from reaching a Media Server that needs the Admin: a Missing title, a Failed Download or a Failed Import.
+Something Arrmy could not fix by itself: a Request that ran out of releases or retries, or a part of the Stack that is down. Every Problem goes to the Doctarr; the Admin hears of it only when the Doctarr gives up.
 _Avoid_: issue, error, alert
 
 **Missing**:
@@ -83,3 +83,11 @@ _Avoid_: stuck download
 **Failed Import**:
 A finished download that the Service could not add to the library.
 _Avoid_: import error
+
+**Stuck**:
+A Request that is not moving, listed for the Admin with the reason in plain words. Arrmy is still retrying it; it is not yet a Problem.
+_Avoid_: stalled, pending
+
+**Doctarr**:
+The agent, in its own container, that investigates and fixes each Problem by itself and reports to the Admin in one Discord thread only when it could not.
+_Avoid_: doctor, bot, assistant
