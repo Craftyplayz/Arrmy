@@ -33,7 +33,11 @@ export const pickFadedPage = (found: FadedBook[], book: Named): FadedBook | unde
 
 export async function fadedPageEpub(pid: string): Promise<Buffer> {
   if (!/^\d+$/.test(pid)) throw new Error(`Not a FadedPage book id: ${pid}`)
-  const answer = await http('fadedpage', `${env.FADEDPAGE_URL}/link.php?file=${pid}.epub`, { headers: HEADERS }, 60_000)
+  // link.php sends a visitor without the book page's session back to that page
+  const page = await http('fadedpage', `${env.FADEDPAGE_URL}/showbook.php?pid=${pid}`, { headers: HEADERS }, 30_000)
+  await page.arrayBuffer()
+  const cookie = page.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+  const answer = await http('fadedpage', `${env.FADEDPAGE_URL}/link.php?file=${pid}.epub`, { headers: { ...HEADERS, Cookie: cookie } }, 60_000)
   const epub = Buffer.from(await answer.arrayBuffer())
   // an epub is a zip; anything else is an error page
   if (epub.subarray(0, 2).toString() !== 'PK') throw new Error(`FadedPage sent no epub for ${pid}`)

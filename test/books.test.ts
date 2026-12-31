@@ -143,8 +143,11 @@ process.env.OPENLIBRARY_URL = await serve(({ path, query }) => {
   const one = /key:"([^"]+)"/.exec(query.get('q')!)?.[1]
   return { docs: one ? WORKS.filter((w) => w.key === one) : WORKS }
 })
-process.env.FADEDPAGE_URL = await serve(({ path, query }) =>
-  path === '/csearc2.php' ? { rows: world.faded } : path === '/link.php' && query.get('file') === '20190424.epub' ? 'PK epub' : 'Not found')
+// like the site: the epub only comes with the session of its book page
+process.env.FADEDPAGE_URL = await serve(({ path, query, headers }) =>
+  path === '/csearc2.php' ? { rows: world.faded }
+  : path === '/showbook.php' ? '<html>book</html>'
+  : path === '/link.php' && query.get('file') === '20190424.epub' && String(headers.cookie).includes('SID=abc') ? 'PK epub' : 'Not found')
 process.env.HARDCOVER_URL = await serve(({ data, headers }) => {
   assert.equal(headers.authorization, 'Bearer t')
   if (data.query.includes('search(')) return { data: { search: { ids: ['12'] } } }
