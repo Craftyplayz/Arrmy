@@ -18,6 +18,7 @@ export const metadata = { title: 'Admin · Arrmy' }
 const APPS: Record<string, { name: string; host?: [string, string?] }> = {
   radarr: { name: 'Radarr', host: ['radarr'] },
   sonarr: { name: 'Sonarr', host: ['sonarr'] },
+  lidarr: { name: 'Lidarr' },
   prowlarr: { name: 'Prowlarr', host: ['prowlarr'] },
   qbittorrent: { name: 'qBittorrent', host: ['qbit'] },
   bazarr: { name: 'Bazarr' },

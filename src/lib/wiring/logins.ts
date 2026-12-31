@@ -24,7 +24,7 @@ export async function arrLogin(app: ArrApp): Promise<void> {
   setSetting(`login.${app}`, mark(password))
 }
 
-/** SABnzbd's login and the two categories Radarr and Sonarr file into. */
+/** SABnzbd's login and the categories Radarr, Sonarr and Lidarr file into. */
 export async function sabnzbd(): Promise<void> {
   const { username, password } = adminLogin()
   const { config } = await sab<{ config: { misc: { username: string } } }>('get_config', { section: 'misc' })
@@ -34,7 +34,7 @@ export async function sabnzbd(): Promise<void> {
     setSetting('login.sabnzbd', mark(password))
   }
   const current = (await sab<{ config: { categories?: { name: string; dir: string }[] } }>('get_config', { section: 'categories' })).config.categories ?? [] // a fresh SABnzbd has none
-  for (const name of ['movies', 'tv']) {
+  for (const name of ['movies', 'tv', 'music']) {
     if (!current.some((c) => c.name === name && c.dir === name)) await sab('set_config', { section: 'categories', name, dir: name })
   }
 }

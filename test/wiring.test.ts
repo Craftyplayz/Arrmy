@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { hookToken } from '../src/lib/apps/hookToken.ts'
 import { db } from '../src/lib/db.ts'
+import { lidarr } from '../src/lib/wiring/lidarr.ts'
 import { arrLogin } from '../src/lib/wiring/logins.ts'
 import { mediaArr } from '../src/lib/wiring/mediaarr.ts'
 import { wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
@@ -18,7 +19,7 @@ import { wiringStatus } from '../src/lib/wiring/status.ts'
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 Object.assign(process.env, {
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', ADMIN_USERNAME: 'admin', ADMIN_PASSWORD: 'pw',
-  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', SABNZBD_API_KEY: 'sk',
+  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', LIDARR_API_KEY: 'lk', SABNZBD_API_KEY: 'sk',
 })
 const servers: Server[] = []
 after(() => {
@@ -67,7 +68,7 @@ test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second r
   }
   assert.equal(prefs.max_ratio_enabled, false)
   assert.equal(prefs.auto_tmm_enabled, true)
-  assert.deepEqual(categories, { movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' } })
+  assert.deepEqual(categories, { movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' }, music: { savePath: '/data/torrents/music' } })
   // an older books category keeps its folder: changing it would move the torrents seeding there
   categories.books = { savePath: '/data/torrents/ebooks' }
   await qbittorrent()
@@ -78,7 +79,7 @@ test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second r
 })
 
 /** Enough of Radarr: settings objects, lists that take POST and PUT, and schemas. Secrets come back masked. */
-function fakeRadarr() {
+function fakeRadarr(otherSchemas: Record<string, unknown> = {}) {
   const single: Record<string, any> = {
     '/config/host': { id: 1, username: '', password: 'hashed', authenticationMethod: 'none', authenticationRequired: 'enabled' },
     '/config/mediamanagement': { id: 1, copyUsingHardlinks: false, downloadPropersAndRepacks: 'preferAndUpgrade' },
@@ -103,6 +104,7 @@ function fakeRadarr() {
       implementation, presets: [], fields: fields('host', 'port', 'useSsl', 'username', 'password', 'apiKey', 'movieCategory'),
     })),
     '/notification/schema': [{ implementation: 'Webhook', fields: fields('url', 'method') }],
+    ...otherSchemas,
   }
   const masked = (x: any) =>
     x.fields && !x.specifications ? { ...x, fields: x.fields.map((f: any) => (['password', 'apiKey'].includes(f.name) && f.value ? { ...f, value: '********' } : f)) } : x
@@ -170,11 +172,60 @@ test('Radarr: folders, profile, clients, webhook and login are set once', async 
   assert.deepEqual(writes(), ['PUT /api/v3/config/host/1'])
 })
 
-test('indexers: public English movie, TV or book ones, no adult sites', () => {
+test('Lidarr: lossless first, albums and EPs only, then nothing more to write', async () => {
+  const names = ['Unknown', 'MP3-320', 'MP3-192', 'FLAC', 'ALAC', 'WAV']
+  const types = (key: 'albumType' | 'releaseStatus', ...all: string[]) => all.map((name, id) => ({ [key]: { id, name }, allowed: false }))
+  const fake = fakeRadarr({
+    '/qualityprofile/schema': { items: names.map((name, id) => ({ quality: { id, name }, items: [] })) },
+    '/metadataprofile/schema': {
+      primaryAlbumTypes: types('albumType', 'Album', 'EP', 'Single'),
+      secondaryAlbumTypes: types('albumType', 'Studio', 'Compilation', 'Live'),
+      releaseStatuses: types('releaseStatus', 'Official', 'Bootleg'),
+    },
+    '/downloadclient/schema': ['QBittorrent', 'Sabnzbd'].map((implementation) => ({
+      implementation, fields: ['host', 'port', 'useSsl', 'username', 'password', 'apiKey', 'musicCategory'].map((name) => ({ name, value: null })),
+    })),
+  })
+  const { single, lists } = fake
+  Object.assign(single, { '/config/naming': { id: 1, renameTracks: false }, '/config/metadataprovider': { id: 1, writeAudioTags: 'newFiles', scrubAudioTags: false } })
+  Object.assign(lists, {
+    '/metadataprofile': [],
+    '/delayprofile': [{ id: 1, tags: [], items: [{ protocol: 'UsenetDownloadProtocol', allowed: true }, { protocol: 'TorrentDownloadProtocol', allowed: true }] }],
+  })
+  const calls: Call[] = []
+  process.env.LIDARR_URL = await serve((c) => fake.handle({ ...c, path: c.path.replace('/api/v1', '/api/v3') }), calls)
+  setSetting('usenet.enabled', '0')
+
+  await lidarr()
+  const [profile] = lists['/qualityprofile']!
+  assert.deepEqual(profile.items.map((i: any) => [i.name ?? i.quality.name, i.allowed]),
+    [['Unknown', false], ['WAV', false], ['MP3-192', true], ['MP3-320', true], ['Lossless', true]])
+  assert.deepEqual(profile.items.at(-1).items.map((i: any) => i.quality.name), ['ALAC', 'FLAC'])
+  assert.deepEqual([profile.upgradeAllowed, profile.cutoff], [true, profile.items.at(-1).id])
+  const [metadata] = lists['/metadataprofile']!
+  const allowed = (items: any[]) => items.filter((i) => i.allowed).map((i) => (i.albumType ?? i.releaseStatus).name)
+  assert.deepEqual([allowed(metadata.primaryAlbumTypes), allowed(metadata.secondaryAlbumTypes), allowed(metadata.releaseStatuses)], [['Album', 'EP'], ['Studio'], ['Official']])
+  const [root] = lists['/rootfolder']!
+  assert.deepEqual([root.path, root.defaultQualityProfileId, root.defaultMetadataProfileId, root.defaultMonitorOption], ['/data/media/music', profile.id, metadata.id, 'none'])
+  assert.equal(single['/config/naming'].renameTracks, true)
+  assert.equal(single['/config/mediamanagement'].copyUsingHardlinks, true)
+  assert.equal(single['/config/metadataprovider'].writeAudioTags, 'no')
+  assert.equal(lists['/downloadclient']![0].fields.find((f: any) => f.name === 'musicCategory').value, 'music')
+  assert.equal(lists['/delayprofile']![0].items[0].protocol, 'TorrentDownloadProtocol')
+  assert.deepEqual(lists['/delayprofile']![0].items.map((i: any) => i.allowed), [true, false])
+  const [hook] = lists['/notification']!
+  assert.ok(hook.onGrab && hook.onReleaseImport && hook.onImportFailure && hook.onDownloadFailure && hook.onHealthIssue)
+
+  calls.length = 0
+  await lidarr()
+  assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
+})
+
+test('indexers: public English movie, TV, music or book ones, no adult sites', () => {
   const indexer = (over: Partial<Indexer>) =>
     ({ name: 'A', protocol: 'torrent', privacy: 'public', language: 'en-US', capabilities: { categories: [{ id: 2000 }] }, ...over }) as Indexer
   assert.ok(wanted(indexer({})))
-  for (const id of [3030, 7000, 7020]) assert.ok(wanted(indexer({ capabilities: { categories: [{ id }] } })), String(id))
+  for (const id of [3000, 3040, 3030, 7000, 7020]) assert.ok(wanted(indexer({ capabilities: { categories: [{ id }] } })), String(id))
   assert.ok(wanted(indexer({ capabilities: { categories: [{ id: 3000, subCategories: [{ id: 3030 }] }] } })))
   assert.equal(wanted(indexer({ name: 'AdultBooks', capabilities: { categories: [{ id: 7000 }] } })), false)
   for (const over of [{ privacy: 'private' }, { language: 'fr-FR' }, { protocol: 'usenet' }, { name: 'SomethingXXX' }, { capabilities: { categories: [{ id: 6000 }] } }]) {

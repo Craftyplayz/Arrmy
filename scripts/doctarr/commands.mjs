@@ -35,7 +35,7 @@ const MEDIA_KEYS = {
   config: { minimumAge: range(0, 120), retention: range(0, 9999), maximumSize: range(0, 0), rssSyncInterval: range(10, 120), preferIndexerFlags: bool, availabilityDelay: range(0, 30) },
 }
 export const ARR_KEYS = {
-  radarr: MEDIA_KEYS, sonarr: MEDIA_KEYS,
+  radarr: MEDIA_KEYS, sonarr: MEDIA_KEYS, lidarr: MEDIA_KEYS,
   prowlarr: { indexer: { enable: bool, priority: range(1, 50), 'torrentBaseSettings.appMinimumSeeders': range(1, 99) } },
 }
 const value = (text) => (/^(true|false|\d+)$/.test(text) ? JSON.parse(text) : text)
@@ -113,7 +113,7 @@ export function commands({ apps, docker, ask, stack = '/stack', backupDir = '/ba
     if (action === 'sync') {
       await arr('prowlarr', '/command', 'POST', { name: 'ApplicationIndexerSync' })
       // Prowlarr reports the command as completed even when an app refused an indexer
-      return 'Prowlarr is sending its indexers to Radarr and Sonarr. Check with get radarr /indexer in a minute; if one is still missing, get logs prowlarr says why'
+      return 'Prowlarr is sending its indexers to Radarr, Sonarr and Lidarr. Check with get radarr /indexer in a minute; if one is still missing, get logs prowlarr says why'
     }
     const current = await arr('prowlarr', `/indexer/${id(text)}`)
     if (action === 'test') {
@@ -143,7 +143,7 @@ export function commands({ apps, docker, ask, stack = '/stack', backupDir = '/ba
     }
     oneOf(app, Object.keys(ARR_KEYS), 'app with settings here')
     const [kind, which, key, text, ...more] = words
-    if (more.length) throw new Error('Usage: fix setting <radarr|sonarr|prowlarr> <indexer|downloadclient> <id> <key> <value>, or fix setting <radarr|sonarr> config indexer <key> <value>')
+    if (more.length) throw new Error('Usage: fix setting <radarr|sonarr|lidarr|prowlarr> <indexer|downloadclient> <id> <key> <value>, or fix setting <radarr|sonarr|lidarr> config indexer <key> <value>')
     const keys = ARR_KEYS[app][oneOf(kind, Object.keys(ARR_KEYS[app]), 'kind of setting')]
     uploadGuard(key ?? '')
     allowed(keys, key, text)

@@ -1,12 +1,12 @@
 import { env } from '../env.ts'
 import { body, http } from './http.ts'
 
-export type ArrApp = 'radarr' | 'sonarr' | 'prowlarr'
+export type ArrApp = 'radarr' | 'sonarr' | 'lidarr' | 'prowlarr'
 
 export function arr(app: ArrApp, timeout?: number) {
-  const url = { radarr: env.RADARR_URL, sonarr: env.SONARR_URL, prowlarr: env.PROWLARR_URL }[app]
-  const key = { radarr: env.RADARR_API_KEY, sonarr: env.SONARR_API_KEY, prowlarr: env.PROWLARR_API_KEY }[app]
-  const root = `${url}/api/${app === 'prowlarr' ? 'v1' : 'v3'}`
+  const url = { radarr: env.RADARR_URL, sonarr: env.SONARR_URL, lidarr: env.LIDARR_URL, prowlarr: env.PROWLARR_URL }[app]
+  const key = { radarr: env.RADARR_API_KEY, sonarr: env.SONARR_API_KEY, lidarr: env.LIDARR_API_KEY, prowlarr: env.PROWLARR_API_KEY }[app]
+  const root = `${url}/api/${app === 'radarr' || app === 'sonarr' ? 'v3' : 'v1'}`
   const call = async <T>(method: string, path: string, data?: unknown): Promise<T> => {
     const headers: Record<string, string> = { 'X-Api-Key': key ?? '' }
     if (data !== undefined) headers['Content-Type'] = 'application/json'

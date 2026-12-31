@@ -8,7 +8,7 @@ import { metricsToken } from '../src/lib/metrics/index.ts'
 import { bazarrConfig, gluetunAuth, init, llConfig, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
 
 const keys = Object.fromEntries(
-  ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((n) => [n, `${n}-value`]),
+  ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((n) => [n, `${n}-value`]),
 )
 keys.LAZYLIBRARIAN_API_KEY = 'a'.repeat(32)
 
@@ -76,6 +76,8 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   assert.equal(conf(), first)
   assert.equal(readFileSync(join(dirs.config, 'lazylibrarian/config.ini'), 'utf8'), 'mine')
   assert.ok(existsSync(join(dirs.data, 'media/tv')))
+  assert.ok(existsSync(join(dirs.data, 'media/music')) && existsSync(join(dirs.data, 'torrents/music')))
+  assert.equal(readFileSync(join(dirs.config, 'lidarr/config.xml'), 'utf8'), servarrConfig(keys.LIDARR_API_KEY!))
   assert.ok(existsSync(join(dirs.data, 'uploads')), 'where Arrmy keeps the files the Admin uploads')
   assert.equal(existsSync(join(dirs.config, 'plex')), false)
   assert.equal(existsSync(join(dirs.config, 'audiobookshelf')), false)

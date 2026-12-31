@@ -15,7 +15,7 @@ const TIMEOUT = 5000
 
 const checks: Record<string, () => Promise<string | null>> = {
   ...Object.fromEntries(
-    (['radarr', 'sonarr', 'prowlarr'] as const).map((app) => [app, async () => (await arr(app, TIMEOUT).get<{ version: string }>('/system/status')).version]),
+    (['radarr', 'sonarr', 'lidarr', 'prowlarr'] as const).map((app) => [app, async () => (await arr(app, TIMEOUT).get<{ version: string }>('/system/status')).version]),
   ),
   // qBittorrent's own word: the VPN can report healthy while it is cut off
   qbittorrent: async () => {

@@ -8,7 +8,7 @@ import { llSettings } from './lazylibrarian.mjs'
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-// Radarr, Sonarr and Prowlarr. The Wiring sets the username and password through the API.
+// Radarr, Sonarr, Lidarr and Prowlarr. The Wiring sets the username and password through the API.
 export const servarrConfig = (apiKey) => `<Config>
   <ApiKey>${xml(apiKey)}</ApiKey>
   <AuthenticationMethod>Forms</AuthenticationMethod>
@@ -157,7 +157,7 @@ export function ensureDir(path, uid, gid) {
 }
 
 export function init(environment, { data = '/data', config = '/config' } = {}) {
-  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
@@ -168,13 +168,14 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
   const uid = Number(environment.PUID || 1000)
   const gid = Number(environment.PGID || 1000)
 
-  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'usenet', 'media/movies', 'media/tv', 'media/books', 'media/audiobooks', 'media/podcasts', 'uploads']) ensureDir(join(data, dir), uid, gid)
+  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'torrents/music', 'usenet', 'media/movies', 'media/tv', 'media/music', 'media/books', 'media/audiobooks', 'media/podcasts', 'uploads']) ensureDir(join(data, dir), uid, gid)
   // never plex or audiobookshelf: their data is kept as it is
-  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita']) ensureDir(join(config, app), uid, gid)
+  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita']) ensureDir(join(config, app), uid, gid)
 
   const files = {
     'radarr/config.xml': servarrConfig(environment.RADARR_API_KEY),
     'sonarr/config.xml': servarrConfig(environment.SONARR_API_KEY),
+    'lidarr/config.xml': servarrConfig(environment.LIDARR_API_KEY),
     'prowlarr/config.xml': servarrConfig(environment.PROWLARR_API_KEY),
     'qbittorrent/qBittorrent/qBittorrent.conf': qbitConf(environment.QBIT_PASSWORD),
     'sabnzbd/sabnzbd.ini': sabIni(environment.SABNZBD_API_KEY),

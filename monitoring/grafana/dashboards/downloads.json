@@ -84,7 +84,7 @@
     {
       "id": 3,
       "type": "timeseries",
-      "title": "Radarr and Sonarr queues",
+      "title": "Radarr, Sonarr and Lidarr queues",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -113,6 +113,15 @@
           "refId": "B",
           "expr": "sum(sonarr_queue_total)",
           "legendFormat": "TV"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "sum(lidarr_queue_total)",
+          "legendFormat": "music"
         }
       ]
     },

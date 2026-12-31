@@ -14,6 +14,7 @@ const bool = /^(true|false)$/
 export const FILES = {
   radarr: servarr(/^7878$/),
   sonarr: servarr(/^8989$/),
+  lidarr: servarr(/^8686$/),
   prowlarr: servarr(/^9696$/),
   qbittorrent: {
     file: 'qBittorrent/qBittorrent.conf', line: ini,

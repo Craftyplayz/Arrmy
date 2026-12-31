@@ -75,7 +75,7 @@ export function debounce(counts: Map<string, number>, { kind, bad }: Observation
   return null
 }
 
-const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita', 'filer']
+const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-lidarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita', 'filer']
 
 /** One Problem per app, whether its container is down or it just does not answer. containers null: no report. */
 export function serviceObservations(apps: AppStatus[], containers: Container[] | null): Observation[] {
@@ -259,7 +259,7 @@ export function messages(lines: string[]): string[] {
   return out
 }
 
-const APPS = 'arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|lazylibrarian|kavita|plex|audiobookshelf|docker-control|doctarr|localhost'
+const APPS = 'arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|lidarr|bazarr|sabnzbd|lazylibrarian|kavita|plex|audiobookshelf|docker-control|doctarr|localhost'
 // Every repeat has a limit, so a very long word cannot make these slow.
 /** Anything with a scheme, or a name with a path behind it (discord.gg/abc). */
 const LINK = /[a-z][a-z0-9+.-]{0,30}:\/\/[^\s<>)\]`*]+|(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}\/[^\s<>)\]`*]*/gi

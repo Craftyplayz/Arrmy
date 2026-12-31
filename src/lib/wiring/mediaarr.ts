@@ -1,5 +1,5 @@
-// Radarr and Sonarr: folders, naming, quality rules, download clients, webhook.
-import { arr } from '../apps/arr.ts'
+// Radarr and Sonarr: folders, naming, quality rules, download clients, webhook. Lidarr (lidarr.ts) shares some of it.
+import { arr, type ArrApp } from '../apps/arr.ts'
 import { hookToken } from '../apps/hookToken.ts'
 import { env } from '../env.ts'
 import { blank, ensureProvider, withFields, type Provider } from './provider.ts'
@@ -28,7 +28,7 @@ const NAMING = {
 }
 
 /** Changes only these keys of a settings object, and only if one differs. */
-async function patch(app: App, path: string, wanted: Record<string, unknown>, current?: Record<string, unknown>) {
+export async function patch(app: ArrApp, path: string, wanted: Record<string, unknown>, current?: Record<string, unknown>) {
   current ??= await arr(app).get<Record<string, unknown>>(path)
   if (Object.entries(wanted).some(([k, v]) => current[k] !== v)) await arr(app).put(`${path}/${current.id}`, { ...current, ...wanted })
 }
@@ -56,8 +56,8 @@ async function quality(app: App, media: Media) {
   else if (profileKey(profile) !== profileKey(wanted)) await api.put(`/qualityprofile/${profile.id}`, { id: profile.id, ...wanted })
 }
 
-async function downloadClients(app: App, media: Media, usenet: boolean) {
-  const category = { [media === 'movie' ? 'movieCategory' : 'tvCategory']: media === 'movie' ? 'movies' : 'tv' }
+/** category: the app's name for the field, and the category. */
+export async function downloadClients(app: ArrApp, category: Record<string, string>, usenet: boolean) {
   // never removed after import: torrents seed forever
   await ensureProvider(app, 'downloadclient', 'QBittorrent', 'qBittorrent',
     { enable: true, removeCompletedDownloads: false, removeFailedDownloads: true },
@@ -65,16 +65,18 @@ async function downloadClients(app: App, media: Media, usenet: boolean) {
   await ensureProvider(app, 'downloadclient', 'Sabnzbd', 'SABnzbd',
     { enable: usenet, removeCompletedDownloads: true, removeFailedDownloads: true },
     { host: 'sabnzbd', port: 8080, useSsl: false, apiKey: env.SABNZBD_API_KEY, ...category })
-
-  const delay = (await arr(app).get<{ id: number; tags: number[] }[]>('/delayprofile')).find((p) => !p.tags.length)
-  if (!delay) throw new Error(`${app} has no default delay profile`)
-  await patch(app, '/delayprofile', { enableUsenet: usenet, enableTorrent: true, preferredProtocol: usenet ? 'usenet' : 'torrent' }, delay)
 }
 
-async function webhook(app: App) {
+/** The untagged delay profile, which covers everything. */
+export async function defaultDelay<T extends { id: number; tags: number[] }>(app: ArrApp): Promise<T> {
+  const delay = (await arr(app).get<T[]>('/delayprofile')).find((p) => !p.tags.length)
+  if (!delay) throw new Error(`${app} has no default delay profile`)
+  return delay
+}
+
+export async function webhook(app: ArrApp, events: Record<string, boolean>) {
   const api = arr(app)
   const url = `http://arrmy:3000/api/hooks/arr?token=${hookToken()}`
-  const events = { onGrab: true, onDownload: true, onUpgrade: true, onManualInteractionRequired: true, onHealthIssue: true, includeHealthWarnings: true, onHealthRestored: true }
   let hook = (await api.get<Provider[]>('/notification')).find((n) => n.name === 'Arrmy')
   if (!hook) {
     // The app tests an enabled webhook before saving it, and that fails while Arrmy's hook isn't answering:
@@ -118,7 +120,9 @@ export async function mediaArr(app: App): Promise<void> {
   const roots = await api.get<{ path: string }[]>('/rootfolder')
   if (!roots.some((r) => r.path.replace(/\/$/, '') === path)) await api.post('/rootfolder', { path })
   await quality(app, media)
-  await downloadClients(app, media, getSetting('usenet.enabled') === '1')
-  await webhook(app)
+  const usenet = getSetting('usenet.enabled') === '1'
+  await downloadClients(app, media === 'movie' ? { movieCategory: 'movies' } : { tvCategory: 'tv' }, usenet)
+  await patch(app, '/delayprofile', { enableUsenet: usenet, enableTorrent: true, preferredProtocol: usenet ? 'usenet' : 'torrent' }, await defaultDelay(app))
+  await webhook(app, { onGrab: true, onDownload: true, onUpgrade: true, onManualInteractionRequired: true, onHealthIssue: true, includeHealthWarnings: true, onHealthRestored: true })
   if (app === 'radarr') await searchSettled()
 }

@@ -11,12 +11,12 @@ async function tagId(label: string): Promise<number> {
   return (found ?? (await api.post<{ id: number }>('/tag', { label }))).id
 }
 
-/** The proxies, then Radarr, Sonarr and LazyLibrarian as Applications. */
+/** The proxies, then Radarr, Sonarr, Lidarr and LazyLibrarian as Applications. */
 export async function prowlarr(): Promise<void> {
   // An indexer proxy applies only to indexers with its tag, so Prowlarr's calls to Radarr and Sonarr stay direct.
   await ensureProvider('prowlarr', 'indexerproxy', 'Http', 'VPN', { tags: [await tagId('vpn')] }, { host: 'gluetun', port: 8888 })
   await ensureProvider('prowlarr', 'indexerproxy', 'FlareSolverr', 'FlareSolverr', { tags: [await tagId('flaresolverr')] }, { host: 'http://gluetun:8191' })
-  for (const [name, baseUrl, apiKey] of [['Radarr', 'http://radarr:7878', env.RADARR_API_KEY], ['Sonarr', 'http://sonarr:8989', env.SONARR_API_KEY], ['LazyLibrarian', 'http://lazylibrarian:5299', env.LAZYLIBRARIAN_API_KEY]]) {
+  for (const [name, baseUrl, apiKey] of [['Radarr', 'http://radarr:7878', env.RADARR_API_KEY], ['Sonarr', 'http://sonarr:8989', env.SONARR_API_KEY], ['Lidarr', 'http://lidarr:8686', env.LIDARR_API_KEY], ['LazyLibrarian', 'http://lazylibrarian:5299', env.LAZYLIBRARIAN_API_KEY]]) {
     await ensureProvider('prowlarr', 'applications', name!, name!, { syncLevel: 'fullSync' }, { prowlarrUrl: 'http://prowlarr:9696', baseUrl, apiKey })
   }
 }
@@ -35,10 +35,10 @@ export type Indexer = Provider & {
 const ADULT = /xxx|porn|adult|hentai|\bsex/i
 
 const ids = (categories: Category[] = []): number[] => categories.flatMap((c) => [c.id, ...ids(c.subCategories)])
-// movies, TV, audiobooks (3030), books (7000 to 7999)
-const carried = (id: number) => id === 2000 || id === 5000 || id === 3030 || (id >= 7000 && id < 8000)
+// movies, TV, music and audiobooks (3000 to 3999), books (7000 to 7999)
+const carried = (id: number) => id === 2000 || id === 5000 || (id >= 3000 && id < 4000) || (id >= 7000 && id < 8000)
 
-/** Public English torrent indexers that carry movies, TV or books and aren't adult sites. */
+/** Public English torrent indexers that carry movies, TV, music or books and aren't adult sites. */
 export const wanted = (i: Indexer): boolean =>
   i.protocol === 'torrent' &&
   i.privacy === 'public' &&

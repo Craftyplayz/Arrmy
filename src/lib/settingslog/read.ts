@@ -26,6 +26,7 @@ async function arrSettings(app: ArrApp, paths: string[]) {
 export const READERS: Readers = {
   radarr: () => arrSettings('radarr', MEDIA),
   sonarr: () => arrSettings('sonarr', MEDIA),
+  lidarr: () => arrSettings('lidarr', [...MEDIA, 'metadataprofile', 'config/metadataprovider']),
   prowlarr: () => arrSettings('prowlarr', PROWLARR),
   qbittorrent: async () => ({
     preferences: object('qbittorrent', await qbit.get('/app/preferences')),

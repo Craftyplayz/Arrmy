@@ -21,11 +21,11 @@ const READS = {
 
 export function apps(env) {
   const url = {
-    radarr: env.RADARR_URL || 'http://radarr:7878', sonarr: env.SONARR_URL || 'http://sonarr:8989', prowlarr: env.PROWLARR_URL || 'http://prowlarr:9696',
+    radarr: env.RADARR_URL || 'http://radarr:7878', sonarr: env.SONARR_URL || 'http://sonarr:8989', lidarr: env.LIDARR_URL || 'http://lidarr:8686', prowlarr: env.PROWLARR_URL || 'http://prowlarr:9696',
     bazarr: env.BAZARR_URL || 'http://bazarr:6767', sabnzbd: env.SABNZBD_URL || 'http://sabnzbd:8080', qbittorrent: env.QBIT_URL || 'http://gluetun:8080',
     gluetun: env.GLUETUN_URL || 'http://gluetun:8000', plex: env.PLEX_URL || 'http://plex:32400', audiobookshelf: env.ABS_URL || 'http://audiobookshelf:80',
   }
-  const key = { radarr: env.RADARR_API_KEY, sonarr: env.SONARR_API_KEY, prowlarr: env.PROWLARR_API_KEY }
+  const key = { radarr: env.RADARR_API_KEY, sonarr: env.SONARR_API_KEY, lidarr: env.LIDARR_API_KEY, prowlarr: env.PROWLARR_API_KEY }
   let cookie
 
   async function send(app, path, { method = 'GET', headers = {}, body, timeout = 60_000 } = {}) {
@@ -53,7 +53,7 @@ export function apps(env) {
     }
   }
   const arr = async (app, path, method, data, timeout) =>
-    parsed((await send(app, `/api/${app === 'prowlarr' ? 'v1' : 'v3'}${path}`, {
+    parsed((await send(app, `/api/${app === 'radarr' || app === 'sonarr' ? 'v3' : 'v1'}${path}`, {
       method, timeout, headers: { 'X-Api-Key': key[app] ?? '', ...(data && { 'Content-Type': 'application/json' }) }, body: data && JSON.stringify(data),
     })).text)
   const gluetun = async (path, data) =>

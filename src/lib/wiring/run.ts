@@ -2,6 +2,7 @@ import { startAbbRelay } from '../abb/relay.ts'
 import { bazarrWiring } from './bazarr.ts'
 import { kavita } from './kavita.ts'
 import { lazylibrarian } from './lazylibrarian.ts'
+import { lidarr } from './lidarr.ts'
 import { arrLogin, sabnzbd } from './logins.ts'
 import { mediaArr } from './mediaarr.ts'
 import { indexers, prowlarr } from './prowlarr.ts'
@@ -14,10 +15,12 @@ const STEPS: [string, () => Promise<void>][] = [
   ['qbittorrent', qbittorrent],
   ['radarr login', () => arrLogin('radarr')],
   ['sonarr login', () => arrLogin('sonarr')],
+  ['lidarr login', () => arrLogin('lidarr')],
   ['prowlarr login', () => arrLogin('prowlarr')],
   ['sabnzbd', sabnzbd],
   ['radarr', () => mediaArr('radarr')],
   ['sonarr', () => mediaArr('sonarr')],
+  ['lidarr', lidarr],
   ['bazarr', bazarrWiring],
   ['lazylibrarian', lazylibrarian],
   ['prowlarr', prowlarr],

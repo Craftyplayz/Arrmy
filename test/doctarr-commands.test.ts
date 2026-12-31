@@ -256,7 +256,7 @@ test('the compose file: one container has the socket, and the Doctarr gets only 
 
   const doctarr = service('doctarr')
   assert.deepEqual([...doctarr.matchAll(/- \$\{(\w+):\?\}([^:]*):/g)].map((m) => m[1]! + m[2]),
-    [...['radarr', 'sonarr', 'prowlarr', 'qbittorrent', 'bazarr', 'sabnzbd'].map((a) => `CONFIG_DIR/${a}`), 'BACKUP_DIR'])
+    [...['radarr', 'sonarr', 'lidarr', 'prowlarr', 'qbittorrent', 'bazarr', 'sabnzbd'].map((a) => `CONFIG_DIR/${a}`), 'BACKUP_DIR'])
   assert.match(doctarr, /\/backups:ro/)
   assert.doesNotMatch(doctarr, /DISCORD|ports:|DATA_DIR|SESSION_SECRET|ADMIN_/)
   const script = service('backup')

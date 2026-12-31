@@ -60,7 +60,7 @@ test('counts from the tables, and never a title, name or release', async () => {
 const EXPORTED = [
   'up',
   ...['global_download_speed_bytes', 'global_upload_speed_bytes', 'global_session_downloaded_bytes', 'torrent_states', 'transfer_connection_status'].map((n) => `qbittorrent_${n}`),
-  'radarr_queue_total', 'radarr_movie_filesize_total', 'sonarr_queue_total', 'sonarr_series_filesize_bytes',
+  'radarr_queue_total', 'radarr_movie_filesize_total', 'sonarr_queue_total', 'sonarr_series_filesize_bytes', 'lidarr_queue_total', 'lidarr_artists_filesize_bytes',
   ...['indexer_enabled_total', 'indexer_unavailable', 'system_health_issues', 'indexer_average_response_time_ms', 'indexer_queries_total', 'indexer_failed_queries_total', 'indexer_grabs_total'].map((n) => `prowlarr_${n}`),
   ...['filesystem_avail_bytes', 'filesystem_size_bytes', 'disk_read_bytes_total', 'disk_written_bytes_total', 'cpu_seconds_total', 'memory_MemAvailable_bytes', 'memory_MemTotal_bytes'].map((n) => `node_${n}`),
 ]
