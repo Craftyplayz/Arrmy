@@ -172,6 +172,17 @@ export const releaseLine = (r: Listed, index: number) =>
 
 export type Step = { at: string; kind: 'get' | 'fix' | 'denied'; command: string; ok: boolean; result: string }
 
+/** "qbittorrent 14, prowlarr 12": how often each app or thing was read, most first. */
+function counted(checks: string[]): string {
+  const counts = new Map<string, number>()
+  for (const c of checks) {
+    const [, a = c, b] = c.split(' ')
+    const what = a === 'logs' && b ? `logs of ${b}` : a
+    counts.set(what, (counts.get(what) ?? 0) + 1)
+  }
+  return [...counts].sort((x, y) => y[1] - x[1]).map(([what, n]) => `${code(what, 40)} ${n}`).join(', ')
+}
+
 /** The report in the thread, from the recorded steps; only the last part is Claude's own words. */
 export function giveUpReport(p: { mention: string; summary: string; why: string; steps: Step[]; answer: string | null; error: string | null; link: string | null }): string[] {
   const checks = [...new Set(p.steps.filter((s) => s.kind === 'get').map((s) => s.command))]
@@ -180,8 +191,10 @@ export function giveUpReport(p: { mention: string; summary: string; why: string;
   return [
     `${p.mention} **The Doctarr could not solve this:** ${code(p.summary, 300)}`,
     `**Why you are hearing of it:** ${p.why}${p.error ? ` The last try ended with an error: ${code(p.error, 300)}` : ''}`,
-    checks.length ? '**It checked:**' : '**It checked:** nothing',
-    ...checks.map((c) => `- ${code(c, 150)}`),
+    // up to 50 checks in a run: listed one by one they bury the rest, so few are listed and many are counted by what was read
+    ...(checks.length > 8
+      ? [`**It checked:** ${checks.length} things (${counted(checks)}). The full list is with the Problem on the Admin page.`]
+      : [checks.length ? '**It checked:**' : '**It checked:** nothing', ...checks.map((c) => `- ${code(c, 150)}`)]),
     fixes.length ? '**It tried:**' : '**It tried:** no fix',
     ...fixes.map((f) => `- ${code(f.command, 150)} ${f.ok ? 'worked' : 'failed'}: ${code(f.result, 200)}`),
     ...(refused ? [`It also asked for ${refused} thing${refused === 1 ? '' : 's'} it is not allowed to do; they were refused.`] : []),

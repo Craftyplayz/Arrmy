@@ -93,6 +93,13 @@ test('the report is built from the recorded steps', () => {
   assert.equal(messages(['y'.repeat(5000)]).join('').length, 5000)
 })
 
+test('the give-up report counts many checks instead of listing them', () => {
+  const steps = Array.from({ length: 9 }, (_, i) => ({ at: '', kind: 'get' as const, command: i < 6 ? `get qbittorrent /torrents/info?limit=${i}` : `get logs radarr ${i}`, ok: true, result: '' }))
+  const text = giveUpReport({ mention: '@a', summary: 's', why: 'w', steps, answer: null, error: null, link: null }).join('\n')
+  assert.match(text, /It checked:\*\* 9 things \(.*qbittorrent.* 6, .*logs of radarr.* 3\)/)
+  assert.doesNotMatch(text, /torrents\/info/)
+})
+
 test('nothing posted holds a home address or a link that is not ours', () => {
   const clean = (s: string) => publicText(s, 'example.com')
   assert.equal(clean('see https://arrmy.example.com/requests/1.'), 'see https://arrmy.example.com/requests/1.')
