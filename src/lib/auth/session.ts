@@ -1,0 +1,80 @@
+import { randomBytes } from 'node:crypto'
+import { cookies, headers } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
+import { type Account, adminReady, deleteSession, sessionAccount, signIn, signInName } from '../accounts.ts'
+import { audit } from '../audit.ts'
+import { env } from '../env.ts'
+import { clientOf, isSameOrigin, sign, unsign } from './rules.ts'
+
+export type { Account }
+
+const SESSION = 'arrmy_session'
+const DEVICE = 'arrmy_device'
+
+async function sessionId(): Promise<string | undefined> {
+  const cookie = (await cookies()).get(SESSION)?.value
+  return env.SESSION_SECRET && unsign('session', cookie, env.SESSION_SECRET)
+}
+
+export async function currentAccount(): Promise<Account | null> {
+  const id = await sessionId()
+  if (!id) return null
+  await adminReady() // a changed ADMIN_PASSWORD ends the Admin's old sessions first
+  return sessionAccount(id)
+}
+
+/** For pages and server actions. */
+export async function requireAccount(): Promise<Account> {
+  return (await currentAccount()) ?? redirect('/sign-in')
+}
+
+/** For pages and server actions: not found for a Requester. */
+export async function requireAdmin(): Promise<Account> {
+  const account = await requireAccount()
+  return account.role === 'admin' ? account : notFound()
+}
+
+/**
+ * For route handlers: the account, or the refusal to return.
+ * Next checks Origin for server actions only, so this does it for route handlers.
+ */
+export async function accountOrRefusal(request: Request, role?: 'admin'): Promise<Account | Response> {
+  if (!isSameOrigin(request.method, request.headers)) return Response.json({ error: 'Wrong origin' }, { status: 403 })
+  const account = await currentAccount()
+  if (!account) return Response.json({ error: 'Not signed in' }, { status: 401 })
+  if (role === 'admin' && account.role !== 'admin') return Response.json({ error: 'Admin only' }, { status: 403 })
+  return account
+}
+
+/** Signs this browser in. Returns what went wrong, or undefined. */
+export async function startSession(username: string, password: string): Promise<string | undefined> {
+  const secret = env.SESSION_SECRET
+  if (!secret) {
+    console.error('[auth] Nobody can sign in: SESSION_SECRET is not set.')
+    return 'Sign-in is switched off: SESSION_SECRET is not set.'
+  }
+  const jar = await cookies(), requestHeaders = await headers()
+  const devicePurpose = `device:${signInName(username)}`
+  const device = unsign(devicePurpose, jar.get(DEVICE)?.value, secret)
+  const result = await signIn(username, password, clientOf(requestHeaders), device)
+  if ('problem' in result) return result.problem
+
+  const options = {
+    httpOnly: true,
+    sameSite: 'lax',
+    // Cloudflare says https; plain http on the LAN must still work
+    secure: requestHeaders.get('x-forwarded-proto')?.split(',')[0].trim() === 'https',
+    // the longest browsers allow: the server's own expiry decides, and pages cannot renew a cookie
+    maxAge: 400 * 24 * 60 * 60,
+  } as const
+  jar.set(SESSION, sign('session', result.session, secret), options)
+  jar.set(DEVICE, sign(devicePurpose, device ?? randomBytes(16).toString('base64url'), secret), options)
+}
+
+export async function endSession(): Promise<void> {
+  const id = await sessionId()
+  const account = await currentAccount()
+  if (id) deleteSession(id)
+  if (account) audit(account.username, 'Signed out')
+  ;(await cookies()).delete(SESSION)
+}

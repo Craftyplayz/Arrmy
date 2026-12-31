@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,7 +11,7 @@ test('db() creates the folder and runs the real migrations', () => {
   process.env.ARRMY_DB = join(dir, 'new', 'arrmy.db')
   db().prepare('INSERT INTO settings VALUES (?, ?)').run('a', 'b')
   assert.equal(db(), db())
-  assert.deepEqual(db().prepare('SELECT name FROM migrations').all().map((r) => r.name), ['001-settings.sql'])
+  assert.deepEqual(db().prepare('SELECT name FROM migrations').all().map((r) => r.name), readdirSync('src/db/migrations').sort())
   db().close()
   rmSync(dir, { recursive: true })
 })

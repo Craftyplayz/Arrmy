@@ -1,4 +1,7 @@
-export default function Home() {
+import { requireAccount } from '../lib/auth/session.ts'
+
+export default async function Home() {
+  await requireAccount()
   return (
     <main>
       <h1>Arrmy</h1>
