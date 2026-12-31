@@ -1,5 +1,6 @@
 import { startAbbRelay } from '../abb/relay.ts'
 import { bazarrWiring } from './bazarr.ts'
+import { kapowarr } from './kapowarr.ts'
 import { kavita } from './kavita.ts'
 import { lazylibrarian } from './lazylibrarian.ts'
 import { lidarr } from './lidarr.ts'
@@ -19,6 +20,7 @@ const STEPS: [string, () => Promise<void>][] = [
   ['lidarr login', () => arrLogin('lidarr')],
   ['prowlarr login', () => arrLogin('prowlarr')],
   ['sabnzbd', sabnzbd],
+  ['kapowarr', kapowarr], // early: it sets the login again if the Admin's password changed
   ['radarr', () => mediaArr('radarr')],
   ['sonarr', () => mediaArr('sonarr')],
   ['lidarr', lidarr],

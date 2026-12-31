@@ -98,12 +98,12 @@ test('changes are kept 90 days', async () => {
 })
 
 test('every reader asks its app and refuses an answer that is no settings', async (t) => {
-  Object.assign(process.env, Object.fromEntries(['RADARR', 'SONARR', 'LIDARR', 'PROWLARR', 'QBIT', 'BAZARR', 'SABNZBD', 'MANGARR'].map((a) => [`${a}_URL`, `http://${a.toLowerCase()}.test`])))
+  Object.assign(process.env, Object.fromEntries(['RADARR', 'SONARR', 'LIDARR', 'PROWLARR', 'QBIT', 'BAZARR', 'SABNZBD', 'MANGARR', 'KAPOWARR'].map((a) => [`${a}_URL`, `http://${a.toLowerCase()}.test`])))
   const asked: string[] = []
-  let answer = () => new Response('{"config":{"misc":{},"servers":[],"categories":[]}}')
+  let answer = () => new Response('{"config":{"misc":{},"servers":[],"categories":[]},"result":[]}')
   t.mock.method(globalThis, 'fetch', async (url: string) => (asked.push(new URL(url).host + new URL(url).pathname), answer()))
   for (const read of Object.values(READERS)) await read()
-  for (const path of ['radarr.test/api/v3/config/naming', 'lidarr.test/api/v1/metadataprofile', 'prowlarr.test/api/v1/appprofile', 'qbit.test/api/v2/app/preferences', 'bazarr.test/api/system/settings', 'sabnzbd.test/api', 'mangarr.test/api/v1/settings']) {
+  for (const path of ['radarr.test/api/v3/config/naming', 'lidarr.test/api/v1/metadataprofile', 'prowlarr.test/api/v1/appprofile', 'qbit.test/api/v2/app/preferences', 'bazarr.test/api/system/settings', 'sabnzbd.test/api', 'mangarr.test/api/v1/settings', 'kapowarr.test/api/settings']) {
     assert.ok(asked.includes(path), path)
   }
   answer = () => new Response('<html>sign in</html>')

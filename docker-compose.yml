@@ -38,6 +38,8 @@ services:
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
       MANGARR_API_KEY: ${MANGARR_API_KEY}
+      KAPOWARR_API_KEY: ${KAPOWARR_API_KEY}
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       SESSION_SECRET: ${SESSION_SECRET}
@@ -69,6 +71,8 @@ services:
       QBIT_PASSWORD: ${QBIT_PASSWORD}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
       MANGARR_API_KEY: ${MANGARR_API_KEY}
+      KAPOWARR_API_KEY: ${KAPOWARR_API_KEY}
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY}
       ABB_HOST: ${ABB_HOST:-}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       OPENSUBTITLES_USERNAME: ${OPENSUBTITLES_USERNAME:-}
@@ -239,6 +243,19 @@ services:
       gluetun:
         condition: service_healthy
 
+  # Comics: Kapowarr finds them on GetComics, downloads them itself over plain HTTPS and files CBZ into media/comics/comics.
+  # Outside the VPN, like SABnzbd: with no torrent client in it there are no peers. init presets its login and API key.
+  kapowarr:
+    <<: *linuxserver
+    image: mrcas/kapowarr:v1.3.2
+    logging: *logging
+    volumes:
+      - ${CONFIG_DIR:?}/kapowarr:/app/db
+      - ${DATA_DIR:?}:/data # one mount: the finished download is renamed into the library
+    ports:
+      - ${KAPOWARR_PORT:-7667}:5656
+    depends_on: *after-init
+
   # Files Editions, which Arrmy may not: it hard-links audio files from torrents/books into a new folder of media/audiobooks and
   # can do nothing else (scripts/filer). Publishes nothing, and only Arrmy can reach it.
   filer:
@@ -355,6 +372,8 @@ services:
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       QBIT_PASSWORD: ${QBIT_PASSWORD}
       MANGARR_API_KEY: ${MANGARR_API_KEY} # only so it is blanked out of the logs it reads
+      KAPOWARR_API_KEY: ${KAPOWARR_API_KEY} # the same
+      COMICVINE_API_KEY: ${COMICVINE_API_KEY} # the same
     volumes:
       - ${CONFIG_DIR:?}/radarr:/stack/radarr
       - ${CONFIG_DIR:?}/sonarr:/stack/sonarr

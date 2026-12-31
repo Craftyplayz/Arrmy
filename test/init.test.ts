@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict'
 import { pbkdf2Sync } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { metricsToken } from '../src/lib/metrics/index.ts'
-import { bazarrConfig, gluetunAuth, init, llConfig, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
+import { bazarrConfig, gluetunAuth, init, kapowarrDb, llConfig, qbitConf, sabIni, servarrConfig, tautulliConfig, writeNew } from '../scripts/init.mjs'
 
 const keys = Object.fromEntries(
   ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET'].map((n) => [n, `${n}-value`]),
 )
 keys.LAZYLIBRARIAN_API_KEY = 'a'.repeat(32)
 keys.MANGARR_API_KEY = 'MANGARR_API_KEY-value'
+keys.KAPOWARR_API_KEY = 'KAPOWARR_API_KEY-value'
+keys.COMICVINE_API_KEY = 'COMICVINE_API_KEY-value'
 
 test('qBittorrent: 2 MB/s cap, seeds forever, VPN only, correct password hash', () => {
   const conf = qbitConf('secret', Buffer.alloc(16, 1))
@@ -80,6 +83,14 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   assert.ok(existsSync(join(dirs.data, 'media/music')) && existsSync(join(dirs.data, 'torrents/music')))
   assert.equal(readFileSync(join(dirs.config, 'lidarr/config.xml'), 'utf8'), servarrConfig(keys.LIDARR_API_KEY!))
   for (const made of ['media/comics/manga', 'media/comics/comics', 'torrents/manga']) assert.ok(existsSync(join(dirs.data, made)), made)
+  assert.ok(existsSync(join(dirs.data, 'torrents/kapowarr')))
+  const comics = new DatabaseSync(join(dirs.config, 'kapowarr/Kapowarr.db'), { readOnly: true })
+  const row = Object.fromEntries(comics.prepare('SELECT key, value FROM config').all().map((r) => [r.key, r.value])) as Record<string, any>
+  comics.close()
+  // as Kapowarr's own hash_credential does it
+  const hash = (text: string) => pbkdf2Sync(text, row.auth_salt, 100_000, 32, 'sha256').toString('base64').replaceAll('+', '-').replaceAll('/', '_')
+  assert.deepEqual([row.api_key, row.auth_username, row.auth_password], [keys.KAPOWARR_API_KEY, hash(keys.ADMIN_USERNAME!), hash(keys.ADMIN_PASSWORD!)])
+  assert.equal(kapowarrDb(join(dirs.config, 'kapowarr/Kapowarr.db'), keys), false, 'a database that is there is left alone')
   assert.ok(existsSync(join(dirs.config, 'mangarr')))
   assert.ok(existsSync(join(dirs.data, 'uploads')), 'where Arrmy keeps the files the Admin uploads')
   assert.equal(existsSync(join(dirs.config, 'plex')), false)

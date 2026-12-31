@@ -7,11 +7,12 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { hookToken } from '../src/lib/apps/hookToken.ts'
 import { db } from '../src/lib/db.ts'
+import { kapowarr } from '../src/lib/wiring/kapowarr.ts'
 import { lidarr } from '../src/lib/wiring/lidarr.ts'
 import { mangarr } from '../src/lib/wiring/mangarr.ts'
 import { arrLogin } from '../src/lib/wiring/logins.ts'
 import { mediaArr } from '../src/lib/wiring/mediaarr.ts'
-import { wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
+import { indexers, wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
 import { qbittorrent } from '../src/lib/wiring/qbittorrent.ts'
 import { runSteps } from '../src/lib/wiring/run.ts'
 import { setSetting } from '../src/lib/wiring/settings.ts'
@@ -21,6 +22,7 @@ const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 Object.assign(process.env, {
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', ADMIN_USERNAME: 'admin', ADMIN_PASSWORD: 'pw',
   QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', LIDARR_API_KEY: 'lk', SABNZBD_API_KEY: 'sk',
+  KAPOWARR_API_KEY: 'kk', COMICVINE_API_KEY: 'cv',
 })
 const servers: Server[] = []
 after(() => {
@@ -260,6 +262,49 @@ test('Mangarr: root folder, qBittorrent and Nyaa are set once, Prowlarr is disco
   assert.deepEqual([writes(), given], [['PUT /api/v1/settings'], 'new'])
 })
 
+test('Kapowarr: login, folders, naming, ComicVine key and GetComics are set once, and a new password again', async () => {
+  let settings: Record<string, any> = { auth_username: '', auth_password: '', comicvine_api_key: '', download_folder: '/app/temp_downloads/', convert: false, format_preference: [] }
+  const roots: { folder: string }[] = [], sources: Record<string, any>[] = []
+  let given: Record<string, string> = {}
+  const calls: Call[] = [], password = process.env.ADMIN_PASSWORD! // an earlier test may have changed it
+  process.env.KAPOWARR_URL = await serve(({ method, path, body }) => {
+    const data = body ? JSON.parse(body) : undefined
+    const answer = (result: unknown) => ({ error: null, result })
+    if (path === '/api/settings') {
+      if (method === 'PUT') {
+        if (data.auth_password) given = data
+        // it answers the login masked, and keeps folders with a slash
+        settings = { ...settings, ...data, ...(data.auth_password && { auth_username: '********', auth_password: '********' }), ...(data.download_folder && { download_folder: `${data.download_folder}/` }) }
+      }
+      return answer(settings)
+    }
+    if (path === '/api/rootfolder') {
+      if (method === 'POST') roots.push({ folder: `${data.folder}/` })
+      return answer(roots)
+    }
+    if (method === 'POST') sources.push(data)
+    return answer(sources)
+  }, calls)
+  const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
+
+  await kapowarr()
+  assert.deepEqual(writes(), ['PUT /api/settings', 'PUT /api/settings', 'PUT /api/settings', 'POST /api/rootfolder', 'POST /api/indexers'])
+  assert.ok(calls.every((c) => c.query === '?api_key=kk'))
+  assert.deepEqual([given.auth_username, given.auth_password], ['admin', password])
+  assert.deepEqual([settings.download_folder, settings.comicvine_api_key, settings.rename_downloaded_files, settings.convert, settings.format_preference], ['/data/torrents/kapowarr/', 'cv', true, true, ['cbz']])
+  assert.equal(roots[0]!.folder, '/data/media/comics/comics/')
+  assert.deepEqual([sources[0]!.client_type, sources[0]!.download_type, sources[0]!.gc_service_preference.length], ['GetComics', 1, 6])
+
+  calls.length = 0
+  await kapowarr()
+  assert.deepEqual(writes(), [])
+
+  process.env.ADMIN_PASSWORD = 'changed'
+  await kapowarr()
+  process.env.ADMIN_PASSWORD = password
+  assert.deepEqual([writes(), given.auth_password], [['PUT /api/settings'], 'changed'])
+})
+
 test('indexers: public English movie, TV, music or book ones, no adult sites', () => {
   const indexer = (over: Partial<Indexer>) =>
     ({ name: 'A', protocol: 'torrent', privacy: 'public', language: 'en-US', capabilities: { categories: [{ id: 2000 }] }, ...over }) as Indexer
@@ -270,6 +315,33 @@ test('indexers: public English movie, TV, music or book ones, no adult sites', (
   for (const over of [{ privacy: 'private' }, { language: 'fr-FR' }, { protocol: 'usenet' }, { name: 'SomethingXXX' }, { capabilities: { categories: [{ id: 6000 }] } }]) {
     assert.equal(wanted(indexer(over)), false, JSON.stringify(over))
   }
+})
+
+test('indexers: a failed test moves on to the next mirror, three at most, and fails only when nothing passed', async () => {
+  const schema = (definitionName: string, ...indexerUrls: string[]) =>
+    ({ definitionName, name: definitionName, protocol: 'torrent', privacy: 'public', language: 'en-US', indexerUrls, fields: [{ name: 'baseUrl' }], capabilities: { categories: [{ id: 3000 }] } })
+  const tried: string[] = []
+  const server = createServer(async (req, res) => {
+    let body = ''
+    for await (const part of req) body += part
+    if (req.url === '/v1/vpn/status') return res.end('{"status":"running"}')
+    if (req.method === 'POST' && req.url === '/api/v1/indexer') {
+      const url = JSON.parse(body).fields[0].value
+      tried.push(url)
+      res.statusCode = url === 'b' ? 201 : 400
+      return res.end('{}')
+    }
+    const lists: Record<string, unknown> = {
+      '/api/v1/indexer': [], '/api/v1/indexer/schema': [schema('one', 'a', 'b', 'c'), schema('two', 'd', 'e', 'f', 'g')],
+      '/api/v1/appprofile': [{ id: 1 }], '/api/v1/tag': [{ id: 1, label: 'vpn' }, { id: 2, label: 'flaresolverr' }],
+    }
+    res.end(JSON.stringify(lists[req.url!]))
+  })
+  servers.push(server)
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  process.env.PROWLARR_URL = process.env.GLUETUN_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  await indexers()
+  assert.deepEqual(tried.toSorted(), ['a', 'b', 'd', 'e', 'f'])
 })
 
 test('a failing step is reported and does not stop the others', async () => {

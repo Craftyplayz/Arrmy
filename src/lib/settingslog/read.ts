@@ -1,6 +1,7 @@
 // The settings of each app, as it gives them. Any failed or odd answer throws, so half a read never replaces a snapshot.
 import { arr, type ArrApp } from '../apps/arr.ts'
 import { bazarr } from '../apps/bazarr.ts'
+import { kapowarr } from '../apps/kapowarr.ts'
 import { mangarr } from '../apps/mangarr.ts'
 import { qbit } from '../apps/qbit.ts'
 import { sab } from '../apps/sabnzbd.ts'
@@ -39,6 +40,12 @@ export const READERS: Readers = {
     // when Prowlarr was last copied is no setting
     const { prowlarr_sync, ...settings } = object('mangarr', await api.get<Record<string, unknown>>('/settings'))
     return { settings, rootfolder: object('mangarr', await api.get('/rootfolders')) }
+  },
+  kapowarr: async () => {
+    const api = kapowarr()
+    const [settings, roots, indexers] = await Promise.all(['/settings', '/rootfolder', '/indexers'].map(async (path) => object('kapowarr', await api.get(path))))
+    // a root folder's size is the disk, not a setting
+    return { settings, rootfolder: (roots as { folder: string }[]).map((r) => r.folder), indexers }
   },
   sabnzbd: async () => {
     const { misc, servers, categories } = object('sabnzbd', (await sab<{ config: Record<string, unknown> }>('get_config')).config)

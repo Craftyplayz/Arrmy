@@ -2,8 +2,9 @@
 // For the apps it only ever adds: nothing that exists is rewritten, moved, deleted or re-owned.
 // The monitoring settings (CONFIG_DIR/monitoring, outside data/) are Arrmy's own and are rewritten on every run.
 import { createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
-import { chmodSync, chownSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, chownSync, closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { llSettings } from './lazylibrarian.mjs'
 
 const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -107,6 +108,28 @@ routes = [
 ]
 `
 
+// Kapowarr keeps its settings in SQLite, cannot be given an API key through its API, and starts with no login. So its database
+// is made here with only those rows; it adds everything else. A database that is there already skips Kapowarr's first-run
+// step (adding GetComics), which the Wiring does instead. Its hash: PBKDF2-HMAC-SHA256, 100000 rounds, padded base64url.
+export function kapowarrDb(path, environment, salt = randomBytes(32)) {
+  if (existsSync(path)) return false
+  const hash = (text) => pbkdf2Sync(text, salt, 100000, 32, 'sha256').toString('base64').replaceAll('+', '-').replaceAll('/', '_')
+  const rows = { api_key: environment.KAPOWARR_API_KEY, auth_salt: salt, auth_username: hash(environment.ADMIN_USERNAME), auth_password: hash(environment.ADMIN_PASSWORD) }
+  const part = `${path}.part` // renamed when whole: half a database would be kept forever
+  rmSync(part, { force: true })
+  const db = new DatabaseSync(part)
+  try {
+    db.exec('CREATE TABLE config(key VARCHAR(100) PRIMARY KEY, value BLOB)')
+    const insert = db.prepare('INSERT INTO config VALUES (?, ?)')
+    for (const row of Object.entries(rows)) insert.run(...row)
+  } finally {
+    db.close()
+  }
+  chmodSync(part, 0o600)
+  renameSync(part, path)
+  return true
+}
+
 /** Writes the file only if it isn't there; returns whether it did. */
 export function writeNew(path, content) {
   let fd
@@ -157,7 +180,7 @@ export function ensureDir(path, uid, gid) {
 }
 
 export function init(environment, { data = '/data', config = '/config' } = {}) {
-  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'MANGARR_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'LIDARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'LAZYLIBRARIAN_API_KEY', 'MANGARR_API_KEY', 'KAPOWARR_API_KEY', 'COMICVINE_API_KEY', 'QBIT_PASSWORD', 'ADMIN_USERNAME', 'ADMIN_PASSWORD', 'SESSION_SECRET']
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
@@ -168,9 +191,9 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
   const uid = Number(environment.PUID || 1000)
   const gid = Number(environment.PGID || 1000)
 
-  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'torrents/music', 'torrents/manga', 'usenet', 'media/movies', 'media/tv', 'media/music', 'media/books', 'media/audiobooks', 'media/comics/manga', 'media/comics/comics', 'media/podcasts', 'uploads']) ensureDir(join(data, dir), uid, gid)
+  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'torrents/music', 'torrents/manga', 'torrents/kapowarr', 'usenet', 'media/movies', 'media/tv', 'media/music', 'media/books', 'media/audiobooks', 'media/comics/manga', 'media/comics/comics', 'media/podcasts', 'uploads']) ensureDir(join(data, dir), uid, gid)
   // never plex or audiobookshelf: their data is kept as it is
-  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita', 'mangarr']) ensureDir(join(config, app), uid, gid)
+  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita', 'mangarr', 'kapowarr']) ensureDir(join(config, app), uid, gid)
 
   const files = {
     'radarr/config.xml': servarrConfig(environment.RADARR_API_KEY),
@@ -190,6 +213,11 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
     if (!writeNew(path, content)) continue
     chownSync(path, uid, gid)
     console.log(`wrote ${path}`)
+  }
+  const comics = join(config, 'kapowarr/Kapowarr.db')
+  if (kapowarrDb(comics, environment)) {
+    chownSync(comics, uid, gid)
+    console.log(`wrote ${comics}`)
   }
   monitoring(environment, config)
 }

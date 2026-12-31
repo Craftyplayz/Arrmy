@@ -61,17 +61,24 @@ export async function indexers(): Promise<void> {
     const appProfileId = (await api.get<{ id: number }[]>('/appprofile'))[0]?.id
     const tags = [await tagId('vpn'), await tagId('flaresolverr')]
     const add = async ({ presets, ...indexer }: Indexer) => {
-      try {
-        const fields = withFields(indexer.fields, indexer.fields.find((f) => f.name === 'baseUrl')?.value ? {} : { baseUrl: indexer.indexerUrls?.[0] })
-        await api.post('/indexer', { ...indexer, fields, enable: true, appProfileId, tags, priority: 25 })
-        count++
-      } catch (error) {
-        // 400 is Prowlarr saying the test failed, and a test that hangs past our timeout failed too: one slow site must
-        // not hold up the rest every 30 seconds. Anything else is Prowlarr's own trouble.
-        const failedTest = (error instanceof HttpError && error.status === 400) || /timeout/i.test((error as Error).message)
-        if (!failedTest) throw error
-        stamp(`indexer.failed.${indexer.definitionName}`)
+      // the site's own address first, then its mirrors: one can be blocked from the VPN while another is not
+      // shortcut: three addresses at most; raise it if an indexer only answers on a later one
+      const preset = indexer.fields.find((f) => f.name === 'baseUrl')?.value
+      const urls = [...new Set([preset, ...(indexer.indexerUrls ?? [])].filter(Boolean))].slice(0, 3)
+      for (const baseUrl of urls.length ? urls : [undefined]) {
+        try {
+          await api.post('/indexer', { ...indexer, fields: withFields(indexer.fields, { baseUrl }), enable: true, appProfileId, tags, priority: 25 })
+          count++
+          return
+        } catch (error) {
+          // 400 is Prowlarr saying the test failed, and a test that hangs past our timeout failed too: one slow site must
+          // not hold up the rest every 30 seconds. Anything else is Prowlarr's own trouble.
+          const rejected = error instanceof HttpError && error.status === 400
+          if (!rejected && !/timeout/i.test((error as Error).message)) throw error
+          if (!rejected) break // a mirror after a hang would cost another three minutes
+        }
       }
+      stamp(`indexer.failed.${indexer.definitionName}`)
     }
     for (let i = 0; i < todo.length; i += 3) await Promise.all(todo.slice(i, i + 3).map(add))
   }
