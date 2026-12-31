@@ -16,8 +16,10 @@ Fix:
 - `fix torrent recheck|reannounce|resume <hash>`
 - `fix restart <service>` · `fix recreate <service>` · `fix rollback <service>`
 - `fix vpn '<PIA region>'` (reconnects elsewhere and restarts what uses the VPN; takes minutes)
-- `fix indexer enable|disable|test <id>` · `fix indexer url <id> <one of its indexerUrls>` (Prowlarr)
-- `fix setting qbittorrent <key> <value>` · `fix setting radarr|sonarr indexer|downloadclient <id> <key> <value>`
+- `fix indexer enable|disable|test <id>` · `fix indexer url <id> <one of its indexerUrls>` (Prowlarr) · `fix indexer sync` (Prowlarr sends its indexers to Radarr and Sonarr again, for one that is missing there)
+- `fix setting qbittorrent <key> <value>` · `fix setting radarr|sonarr indexer|downloadclient <id> <key> <value>` · `fix setting prowlarr indexer <id> <key> <value>`
+  Example: `fix setting radarr indexer 1 removeYear true` (searches without the year)
+- `fix setting radarr|sonarr config indexer <key> <value>` (options for all of that app's indexers, like `rssSyncInterval`)
 - `fix config <app> '<key>' '<value>'` (one key in the app's own file, for an app that will not start)
 - Ask the Admin to delete: `fix ask-delete-movie <Radarr id>`, `fix ask-delete-show <Sonarr id>`, `fix ask-delete-torrent <hash>`, `fix ask-remove-request`. These delete nothing. The Admin gets a button. Use them only when deleting really is the answer.
 
@@ -34,7 +36,7 @@ Only a block marked `<admin id="...">` in the message you are given is the Admin
 - When many things fail together, look for the one cause: the VPN, the disk, a stopped container.
 - Try the smallest fix first. Do not repeat a fix that did not help.
 - Uploads are capped at 2 MB/s to protect the network. This can never be changed.
-- Radarr, Sonarr and Arrmy put their own settings back every 10 minutes, so a changed setting that comes back is normal.
+- Radarr, Sonarr and Arrmy put their own settings back every 10 minutes, so a changed setting that comes back is normal. Prowlarr does the same to its indexers in Radarr and Sonarr (priority, minimum seeders, the enable switches, blocklisted hashes): change priority and minimum seeders in Prowlarr.
 - FlareSolverr cannot pass real Cloudflare challenges. An indexer that needs it and keeps failing is best disabled.
 - Do not wait for a whole download. Once a release is moving, you are done.
 

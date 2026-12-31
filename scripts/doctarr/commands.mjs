@@ -22,9 +22,21 @@ export const QBIT_KEYS = {
 export function uploadGuard(key) {
   if (/up.*limit|limit.*up|upload|speed|scheduler|limit_(utp|tcp|lan)|ratelimit/i.test(key)) throw new Error('Refused: the upload cap and everything that affects it can never be changed')
 }
-const ARR_KEYS = {
-  indexer: { enable: bool, enableRss: bool, enableAutomaticSearch: bool, enableInteractiveSearch: bool, priority: /^([1-9]|[1-4]\d|50)$/, minimumSeeders: /^\d{1,2}$/ },
-  downloadclient: { enable: bool, priority: /^([1-9]|[1-4]\d|50)$/ },
+const range = (min, max) => ({ test: (text) => /^(0|[1-9]\d{0,5})$/.test(text) && Number(text) >= min && Number(text) <= max, toString: () => `a whole number from ${min} to ${max}` })
+// Not here on purpose: seed ratio and seed time (qBittorrent stops seeding at them), tags and redirect (they decide what
+// goes through the VPN), addresses, keys and logins. One app may lack a key the other has: setting() looks.
+const MEDIA_KEYS = {
+  indexer: {
+    enable: bool, enableRss: bool, enableAutomaticSearch: bool, enableInteractiveSearch: bool, priority: range(1, 50), minimumSeeders: range(0, 99),
+    removeYear: bool, animeStandardFormatSearch: bool, rejectBlocklistedTorrentHashesWhileGrabbing: bool, downloadClientId: range(0, 999),
+  },
+  downloadclient: { enable: bool, priority: range(1, 50) },
+  // maximumSize: the Wiring keeps it at 0 (no limit). rssSyncInterval: 0 would switch RSS off, and the apps refuse 1 to 9.
+  config: { minimumAge: range(0, 120), retention: range(0, 9999), maximumSize: range(0, 0), rssSyncInterval: range(10, 120), preferIndexerFlags: bool, availabilityDelay: range(0, 30) },
+}
+export const ARR_KEYS = {
+  radarr: MEDIA_KEYS, sonarr: MEDIA_KEYS,
+  prowlarr: { indexer: { enable: bool, priority: range(1, 50), 'torrentBaseSettings.appMinimumSeeders': range(1, 99) } },
 }
 const value = (text) => (/^(true|false|\d+)$/.test(text) ? JSON.parse(text) : text)
 
@@ -38,7 +50,7 @@ const oneOf = (text, list, what) => {
 }
 const allowed = (keys, key, text) => {
   if (!Object.hasOwn(keys, key)) throw new Error(`"${key}" cannot be changed. These can: ${Object.keys(keys).join(', ')}`)
-  if (!keys[key].test(text ?? '')) throw new Error(`"${text}" is not allowed for ${key}. It must match ${keys[key]}`)
+  if (!keys[key].test(text ?? '')) throw new Error(`"${text}" is not allowed for ${key}. It must be ${keys[key]}`)
 }
 
 /** Name and time of the newest finished backup, or null. */
@@ -97,7 +109,12 @@ export function commands({ apps, docker, ask, stack = '/stack', backupDir = '/ba
   }
 
   async function indexer(action, text, address) {
-    oneOf(action, ['enable', 'disable', 'test', 'url'], 'thing to do with an indexer')
+    oneOf(action, ['enable', 'disable', 'test', 'url', 'sync'], 'thing to do with an indexer')
+    if (action === 'sync') {
+      await arr('prowlarr', '/command', 'POST', { name: 'ApplicationIndexerSync' })
+      // Prowlarr reports the command as completed even when an app refused an indexer
+      return 'Prowlarr is sending its indexers to Radarr and Sonarr. Check with get radarr /indexer in a minute; if one is still missing, get logs prowlarr says why'
+    }
     const current = await arr('prowlarr', `/indexer/${id(text)}`)
     if (action === 'test') {
       await arr('prowlarr', '/indexer/test', 'POST', current, 180_000)
@@ -124,19 +141,23 @@ export function commands({ apps, docker, ask, stack = '/stack', backupDir = '/ba
       await qbit('/app/setPreferences', { json: JSON.stringify({ [key]: value(text) }) })
       return `qbittorrent ${key}: ${before} -> ${text}`
     }
-    oneOf(app, ['radarr', 'sonarr'], 'app with settings here (Prowlarr: fix indexer)')
-    const [kind, number, key, text, ...more] = words
-    if (more.length) throw new Error('Usage: fix setting <radarr|sonarr> <indexer|downloadclient> <id> <key> <value>')
-    oneOf(kind, Object.keys(ARR_KEYS), 'kind of setting')
-    allowed(ARR_KEYS[kind], key, text)
-    const current = await arr(app, `/${kind}/${id(number)}`)
-    const field = current.fields?.find((f) => f.name === key)
-    if (!field && !(key in current)) throw new Error(`${current.name} has no ${key}`)
-    const before = field ? field.value : current[key]
-    if (field) field.value = value(text)
-    else current[key] = value(text)
-    await arr(app, `/${kind}/${current.id}`, 'PUT', current, 180_000)
-    return `${app} ${current.name} ${key}: ${before} -> ${text}`
+    oneOf(app, Object.keys(ARR_KEYS), 'app with settings here')
+    const [kind, which, key, text, ...more] = words
+    if (more.length) throw new Error('Usage: fix setting <radarr|sonarr|prowlarr> <indexer|downloadclient> <id> <key> <value>, or fix setting <radarr|sonarr> config indexer <key> <value>')
+    const keys = ARR_KEYS[app][oneOf(kind, Object.keys(ARR_KEYS[app]), 'kind of setting')]
+    uploadGuard(key ?? '')
+    allowed(keys, key, text)
+    const config = kind === 'config'
+    const current = await arr(app, `/${kind}/${config ? oneOf(which, ['indexer'], 'group of settings') : id(which)}`)
+    const name = config ? 'indexer options' : current.name
+    const fieldOf = (k) => current.fields?.find((f) => f.name === k)
+    const has = (k) => Object.hasOwn(current, k) || Boolean(fieldOf(k))
+    if (!has(key)) throw new Error(`${app} ${name} has no ${key}. These can be changed: ${Object.keys(keys).filter(has).join(', ')}`)
+    const [holder, at] = Object.hasOwn(current, key) ? [current, key] : [fieldOf(key), 'value']
+    const before = holder[at]
+    holder[at] = value(text)
+    await arr(app, `/${kind}/${config ? 'indexer/' : ''}${current.id}`, 'PUT', current, 180_000)
+    return `${app} ${name} ${key}: ${before} -> ${text}`
   }
 
   const GET = {

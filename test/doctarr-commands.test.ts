@@ -286,7 +286,8 @@ async function setup() {
     if (path.endsWith('/transfer/info')) return { connection_status: 'connected' }
     if (path.endsWith('/app/preferences')) return prefs
     if (path.endsWith('/torrents/info')) return query.get('hashes') === HASH ? [{ name: 'T', state: 'stalledDL', progress: 0.5 }] : []
-    if (/\/(indexer|downloadclient)\/1$/.test(path) && method === 'GET') return { id: 1, name: 'I', enable: true, priority: 25, indexerUrls: ['https://a/', 'https://b/'], fields: [{ name: 'baseUrl', value: 'https://a/' }, { name: 'host', value: 'gluetun' }, { name: 'minimumSeeders', value: 1 }] }
+    if (/\/(indexer|downloadclient)\/1$/.test(path) && method === 'GET') return { id: 1, name: 'I', enable: true, priority: 25, indexerUrls: ['https://a/', 'https://b/'], tags: [1, 2], fields: [{ name: 'baseUrl', value: 'https://a/' }, { name: 'host', value: 'gluetun' }, { name: 'apiKey', value: '********' }, { name: 'minimumSeeders', value: 1 }, { name: 'torrentBaseSettings.appMinimumSeeders' }, { name: 'seedCriteria.seedRatio' }, { name: 'removeYear', value: false }] }
+    if (path.endsWith('/config/indexer') && method === 'GET') return { id: 1, minimumAge: 0, maximumSize: 0, retention: 0, rssSyncInterval: 30 }
     if (path === '/v1/vpn/settings' && method === 'GET') return { provider: { server_selection: { regions: ['CA Toronto'] } } }
     void body
     return method === 'PUT' ? {} : ''
@@ -325,7 +326,7 @@ test('fix checks its words', async () => {
     [['restart', 'doctarr'], /may touch/], [['recreate', 'docker-control'], /may touch/], [['restart', 'portainer'], /may touch/], [['recreate', 'audiobookshelf'], /protected/],
     [['torrent', 'delete', HASH], /not a thing/], [['torrent', 'recheck', 'all'], /full hash/], [['torrent', 'recheck', 'b'.repeat(40)], /no torrent/],
     [['setting', 'radarr', 'config/host', '1', 'authenticationMethod', 'none'], /not a kind/], [['setting', 'radarr', 'downloadclient', '1', 'host', 'evil.net'], /cannot be changed/],
-    [['setting', 'radarr', 'indexer', '1/../../config/host', 'enable', 'false'], /not a number/], [['setting', 'prowlarr', 'indexer', '1', 'enable', 'false'], /not a app/],
+    [['setting', 'radarr', 'indexer', '1/../../config/host', 'enable', 'false'], /not a number/], [['setting', 'bazarr', 'indexer', '1', 'enable', 'false'], /not a app/],
     [['setting', 'radarr', 'indexer', '1', 'constructor', 'x'], /cannot be changed/], [['indexer', 'url', '1', 'https://evil.net/'], /not a known address/], [['indexer', 'delete', '1'], /not a thing/],
     [['vpn', 'Narnia'], /not a PIA region/], [['config', 'radarr', 'AuthenticationMethod', 'None'], /cannot be changed/], [['config', 'plex', 'x', 'y'], /No config file/], [['config', 'radarr', 'LogLevel', 'x</LogLevel>'], /not allowed/],
     [['grab', 'four'], /not a number/], [['delete-movie', '1'], /Unknown/], [['__proto__'], /Unknown/], [['ask-delete-movie', '1 OR 1'], /not a number/],
@@ -348,6 +349,35 @@ test('fix checks its words', async () => {
   await fix('grab', '4')
   assert.deepEqual(asked, [['ask', { action: 'movie', target: '7' }], ['grab', { number: 4 }]])
   await assert.rejects(does.get(['nonsense']), /Unknown/)
+})
+
+test('fix setting: only listed keys the thing has, and the rest goes back as it was', async () => {
+  const { fix, writes } = await setup()
+  const refused: [string, RegExp][] = [
+    ['radarr indexer 1 removeYear yes', /not allowed/], ['radarr indexer 1 minimumSeeders 100', /whole number from 0 to 99/], ['radarr indexer 1 minimumSeeders 08', /not allowed/], ['radarr indexer 1 priority 0', /not allowed/],
+    ['radarr indexer 1 animeStandardFormatSearch true', /has no animeStandardFormatSearch\. These can be changed: enable, priority, minimumSeeders, removeYear$/],
+    ['radarr config indexer rssSyncInterval 0', /from 10 to 120/], ['radarr config indexer maximumSize 5', /not allowed/], ['sonarr config indexer availabilityDelay 1', /has no availabilityDelay/],
+    ['radarr config host minimumAge 1', /not a group/], ['radarr config mediamanagement recycleBin x', /cannot be changed/], ['radarr config indexer whitelistedHardcodedSubs x', /cannot be changed/],
+    ['prowlarr config indexer minimumAge 1', /not a kind/], ['prowlarr downloadclient 1 enable true', /not a kind/], ['radarr indexer 1 up_limit 0', /upload cap/], ['prowlarr indexer 1 uploadSpeed 0', /upload cap/],
+  ]
+  for (const app of ['radarr', 'sonarr', 'prowlarr'])
+    for (const key of ['tags', 'baseUrl', 'apiKey', 'cookie', 'username', 'password', 'host', 'port', 'redirect', 'authenticationMethod', 'seedCriteria.seedRatio', 'seedCriteria.seedTime', 'torrentBaseSettings.seedRatio', 'fields', 'id', '__proto__'])
+      refused.push([`${app} indexer 1 ${key} 1`, /cannot be changed/])
+  for (const [words, why] of refused) await assert.rejects(fix('setting', ...words.split(' ')), why, words)
+  assert.deepEqual(writes(), [])
+
+  assert.match(await fix('setting', 'radarr', 'indexer', '1', 'removeYear', 'true'), /removeYear: false -> true/)
+  await fix('setting', 'prowlarr', 'indexer', '1', 'torrentBaseSettings.appMinimumSeeders', '2')
+  await fix('setting', 'sonarr', 'config', 'indexer', 'rssSyncInterval', '15')
+  await fix('indexer', 'sync')
+  const indexer = (seeders: object, removeYear: boolean) => JSON.stringify({ id: 1, name: 'I', enable: true, priority: 25, indexerUrls: ['https://a/', 'https://b/'], tags: [1, 2], fields: [{ name: 'baseUrl', value: 'https://a/' }, { name: 'host', value: 'gluetun' }, { name: 'apiKey', value: '********' },
+    { name: 'minimumSeeders', value: 1 }, { name: 'torrentBaseSettings.appMinimumSeeders', ...seeders }, { name: 'seedCriteria.seedRatio' }, { name: 'removeYear', value: removeYear }] })
+  assert.deepEqual(writes(), [
+    `PUT /api/v3/indexer/1 ${indexer({}, true)}`,
+    `PUT /api/v1/indexer/1 ${indexer({ value: 2 }, false)}`,
+    'PUT /api/v3/config/indexer/1 {"id":1,"minimumAge":0,"maximumSize":0,"retention":0,"rssSyncInterval":15}',
+    'POST /api/v1/command {"name":"ApplicationIndexerSync"}',
+  ])
 })
 
 test('the VPN moves, and what shares its network restarts', async () => {
