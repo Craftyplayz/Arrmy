@@ -10,9 +10,9 @@ const HOUR = 60 * MINUTE
 /** Claude Code's own names: its fastest model first, then the strongest one every plan includes. */
 export const MODELS = ['haiku', 'opus'] as const
 export const MAX_TRIES = 3
-export const DAILY_RUNS = 20
+export const DAILY_RUNS = 100
 /** Of the daily runs, how many can go to Requests: many hopeless ones must not leave none for the stack itself. */
-export const DAILY_REQUEST_RUNS = 12
+export const DAILY_REQUEST_RUNS = 60
 export const DAILY_REPLIES = 30
 /** After a run, how long its fix gets to show before the next try. */
 export const SETTLE = 5 * MINUTE

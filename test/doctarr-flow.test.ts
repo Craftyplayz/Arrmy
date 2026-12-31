@@ -139,7 +139,7 @@ test('from Problem to thread to the Admin\'s click', async () => {
   assert.deepEqual(runs.map((r) => r.solved), [false, false, false])
   assert.deepEqual(runs[0]!.steps.map((s) => [s.kind, s.ok]), [['get', true], ['fix', false], ['fix', false], ['denied', false]])
   assert.doesNotMatch(JSON.stringify(runs), /radarr-secret-key/)
-  assert.deepEqual(doctarrBudget(), { today: 3, dailyLimit: 20, running: null })
+  assert.deepEqual(doctarrBudget(), { today: 3, dailyLimit: 100, running: null })
 
   assert.equal(discord.threads.length, 1)
   assert.equal(discord.channels[0].permission_overwrites[0].deny, '1024', 'the channel is not for Requesters')
@@ -291,12 +291,12 @@ test('a failed update goes to the Admin when it was undone, and to the Doctarr w
   await assert.rejects(doctor.arrmy('update', { service: 'audiobookshelf', ok: false }), /No such service/)
 })
 
-test('20 investigations a day, then the Admin; and one run at a time', async () => {
-  while (doctarrBudget().today < 20) db().prepare("INSERT INTO doctarr_runs (problem_id, kind, model, started_at, ended_at, solved) VALUES (0, 'investigation', 'haiku', ?, 1, 0)").run(Date.now())
+test('100 investigations a day, then the Admin; and one run at a time', async () => {
+  while (doctarrBudget().today < 100) db().prepare("INSERT INTO doctarr_runs (problem_id, kind, model, started_at, ended_at, solved) VALUES (0, 'investigation', 'haiku', ?, 1, 0)").run(Date.now())
   openProblem('vpn', 'qBittorrent has no connection', null)
   assert.equal(await doctor.next(), false)
   await tick()
-  assert.match(discord.posts.findLast((p) => p.content.includes('no connection')).content, /today's 20 investigations/)
+  assert.match(discord.posts.findLast((p) => p.content.includes('no connection')).content, /today's 100 investigations/)
   startRun(1, 'reply', 'opus')
   assert.throws(() => startRun(2, 'reply', 'opus'), /UNIQUE/)
   await doctor.arrmy('job') // the Doctarr asks for work, so that run was cut off

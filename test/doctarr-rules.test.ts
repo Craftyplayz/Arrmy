@@ -8,7 +8,7 @@ import {
 const now = Date.parse('2027-01-01T12:00:00Z')
 const facts = (over: Partial<Facts> = {}): Facts => ({ kind: 'app:radarr', tries: 0, lastEndedAt: null, runsToday: 0, requestRunsToday: 0, aboutRequest: false, asking: false, moving: false, putBack: false, silent: false, now, ...over })
 
-test('budget: fastest model, then the strongest, 3 tries, 20 a day', () => {
+test('budget: fastest model, then the strongest, 3 tries, 100 a day', () => {
   const later = now - SETTLE
   assert.deepEqual(decide(facts()), { model: 'haiku' })
   assert.deepEqual(decide(facts({ tries: 1, lastEndedAt: later })), { model: 'opus' })
@@ -16,9 +16,9 @@ test('budget: fastest model, then the strongest, 3 tries, 20 a day', () => {
   assert.deepEqual(decide(facts({ tries: 3, lastEndedAt: later })), { giveUp: 'It tried 3 times.' })
   assert.equal(decide(facts({ tries: 1, lastEndedAt: later + 1 })), 'wait', 'a fix gets time to show')
   assert.deepEqual(decide(facts({ runsToday: DAILY_RUNS - 1 })), { model: 'haiku' })
-  assert.match((decide(facts({ runsToday: DAILY_RUNS })) as any).giveUp, /20 investigations/)
+  assert.match((decide(facts({ runsToday: DAILY_RUNS })) as any).giveUp, /100 investigations/)
   const spent = { runsToday: DAILY_REQUEST_RUNS, requestRunsToday: DAILY_REQUEST_RUNS }
-  assert.match((decide(facts({ ...spent, aboutRequest: true })) as any).giveUp, /12 investigations for Requests/)
+  assert.match((decide(facts({ ...spent, aboutRequest: true })) as any).giveUp, /60 investigations for Requests/)
   assert.deepEqual(decide(facts(spent)), { model: 'haiku' }, 'the stack itself still gets its share')
   assert.match((decide(facts({ silent: true })) as any).giveUp, /not running/)
   assert.match((decide(facts({ tries: 1, asking: true, lastEndedAt: now })) as any).giveUp, /your decision/)
