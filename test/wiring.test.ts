@@ -50,7 +50,7 @@ async function serve(handle: (call: Call) => unknown, calls: Call[]): Promise<st
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
 
-test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second run writes nothing', async () => {
+test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, localhost needs the login, and a second run writes nothing', async () => {
   const calls: Call[] = []
   let prefs: Record<string, unknown> = {}
   let categories: Record<string, { savePath: string }> = {}
@@ -66,11 +66,12 @@ test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second r
 
   const MB = 1024 * 1024
   for (const [before, expected] of [[0, 2 * MB], [MB, MB], [5 * MB, 2 * MB]] as const) {
-    prefs = { up_limit: before, alt_up_limit: before }
+    prefs = { up_limit: before, alt_up_limit: before, bypass_local_auth: true, bypass_auth_subnet_whitelist_enabled: true }
     await qbittorrent()
     assert.deepEqual([prefs.up_limit, prefs.alt_up_limit], [expected, expected], `from ${before}`)
   }
   assert.equal(prefs.max_ratio_enabled, false)
+  assert.deepEqual([prefs.bypass_local_auth, prefs.bypass_auth_subnet_whitelist_enabled], [false, false])
   assert.equal(prefs.auto_tmm_enabled, true)
   assert.deepEqual(categories, { manga: { savePath: '/data/torrents/manga' }, movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' }, music: { savePath: '/data/torrents/music' } })
   // an older books category keeps its folder: changing it would move the torrents seeding there

@@ -115,11 +115,28 @@ services:
       HTTPPROXY: "on" # gluetun:8888, inside the stack only: Prowlarr's indexer traffic goes through the VPN
       # control server (gluetun:8000, inside the stack only); init writes the key file
       HTTP_CONTROL_SERVER_AUTH_CONFIG_FILEPATH: /gluetun/auth/config.toml
-      # From the gluetun wiki: hands qBittorrent the forwarded port and binds it to the VPN interface.
-      VPN_PORT_FORWARDING_UP_COMMAND: >-
-        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":{{PORT}},\"current_network_interface\":\"{{VPN_INTERFACE}}\",\"random_port\":false,\"upnp\":false}" http://127.0.0.1:8080/api/v2/app/setPreferences'
-      VPN_PORT_FORWARDING_DOWN_COMMAND: >-
-        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data "json={\"listen_port\":0,\"current_network_interface\":\"lo\"}" http://127.0.0.1:8080/api/v2/app/setPreferences'
+      # Hands qBittorrent the forwarded port and binds it to the VPN interface. qBittorrent asks for its login on localhost too,
+      # since everything in this network counts as localhost. The password is sent as %xx, so any character works. wget is
+      # GNU wget, which gluetun's image installs. The port is $$1 and the interface $$2.
+      QBIT_PASSWORD: ${QBIT_PASSWORD}
+      QBIT_SET_PORT: |
+        umask 077
+        api=http://127.0.0.1:8080/api/v2
+        { printf 'username=admin&password='; printf %s "$$QBIT_PASSWORD" | od -An -v -tx1 | tr -d ' \n' | sed 's/../%&/g'; } > /tmp/qbit-login
+        if ! wget -nv -O /dev/null --retry-connrefused --save-cookies /tmp/qbit-cookie --keep-session-cookies --post-file /tmp/qbit-login $$api/auth/login; then
+          echo "FAILED: could not log in to qBittorrent, so its listen port was not set to $$1" >&2
+          code=1
+        elif ! wget -nv -O /dev/null --load-cookies /tmp/qbit-cookie --post-data "json={\"listen_port\":$$1,\"current_network_interface\":\"$$2\",\"random_port\":false,\"upnp\":false}" $$api/app/setPreferences; then
+          echo "FAILED: qBittorrent did not take the listen port $$1" >&2
+          code=1
+        else
+          echo "qBittorrent's listen port is set to $$1 on $$2"
+          code=0
+        fi
+        rm -f /tmp/qbit-login /tmp/qbit-cookie
+        exit $$code
+      VPN_PORT_FORWARDING_UP_COMMAND: /bin/sh -c 'eval "$$QBIT_SET_PORT"' sh {{PORT}} {{VPN_INTERFACE}}
+      VPN_PORT_FORWARDING_DOWN_COMMAND: /bin/sh -c 'eval "$$QBIT_SET_PORT"' sh 0 lo
     volumes:
       - ${CONFIG_DIR:?}/gluetun:/gluetun
       - ${CONFIG_DIR:?}/gluetun/iptables:/iptables:ro # the firewall rules that lock Suwayomi in; init writes them
@@ -261,7 +278,7 @@ services:
     security_opt: [no-new-privileges:true]
     read_only: true
     tmpfs:
-      - /tmp:size=512m,mode=1777
+      - /tmp:size=512m,mode=1777,exec # its native libraries are unpacked here and loaded
     mem_limit: 1536m
     memswap_limit: 1536m
     pids_limit: 512

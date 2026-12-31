@@ -23,7 +23,7 @@ export function qbitPasswordHash(password, salt = randomBytes(16)) {
 }
 
 // GlobalUPSpeedLimit is in KiB/s. 2048 protects everyone else on the network: never raise it.
-// LocalHostAuth=false lets gluetun (same network) hand over the forwarded port.
+// LocalHostAuth=true: every app in gluetun's network, and its proxy, counts as localhost. The Wiring keeps it so.
 export const qbitConf = (password, salt) => `[BitTorrent]
 Session\\DefaultSavePath=/data/torrents
 Session\\GlobalUPSpeedLimit=2048
@@ -45,7 +45,7 @@ WebUI\\Address=*
 WebUI\\ServerDomains=*
 WebUI\\HostHeaderValidation=false
 WebUI\\Port=8080
-WebUI\\LocalHostAuth=false
+WebUI\\LocalHostAuth=true
 WebUI\\Username=admin
 WebUI\\Password_PBKDF2="${qbitPasswordHash(password, salt)}"
 `
@@ -111,8 +111,8 @@ routes = [
 /** Suwayomi's own user, which nothing else runs as: the firewall below tells its traffic from its neighbours' by it. */
 export const SUWAYOMI_UID = 4567
 
-// gluetun runs these after its own rules. Suwayomi runs other people's code beside qBittorrent, which asks for no login on
-// localhost and can write to all of /data. So it may go out through the VPN, ask gluetun's DNS and answer on its own port, and
+// gluetun runs these after its own rules. Suwayomi runs other people's code beside qBittorrent, which can write to all of
+// /data. So it may go out through the VPN, ask gluetun's DNS and answer on its own port, and
 // nothing else: no neighbour, no other container, nothing on the home network. Each -I goes on top, so read from the bottom up.
 // Answers count only from its own port, or it could take a restarting neighbour's port and be sent that one's password.
 // gluetun does not start when a rule fails.

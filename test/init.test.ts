@@ -18,10 +18,10 @@ keys.SUWAYOMI_PASSWORD = 'b'.repeat(32)
 keys.KAPOWARR_API_KEY = 'KAPOWARR_API_KEY-value'
 keys.COMICVINE_API_KEY = 'COMICVINE_API_KEY-value'
 
-test('qBittorrent: 2 MB/s cap, seeds forever, VPN only, correct password hash', () => {
+test('qBittorrent: 2 MB/s cap, seeds forever, VPN only, a login from localhost too, correct password hash', () => {
   const conf = qbitConf('secret', Buffer.alloc(16, 1))
   const lines = conf.split('\n')
-  for (const line of ['Session\\GlobalUPSpeedLimit=2048', 'Session\\GlobalMaxRatio=-1', 'Session\\GlobalMaxSeedingMinutes=-1', 'Session\\Interface=tun0', 'Session\\DefaultSavePath=/data/torrents'])
+  for (const line of ['Session\\GlobalUPSpeedLimit=2048', 'Session\\GlobalMaxRatio=-1', 'Session\\GlobalMaxSeedingMinutes=-1', 'Session\\Interface=tun0', 'Session\\DefaultSavePath=/data/torrents', 'WebUI\\LocalHostAuth=true'])
     assert.ok(lines.includes(line), line)
   const [, salt, hash] = conf.match(/^WebUI\\Password_PBKDF2="@ByteArray\((.+):(.+)\)"$/m)!
   assert.equal(Buffer.from(salt, 'base64').length, 16)
@@ -100,6 +100,19 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   assert.equal(existsSync(join(dirs.config, 'plex')), false)
   assert.equal(existsSync(join(dirs.config, 'audiobookshelf')), false)
   rmSync(root, { recursive: true })
+})
+
+test('gluetun logs in to qBittorrent before it hands over the port, and says so when it cannot', () => {
+  const compose = readFileSync(join(import.meta.dirname, '../docker-compose.yml'), 'utf8').replaceAll('\r', '')
+  const service = /^  gluetun:\n(?:(?:    .*)?\n)*/m.exec(compose)![0]
+  assert.match(service, /UP_COMMAND: \/bin\/sh -c 'eval "\$\$QBIT_SET_PORT"' sh \{\{PORT\}\} \{\{VPN_INTERFACE\}\}\n/)
+  assert.match(service, /DOWN_COMMAND: \/bin\/sh -c 'eval "\$\$QBIT_SET_PORT"' sh 0 lo\n/)
+  const script = /QBIT_SET_PORT: \|\n((?: {8}.*\n)+)/.exec(service)![1]!
+  assert.ok(script.indexOf('/auth/login') > 0 && script.indexOf('/auth/login') < script.indexOf('/app/setPreferences'))
+  assert.equal(script.match(/echo "FAILED.*>&2\n +code=1/g)!.length, 2)
+  // gluetun logs its settings, so the commands must hold the variable's name and never the password
+  assert.equal(service.match(/(?<!\$)\$\{QBIT_PASSWORD\}/g)!.length, 1)
+  assert.ok(!script.replaceAll('$$', '').includes('$'), 'Compose must leave every $ to the shell')
 })
 
 test('Suwayomi, which runs other people\'s code, is locked in', () => {

@@ -13,7 +13,8 @@ export async function qbittorrent(): Promise<void> {
   }
   // automatic management is what makes a category's folder apply; no limits means seeding forever
   // host header validation refuses every browser: the port outside Docker is never qBittorrent's own 8080
-  const wanted = { web_ui_host_header_validation_enabled: false, auto_tmm_enabled: true, max_ratio_enabled: false, max_seeding_time_enabled: false, max_inactive_seeding_time_enabled: false }
+  // the login also from localhost, which is every app in gluetun's network and whoever uses its proxy
+  const wanted = { bypass_local_auth: false, bypass_auth_subnet_whitelist_enabled: false, web_ui_host_header_validation_enabled: false, auto_tmm_enabled: true, max_ratio_enabled: false, max_seeding_time_enabled: false, max_inactive_seeding_time_enabled: false }
   for (const [key, value] of Object.entries(wanted)) if (prefs[key] !== value) change[key] = value
   if (Object.keys(change).length) await qbit.post('/app/setPreferences', { json: JSON.stringify(change) })
 
