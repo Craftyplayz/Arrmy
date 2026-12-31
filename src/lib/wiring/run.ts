@@ -10,6 +10,7 @@ import { results } from './status.ts'
 
 // qBittorrent first, for the upload cap; indexers last, because testing them takes minutes
 const STEPS: [string, () => Promise<void>][] = [
+  ['kavita', kavita], // first: until its Admin account exists, anyone on the network can claim it
   ['qbittorrent', qbittorrent],
   ['radarr login', () => arrLogin('radarr')],
   ['sonarr login', () => arrLogin('sonarr')],
@@ -19,7 +20,6 @@ const STEPS: [string, () => Promise<void>][] = [
   ['sonarr', () => mediaArr('sonarr')],
   ['bazarr', bazarrWiring],
   ['lazylibrarian', lazylibrarian],
-  ['kavita', kavita],
   ['prowlarr', prowlarr],
   ['indexers', indexers],
 ]

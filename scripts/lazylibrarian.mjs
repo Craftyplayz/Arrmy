@@ -17,6 +17,7 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     imp_rename: '0',
     imp_ebookopf: '0',
     imp_autoadd: '',
+    imp_autoadd_bookonly: '1', // despite its name, this is what stops an .opf being written beside every book
     blocklist_timer: '60', // seconds a source is skipped after an error; the default is an hour
   },
   API: { book_api: 'OpenLibrary', ol_api: '1' },
@@ -30,6 +31,7 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     audiobook_dest_folder: '$Author/{$SerName/}$Title',
     audiobook_dest_file: '', // any value makes it rename the audio files in the book's folder after an import
     del_completed: '0',
+    one_format: '1', // of a download with epub, mobi and pdf files of one book: only the first kind in LazyLibrarian's list (epub) is kept
   },
   Postprocess: { del_downloadfailed: '0' }, // LazyLibrarian spells this section with a small p
   TORRENT: { tor_downloader_qbittorrent: '1', keep_seeding: '1' },
