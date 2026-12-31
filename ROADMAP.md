@@ -25,14 +25,22 @@ The rebuild of Arrmy, stage by stage. The brief is `REBUILD_PROMPT.md`; the old 
 | Wiring and quality rules | Radarr, Sonarr, Prowlarr, qBittorrent, Bazarr and SABnzbd (off) connected through their APIs; the resolution and language rules | Built. Unit. **Live (2026-12-31):** every step against the real apps, 13 indexers, the upload cap, a first grab scored as the rules intend. Not yet live: Usenet (no provider), an upgrade of an existing file. |
 | Requests | Search, request, live status, Request Log, dead and stuck releases, the Stuck list, and the Search, Requests, Request and Admin pages | Built. Unit, Local. **Live (2026-12-31):** search, a movie Request, live status, the Request Log, "Try another release", and the automatic swap of a release with no file list. Not yet live: a finished import into Plex, a TV Request, Remove, a Stuck Request. |
 | The Doctarr | Its container, the Docker socket proxy, permissions and prompt, budget, and the Discord thread with replies, the numbered release list and Go ahead | Built, both security reviews' fixes in. Unit, Local. **Live (2026-12-31):** its confinement in the built image, and a real investigation that restarted a stopped Bazarr through `docker-control`. Not yet live: the Discord thread, replies and Go ahead, a VPN region change, a Request Problem. |
-| The reset | Whole config folder backed up, the wipe list shown to the Admin, then every app reinstalled empty except Plex and Audiobookshelf | Waiting for the Admin's yes on the wipe list |
+| The reset | Whole config folder backed up, the wipe list shown to the Admin, then every app reinstalled empty except Plex and Audiobookshelf | Done, Live (2026-12-31). Backup of the old config: `/home/crafty/backups/arrmy-config-2026-12-31-before-rebuild/`; the old app folders: `/home/crafty/backups/arrmy-old-2026-12-31/` |
 
-Decided for the reset (2026-12-31): Tautulli's data is wiped; qBittorrent keeps its current torrents seeding, unless that ever stands in the way of renaming and organising, which comes first.
+Decided for the reset (2026-12-31): Tautulli's data is wiped; qBittorrent keeps its current torrents seeding, unless that ever stands in the way of renaming and organising, which comes first. Tautulli is back in the stack at the Admin's wish, empty, with the Admin's login. On the Admin's word, every movie and show, their downloads and torrents, and the unfinished book torrents were then deleted (716 GB); Plex's own settings were kept.
 
-## Later stages
+## Stage 2, built and on the server (2026-12-31)
 
-2. Grafana, Prometheus, Loki, the logs, backups and nightly updates.
-3. Reorganising the existing media.
+| Piece | State |
+|---|---|
+| Prometheus, Loki, Grafana, the log shipper and the exporters | Unit (Arrmy's metrics, the dashboards' metric names). **Live:** all six scrape targets up, 24 services' logs named in Loki, six dashboards loaded, Grafana refuses visitors without a login. Not yet live: `grafana.<domain>` in the tunnel; per-indexer and queue panels with real traffic. |
+| The settings-change log | Unit. On the Admin page. Live check running. |
+| Nightly backup | **Live:** archives written; a restore tried (README). |
+| Nightly updates with rollback | Unit. **Live on Tautulli:** update, rollback, the skip of a known bad image, and the refusals for Audiobookshelf and Arrmy's own containers. Not yet live: a whole night's run, a failed start put back by itself, its report in Discord. |
+
+Defaults chosen: Prometheus keeps 30 days, Loki 14; updates at 04:30 server time, after the 04:00 backup.
+
+3. Reorganising the existing media: nothing left to do for movies and TV, which were deleted. Audiobooks, ebooks and podcasts are reorganised in stage 4, by the Admin's decision.
 4. Audiobooks (with Editions), ebooks and podcasts, with Kavita and the shared accounts.
 5. Music.
 6. Comics and manga. Before it: check Kapowarr and Mangarr are still maintained.
