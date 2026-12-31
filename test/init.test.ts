@@ -41,6 +41,7 @@ test('init: a missing secret writes nothing; a second run changes nothing; Plex 
   const root = mkdtempSync(join(tmpdir(), 'arrmy-'))
   const dirs = { data: join(root, 'data'), config: join(root, 'config') }
   assert.throws(() => init({ ...keys, SONARR_API_KEY: '' }, dirs), /SONARR_API_KEY/)
+  assert.throws(() => init({ ...keys, ADMIN_PASSWORD: 'a"\n[PMS]' }, dirs), /double quote/)
   assert.equal(existsSync(dirs.config), false)
   init(keys, dirs)
   const conf = () => readFileSync(join(dirs.config, 'qbittorrent/qBittorrent/qBittorrent.conf'), 'utf8')

@@ -125,6 +125,8 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
   const missing = need.filter((name) => !environment[name])
   // an empty key written now would never be fixed, so write nothing at all
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
+  // they go into Tautulli's config.ini between quotes: a quote or a line break would write other settings
+  if (/["\r\n]/.test(environment.ADMIN_USERNAME + environment.ADMIN_PASSWORD)) throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD cannot hold a double quote or a line break')
   const uid = Number(environment.PUID || 1000)
   const gid = Number(environment.PGID || 1000)
 
