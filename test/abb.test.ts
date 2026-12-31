@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, test } from 'node:test'
-import { abbToken } from '../scripts/lazylibrarian.mjs'
-import { startAbbRelay, upstreamPath } from '../src/lib/abb/relay.ts'
+import { abbToken, libgenToken } from '../scripts/lazylibrarian.mjs'
+import { type Site, startAbbRelay, upstreamPath } from '../src/lib/abb/relay.ts'
 
 process.env.SESSION_SECRET = 's'
 const token = abbToken('s')
@@ -23,6 +23,9 @@ test('relay: passes a page through the proxy as a browser, and nothing else', as
     if (req.url === '/away/') return void res.writeHead(302, { Location: 'https://evil.example/' }).end()
     if (req.url === '/moved') return void res.writeHead(301, { Location: '/abss/book/' }).end()
     if (req.url === '/huge/') return void res.end(Buffer.alloc(6 * 1024 * 1024))
+    if (req.url === '/get.php?md5=a') return void res.writeHead(307, { Location: 'https://cdn3.booksdl.lc/get.php?md5=a&key=K' }).end()
+    if (req.url === '/get.php?md5=b') return void res.writeHead(307, { Location: 'https://cdn3.evil.example/get.php?md5=b' }).end()
+    if (req.headers.host === 'cdn3.booksdl.lc') return void res.writeHead(200, { 'Content-Type': 'application/epub+zip', 'Content-Disposition': 'attachment; filename="b.epub"' }).end(Buffer.alloc(6 * 1024 * 1024, 'P'))
     res.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>page</p>')
   })
   const proxy = createServer().on('connect', (req, socket) => {
@@ -31,13 +34,20 @@ test('relay: passes a page through the proxy as a browser, and nothing else', as
     site.emit('connection', socket)
   })
   await new Promise<void>((ok) => proxy.listen(0, '127.0.0.1', ok))
-  const relay = startAbbRelay(0, () => ({ host: 'abb.example', proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`, secure: (s) => s }))
+  const via = { proxy: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`, secure: (s: any) => s }
+  const sites = (): Record<string, Site> => ({
+    abb: { name: 'AudioBook Bay', token: abbToken, upstream: { host: 'abb.example', ...via } },
+    libgen: { name: 'LibGen', token: libgenToken, upstream: { host: 'libgen.example', alsoTo: /^[a-z0-9-]+\.booksdl\.[a-z]+$/, maxBytes: 10 * 1024 * 1024, ...via } },
+  })
+  const relay = startAbbRelay(0, sites)
   await new Promise((ok) => relay.once('listening', ok))
   after(() => { relay.close(); proxy.close(); proxy.closeAllConnections() })
+  let disposition: string | undefined
   const ask = (path: string, method = 'GET', headers: Record<string, string> = {}) =>
     new Promise<[number, string]>((ok, fail) => {
       request({ port: (relay.address() as AddressInfo).port, path, method, headers }, (res) => {
         let body = ''
+        disposition = res.headers['content-disposition']
         res.on('data', (d) => (body += d)).on('end', () => ok([res.statusCode!, body]))
       }).on('error', fail).end()
     })
@@ -55,6 +65,23 @@ test('relay: passes a page through the proxy as a browser, and nothing else', as
   console.error = () => {}
   assert.equal((await ask(`/abb/${token}/away/`))[0], 502)
   assert.equal((await ask(`/abb/${token}/huge/`))[0], 502)
+  // LibGen: its file servers send more than a page, under the name of the file
+  const lg = libgenToken('s')
+  const [status, body] = await ask(`/libgen/${lg}/get.php?md5=a`)
+  assert.deepEqual([status, body.length, disposition], [200, 6 * 1024 * 1024, 'attachment; filename="b.epub"'])
+  assert.ok(seen.includes('CONNECT libgen.example:443') && seen.includes('CONNECT cdn3.booksdl.lc:443'))
+  assert.equal((await ask(`/libgen/${token}/get.php?md5=a`))[0], 403, 'the token of another site')
+  assert.equal((await ask(`/other/${token}/`))[0], 403)
+  console.error = () => {}
+  assert.equal((await ask(`/libgen/${lg}/get.php?md5=b`))[0], 502, 'a server that is not LibGen')
   console.error = log
   assert.ok(seen.every((line) => !line.includes('evil')))
+})
+
+test('relay: LibGen has its own token, and its downloads follow it to its file servers only', async () => {
+  const lg = libgenToken('s')
+  assert.notEqual(lg, token)
+  assert.equal(upstreamPath(`/libgen/${lg}/index.php?req=five+on+a+treasure+island`, lg, 'libgen'), '/index.php?req=five+on+a+treasure+island')
+  assert.equal(upstreamPath(`/libgen/${token}/index.php`, lg, 'libgen'), 403)
+  assert.equal(upstreamPath(`/abb/${lg}/`, lg, 'libgen'), 403)
 })

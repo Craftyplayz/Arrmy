@@ -65,5 +65,8 @@ export const lazylibrarian = {
     return answer.slice(1, -1)
   },
   writeCFG: (group: string, name: string, value: string) => done('writeCFG', { group, name: name.toUpperCase(), value }),
+  /** LibGen (GEN_n), Z-Library and the like; their settings are not reached with readCFG or writeCFG. */
+  directProviders: async () => JSON.parse(await ll('listDirectProviders')) as Record<string, unknown>[],
+  changeProvider: (settings: Record<string, string>) => ll('changeProvider', settings),
   loadCFG: () => done('loadCFG'),
 }

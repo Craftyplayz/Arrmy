@@ -4,12 +4,14 @@ import type { AddressInfo } from 'node:net'
 import { after, test } from 'node:test'
 import { lazylibrarian as client } from '../src/lib/apps/lazylibrarian.ts'
 import { lazylibrarian } from '../src/lib/wiring/lazylibrarian.ts'
+import { libgenToken } from '../scripts/lazylibrarian.mjs'
 
 Object.assign(process.env, { SESSION_SECRET: 's', QBIT_PASSWORD: 'qpw', LAZYLIBRARIAN_API_KEY: 'k'.repeat(32) })
 
 test('LazyLibrarian: settings are written once, errors say what it said', async () => {
   const config: Record<string, string> = { DESTINATION_COPY: '', IMP_RENAME: '1' }
   const writes: string[] = []
+  const gen: Record<string, unknown> = { NAME: 'GEN_0', DISPNAME: 'LibGen', ENABLED: '', HOST: 'https://libgen.li', SEARCH: 'index.php', DLPRIORITY: '0' }
   const server = createServer((req, res) => {
     let body = ''
     req.on('data', (d) => (body += d)).on('end', () => {
@@ -23,6 +25,12 @@ test('LazyLibrarian: settings are written once, errors say what it said', async 
         config[name] = form.get('value') === '0' ? '' : form.get('value')! // a switch that is off reads as ''
         return res.end('OK')
       }
+      if (cmd === 'listDirectProviders') return res.end(JSON.stringify([gen, { NAME: 'BOK', ENABLED: false }]))
+      if (cmd === 'changeProvider') {
+        writes.push(`changeProvider ${form.get('NAME')}`)
+        for (const [k, v] of form) if (!['cmd', 'apikey', 'NAME'].includes(k)) gen[k] = k === 'ENABLED' ? v === 'True' : v
+        return res.end(JSON.stringify({ Success: true, Data: 'Changed GEN_0' }))
+      }
       if (cmd === 'queueBook') return res.end('Invalid id: x')
       res.end(JSON.stringify({ Success: false, Data: '', Error: { Code: 401, Message: 'Incorrect API key' } }))
     })
@@ -35,6 +43,8 @@ test('LazyLibrarian: settings are written once, errors say what it said', async 
   assert.equal(config.IMP_RENAME, '')
   assert.equal(config.DESTINATION_COPY, '1')
   assert.ok(writes.includes('ABB_HOST'))
+  assert.ok(writes.includes('changeProvider GEN_0'))
+  assert.deepEqual([gen.ENABLED, gen.HOST], [true, `http://arrmy:3001/libgen/${libgenToken('s')}`])
   writes.length = 0
   await lazylibrarian()
   assert.deepEqual(writes, [])

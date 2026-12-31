@@ -1,12 +1,12 @@
-// The AudioBook Bay relay. LazyLibrarian's AudioBook Bay search points here: the site refuses its user agent and is
-// only reachable through the VPN. It is its own server, not a Next.js route: LazyLibrarian asks to switch to HTTP/2
+// The relay to AudioBook Bay and LibGen. LazyLibrarian's AudioBook Bay search and its LibGen source point here: AudioBook
+// Bay refuses its user agent, and both are only reachable through the VPN. It is its own server, not a Next.js route: LazyLibrarian asks to switch to HTTP/2
 // (h2c) on book pages, which Next's server leaves hanging, while Node's plain server answers in HTTP/1.1.
 // The port is not published; the token in the address is checked anyway.
 import { timingSafeEqual } from 'node:crypto'
 import { createServer, request, type IncomingMessage, type Server } from 'node:http'
 import type { Socket } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
-import { ABB_RELAY_PORT, abbToken } from '../../../scripts/lazylibrarian.mjs'
+import { ABB_RELAY_PORT, abbToken, libgenToken } from '../../../scripts/lazylibrarian.mjs'
 import { env } from '../env.ts'
 
 const BROWSER = 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0'
@@ -15,18 +15,22 @@ const MAX_BYTES = 5 * 1024 * 1024
 export type Upstream = {
   host: string
   proxy: string
+  /** Other hosts a redirect may lead to, such as LibGen's file servers. */
+  alsoTo?: RegExp
+  /** The most one answer may hold; 5 MB unless said. */
+  maxBytes?: number
   /** TLS to the site, inside the proxy's tunnel; the tests leave it off. */
   secure?: (socket: Socket, host: string) => Socket
   timeout?: number
 }
-type Page = { status: number; type: string; location?: string; body: Buffer }
+type Page = { status: number; type: string; location?: string; disposition?: string; body: Buffer }
 
-/** The path and query to ask AudioBook Bay for, or the HTTP status to answer instead. */
-export function upstreamPath(url: string, token: string): string | 400 | 403 {
+/** The path and query to ask the site for, or the HTTP status to answer instead. site: the first part of the path, abb or libgen. */
+export function upstreamPath(url: string, token: string, site = 'abb'): string | 400 | 403 {
   const [path, ...query] = url.split('?')
   const [root, prefix, given, ...rest] = path!.split('/')
   const a = Buffer.from(given ?? ''), b = Buffer.from(token)
-  if (root !== '' || prefix !== 'abb' || a.length !== b.length || !timingSafeEqual(a, b)) return 403
+  if (root !== '' || prefix !== site || a.length !== b.length || !timingSafeEqual(a, b)) return 403
   // LazyLibrarian joins the host and a page link with a slash, so book pages arrive as /abb/<token>//abss/<slug>/
   const parts = rest.filter(Boolean)
   // checked as sent, so nothing is normalised first: page names only, no "..", no scheme, nothing encoded
@@ -36,7 +40,7 @@ export function upstreamPath(url: string, token: string): string | 400 | 403 {
 }
 
 /** One GET through the proxy's CONNECT tunnel. */
-async function get(path: string, { host, proxy, secure = (socket, servername) => tlsConnect({ socket, servername }) }: Upstream, signal: AbortSignal): Promise<Page> {
+async function get(host: string, path: string, { proxy, maxBytes = MAX_BYTES, secure = (socket, servername) => tlsConnect({ socket, servername }) }: Upstream, signal: AbortSignal): Promise<Page> {
   const { hostname, port } = new URL(proxy)
   const tunnel = await new Promise<Socket>((resolve, reject) => {
     request({ host: hostname, port, method: 'CONNECT', path: `${host}:443`, headers: { Host: `${host}:443` }, signal })
@@ -51,7 +55,7 @@ async function get(path: string, { host, proxy, secure = (socket, servername) =>
   try {
     const socket = secure(tunnel, host)
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      request({ createConnection: () => socket, path, headers: { Host: host, 'User-Agent': BROWSER, Accept: 'text/html', Connection: 'close' }, signal })
+      request({ createConnection: () => socket, path, headers: { Host: host, 'User-Agent': BROWSER, Accept: 'text/html,*/*;q=0.8', Connection: 'close' }, signal })
         .on('response', resolve)
         .on('error', reject)
         .end()
@@ -59,26 +63,27 @@ async function get(path: string, { host, proxy, secure = (socket, servername) =>
     const parts: Buffer[] = []
     let size = 0
     for await (const part of response) {
-      if ((size += part.length) > MAX_BYTES) throw new Error('the page is too large')
+      if ((size += part.length) > maxBytes) throw new Error('the page is too large')
       parts.push(part)
     }
     if (!response.complete) throw new Error('the page was cut off')
-    return { status: response.statusCode!, type: response.headers['content-type'] ?? 'text/html', location: response.headers.location, body: Buffer.concat(parts) }
+    return { status: response.statusCode!, type: response.headers['content-type'] ?? 'text/html', location: response.headers.location, disposition: response.headers['content-disposition'], body: Buffer.concat(parts) }
   } finally {
     tunnel.destroy()
   }
 }
 
-/** The page, following redirects that stay on the site. Up to 3 tries: some VPN servers drop 1 connection in 10. */
+/** The page, following redirects that stay on the site or go where alsoTo allows. Up to 3 tries: some VPN servers drop 1 connection in 10. */
 export async function abbFetch(path: string, upstream: Upstream): Promise<Page> {
-  if (!/^[a-z0-9.-]+$/i.test(upstream.host)) throw new Error('ABB_HOST is a domain name, without https:// or a path')
+  if (!/^[a-z0-9.-]+$/i.test(upstream.host)) throw new Error(`${upstream.host} is not a domain name: give it without https:// or a path`)
   const signal = AbortSignal.timeout(upstream.timeout ?? 30_000)
-  for (let attempt = 1, redirects = 0; ; ) {
+  for (let attempt = 1, redirects = 0, host = upstream.host.toLowerCase(); ; ) {
     try {
-      const page = await get(path, upstream, signal)
+      const page = await get(host, path, upstream, signal)
       if (page.status < 300 || page.status >= 400 || !page.location || redirects++ >= 3) return page
-      const next = new URL(page.location, `https://${upstream.host}${path}`)
-      if (next.hostname !== upstream.host.toLowerCase()) return page
+      const next = new URL(page.location, `https://${host}${path}`)
+      if (next.protocol !== 'https:' || (next.hostname !== upstream.host.toLowerCase() && !upstream.alsoTo?.test(next.hostname))) return page
+      host = next.hostname
       path = next.pathname + next.search
     } catch (error) {
       if (attempt++ >= 3 || signal.aborted) throw error
@@ -86,20 +91,30 @@ export async function abbFetch(path: string, upstream: Upstream): Promise<Page> 
   }
 }
 
-export function startAbbRelay(port = ABB_RELAY_PORT, upstream = (): Upstream => ({ host: env.ABB_HOST, proxy: env.ABB_PROXY })): Server {
+export type Site = { name: string; token: (secret: string) => string; upstream: Upstream }
+
+/** LibGen sends its files from cdn1.booksdl.lc and the like, with a key made for the address that asked: so through the VPN too. */
+const SITES = (): Record<string, Site> => ({
+  abb: { name: 'AudioBook Bay', token: abbToken, upstream: { host: env.ABB_HOST, proxy: env.ABB_PROXY } },
+  // shortcut: the whole file is held in memory; stream it if books over 100 MB are wanted
+  libgen: { name: 'LibGen', token: libgenToken, upstream: { host: env.LIBGEN_HOST, proxy: env.ABB_PROXY, alsoTo: /^[a-z0-9-]+\.booksdl\.[a-z]+$/, maxBytes: 100 * 1024 * 1024, timeout: 120_000 } },
+})
+
+export function startAbbRelay(port = ABB_RELAY_PORT, sites = SITES): Server {
   return createServer(async (req, res) => {
+    const site = sites()[(req.url ?? '').split('/')[1] ?? '']
     try {
-      const path = req.method !== 'GET' ? 405 : !env.SESSION_SECRET ? 403 : upstreamPath(req.url ?? '', abbToken(env.SESSION_SECRET))
+      const path = req.method !== 'GET' ? 405 : !env.SESSION_SECRET || !site ? 403 : upstreamPath(req.url ?? '', site.token(env.SESSION_SECRET), req.url!.split('/')[1])
       if (typeof path === 'number') return void res.writeHead(path).end()
-      const page = await abbFetch(path, upstream())
+      const page = await abbFetch(path, site!.upstream)
       // a redirect that was not followed leaves the site: LazyLibrarian must not follow it around the VPN
-      if (page.status >= 300 && page.status < 400) return void res.writeHead(502).end('AudioBook Bay redirected elsewhere')
-      res.writeHead(page.status, { 'Content-Type': page.type }).end(page.body)
+      if (page.status >= 300 && page.status < 400) return void res.writeHead(502).end(`${site!.name} redirected elsewhere`)
+      res.writeHead(page.status, { 'Content-Type': page.type, ...(page.disposition && { 'Content-Disposition': page.disposition }) }).end(page.body)
     } catch (error) {
-      console.error(`[abb] ${(error as Error).message}`)
-      res.writeHead(502).end(`AudioBook Bay: ${(error as Error).message}`)
+      console.error(`[relay] ${site?.name}: ${(error as Error).message}`)
+      res.writeHead(502).end(`${site?.name}: ${(error as Error).message}`)
     }
   })
-    .on('error', (error) => console.error(`[abb] ${error.message}`))
+    .on('error', (error) => console.error(`[relay] ${error.message}`))
     .listen(port)
 }

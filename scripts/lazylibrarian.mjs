@@ -2,9 +2,16 @@
 // Names and sections are those of lazylibrarian/configdefs.py. Yes and no are 1 and 0.
 import { createHmac } from 'node:crypto'
 
-/** Arrmy's AudioBook Bay relay (src/lib/abb), reachable only inside the stack. */
+/** Arrmy's relay (src/lib/abb) to AudioBook Bay and LibGen through the VPN, reachable only inside the stack. */
 export const ABB_RELAY_PORT = 3001
-export const abbToken = (sessionSecret) => createHmac('sha256', sessionSecret).update('audiobookbay').digest('base64url')
+const relayToken = (sessionSecret, site) => createHmac('sha256', sessionSecret).update(site).digest('base64url')
+export const abbToken = (sessionSecret) => relayToken(sessionSecret, 'audiobookbay')
+export const libgenToken = (sessionSecret) => relayToken(sessionSecret, 'libgen')
+
+/** LibGen, LazyLibrarian's first direct source, searched and downloaded through the relay: the home connection cannot reach it. */
+export const libgenProvider = (sessionSecret) => ({
+  NAME: 'GEN_0', DISPNAME: 'LibGen', ENABLED: 'True', HOST: `http://arrmy:${ABB_RELAY_PORT}/libgen/${libgenToken(sessionSecret)}`, SEARCH: 'index.php',
+})
 
 export const llSettings = (qbitPassword, sessionSecret) => ({
   General: {

@@ -49,6 +49,7 @@ export const env = {
   get COMICVINE_API_KEY() { return opt('COMICVINE_API_KEY') },
   get KAVITA_URL() { return or('KAVITA_URL', 'http://kavita:5000') },
   get ABB_HOST() { return or('ABB_HOST', 'audiobookbay.lu') },
+  get LIBGEN_HOST() { return or('LIBGEN_HOST', 'libgen.la') },
   /** gluetun's HTTP proxy: the AudioBook Bay relay goes out through the VPN. */
   get ABB_PROXY() { return or('ABB_PROXY', 'http://gluetun:8888') },
   get QBIT_URL() { return or('QBIT_URL', 'http://gluetun:8080') },
