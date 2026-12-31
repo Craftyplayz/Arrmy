@@ -85,10 +85,12 @@ test('relay: LibGen pages keep only download links, and those go to the relay', 
   const base = 'http://arrmy:3001/libgen/T'
   const html = `<a href="/ads.php?md5=AB">a</a> <a href='ads.php?md5=CD'>b</a> <a href="get.php?md5=EF&amp;key=K">c</a>
     <a href="https://libgen.li/ads.php?md5=AB">d</a> <a href="http://library.lol/main/AB">e</a> <a href="//evil.example/">f</a>
-    <a href="/edition.php?id=1">g</a> <a href="magnet:?xt=urn:btih:AB">h</a> <a HREF = "javascript:x">i</a>`
+    <a href="/edition.php?id=1">g</a> <a href="magnet:?xt=urn:btih:AB">h</a> <a HREF = "javascript:x">i</a>
+    <a href=/ads.php?md5=GH>j</a> <a href=https://libgen.li/x>k</a>`
   assert.equal(libgenLinks(html, base), `<a href="${base}/ads.php?md5=AB">a</a> <a href='${base}/ads.php?md5=CD'>b</a> <a href="${base}/get.php?md5=EF&amp;key=K">c</a>
     <a href="#">d</a> <a href="#">e</a> <a href="#">f</a>
-    <a href="#">g</a> <a href="#">h</a> <a href="#">i</a>`)
+    <a href="#">g</a> <a href="#">h</a> <a href="#">i</a>
+    <a href="${base}/ads.php?md5=GH">j</a> <a href="#">k</a>`)
 })
 
 test('relay: LibGen has its own token, and its downloads follow it to its file servers only', async () => {

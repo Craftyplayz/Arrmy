@@ -104,9 +104,11 @@ export type Site = {
  * turns "/ads.php" into https://libgen.li: either would go out from the home address, around the VPN.
  */
 export const libgenLinks = (html: string, base: string) =>
-  html.replace(/\bhref\s*=\s*(["'])(.*?)\1/gis, (_, quote: string, link: string) => {
-    const ours = /^\/?((?:ads|get)\.php\?[^"'<>\s]*)$/i.exec(link.trim())
-    return `href=${quote}${ours ? `${base}/${ours[1]}` : '#'}${quote}`
+  // quoted or not: an HTML parser reads href=/ads.php?md5=x too
+  html.replace(/\bhref\s*=\s*(?:(["'])(.*?)\1|([^\s"'>]+))/gis, (_, quote: string | undefined, quoted: string, bare: string) => {
+    const ours = /^\/?((?:ads|get)\.php\?[^"'<>\s]*)$/i.exec((quoted ?? bare).trim())
+    const q = quote ?? '"'
+    return `href=${q}${ours ? `${base}/${ours[1]}` : '#'}${q}`
   })
 
 const running: Record<string, number> = {}
