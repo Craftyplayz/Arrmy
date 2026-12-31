@@ -7,6 +7,10 @@ export const env = {
   // in the container the config folder is always /config; the dev PC (Windows) keeps it in ./config
   get ARRMY_DB() { return or('ARRMY_DB', process.platform === 'win32' ? './config/arrmy.db' : '/config/arrmy.db') },
   get ARRMY_VERSION() { return or('ARRMY_VERSION', 'dev') },
+  /** The one folder on the media drive Arrmy writes to. The other apps must see it under the same path. */
+  get UPLOADS_DIR() { return or('UPLOADS_DIR', '/data/uploads') },
+  /** For one uploaded file. */
+  get UPLOAD_MAX_GB() { return Number(or('UPLOAD_MAX_GB', '100')) || 100 },
   get SESSION_SECRET() { return opt('SESSION_SECRET') },
   get ADMIN_USERNAME() { return opt('ADMIN_USERNAME') },
   get ADMIN_PASSWORD() { return opt('ADMIN_PASSWORD') },
@@ -44,4 +48,10 @@ export const env = {
   /** The Plex server owner's token. Without it Arrmy cannot see what Plex shows. */
   get PLEX_TOKEN() { return opt('PLEX_TOKEN') },
   get ABS_URL() { return or('ABS_URL', 'http://audiobookshelf:80') },
+  /** An admin's API key. Without it Arrmy cannot tell which audiobooks exist, so none is downloaded. */
+  get ABS_API_KEY() { return opt('ABS_API_KEY') },
+  get OPENLIBRARY_URL() { return or('OPENLIBRARY_URL', 'https://openlibrary.org') },
+  /** Without it a whole series cannot be requested. */
+  get HARDCOVER_TOKEN() { return opt('HARDCOVER_TOKEN') },
+  get HARDCOVER_URL() { return or('HARDCOVER_URL', 'https://api.hardcover.app/v1/graphql') },
 }

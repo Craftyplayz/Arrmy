@@ -1,21 +1,32 @@
 // Requests, their downloads and their Request Log in SQLite, and the little that is shared in memory.
 import type { SQLInputValue } from 'node:sqlite'
+import { HttpError } from '../apps/http.ts'
 import { db } from '../db.ts'
-import type { DownloadFacts, LogStep, MediaType, Phase, RequestFacts } from './rules.ts'
+import type { DownloadFacts, LogStep, MediaType, Phase, RequestFacts, Scope } from './rules.ts'
 
 export type RequestDbRow = RequestFacts & {
-  id: number; media_type: MediaType; external_id: number; title: string; year: number | null; poster: string | null
+  id: number; media_type: MediaType; scope: Scope; external_id: number; title: string; year: number | null; poster: string | null
   seasons: string | null; requested_by: string; requested_at: number; asked_at: number; app_id: number | null; phase: Phase
   plex_tries: number; plex_tried_at: number | null; removing: number
+}
+/** One book of a Request. Its phase is about the files; available_at is when Audiobookshelf or Kavita showed it. */
+export type BookRow = RequestFacts & {
+  id: number; request_id: number; work_id: number; title: string; author: string | null; year: number | null; position: number | null
+  added: number; shown_tries: number; shown_tried_at: number | null; problem: string | null
 }
 export type Download = DownloadFacts & {
   id: number; request_id: number; hash: string | null; guid: string | null; title: string; indexer: string | null
   quality: string | null; items: string; seen_at: number | null; absent_since: number | null; bytes: number
   best_seeders: number; best_peers: number; import_tries: number; import_tried_at: number | null; removing_at: number | null
   forced: number; blocklisted: number; reason: string | null; ended_at: number | null
+  /** Given by the Admin. Arrmy never swaps or deletes a magnet's torrent. */
+  manual: 'magnet' | 'upload' | null; path: string | null; command: number | null
 }
 
 export const requestRow = (id: number) => db().prepare('SELECT * FROM requests WHERE id = ?').get(id) as RequestDbRow | undefined
+export const booksOf = (requestId: number) =>
+  db().prepare('SELECT * FROM request_books WHERE request_id = ? ORDER BY position IS NULL, position, year IS NULL, year, id').all(requestId) as BookRow[]
+export const download = (id: number) => db().prepare('SELECT * FROM downloads WHERE id = ?').get(id) as Download
 export const downloadsOf = (requestId: number) => db().prepare('SELECT * FROM downloads WHERE request_id = ? ORDER BY id').all(requestId) as Download[]
 export const seasonsOf = (r: RequestDbRow): number[] | null => r.seasons && JSON.parse(r.seasons)
 export const itemsOf = (d: Download): number[] => JSON.parse(d.items)
@@ -28,6 +39,7 @@ const update = (table: string) => (id: number, values: Record<string, SQLInputVa
 }
 export const updateRequest = update('requests')
 export const updateDownload = update('downloads')
+export const updateBook = update('request_books')
 
 // --- The Request Log. A Requester sees labels, so no release names, indexers or errors in them.
 
@@ -59,6 +71,21 @@ export function closeStep(requestId: number, kind: string, detail: Detail = {}, 
   if (id) patchStep(id, detail, at)
 }
 
+export function endDownloadStep(d: Download, now: number): void {
+  closeStep(d.request_id, 'download', {
+    averageSpeed: Math.round(d.bytes / Math.max((now - d.grabbed_at) / 1000, 1)), bestSeeders: d.best_seeders, bestPeers: d.best_peers, downloaded: d.bytes,
+  }, d.id, now)
+}
+
+/** of: which book of several, for the label. */
+export function finished(id: number, now: number, of = ''): void {
+  updateDownload(id, { finished_at: now })
+  const d = download(id)
+  endDownloadStep(d, now)
+  openStep(d.request_id, 'import', `Filing it in the library${of}`, {}, id)
+  checkSoon()
+}
+
 export function allSteps(requestId: number): LogStep[] {
   const samples = db().prepare('SELECT at, speed, seeders, peers FROM download_samples WHERE download_id = ? ORDER BY at')
   return db().prepare('SELECT * FROM request_steps WHERE request_id = ? ORDER BY started_at, id').all(requestId).map((s: any) => ({
@@ -72,10 +99,13 @@ export function allSteps(requestId: number): LogStep[] {
 
 // --- Shared in memory. On globalThis because Next bundles the loop and the pages apart. Losing it loses nothing.
 
-type Shared = { started: boolean; reconcileAt: number; searching: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
+type Shared = { started: boolean; reconcileAt: number; searching: boolean; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
 const globals = globalThis as { arrmyRequests?: Shared }
 export const shared = (): Shared =>
-  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, searching: false, locks: new Map(), complaints: new Map() })
+  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, searching: false, searchingBooks: false, locks: new Map(), complaints: new Map() })
+
+/** The next tick reads the apps again instead of waiting its 30 seconds. */
+export const checkSoon = () => { shared().reconcileAt = 0 }
 
 /** One at a time per Request: everything that grabs, removes or reads the app to decide on it. */
 export async function lock<T>(requestId: number, work: () => Promise<T>): Promise<T> {
@@ -90,6 +120,9 @@ export async function lock<T>(requestId: number, work: () => Promise<T>): Promis
   }
 }
 export const isLocked = (requestId: number) => shared().locks.has(requestId)
+
+/** The app is up but cannot do it: that counts. An app that is down doesn't: Arrmy waits for it. */
+export const counts = (error: unknown) => error instanceof HttpError && ![502, 503, 504].includes(error.status)
 
 /** Runs work; an error is said once per change and swallowed: the loop simply comes back later. */
 export async function attempt(what: string, work: () => Promise<unknown>): Promise<void> {

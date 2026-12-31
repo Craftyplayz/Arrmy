@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { RequestRow } from '../../lib/requests/actions.ts'
-import { MEDIA_TYPES, STATUS, when } from './view.ts'
+import type { LogStep } from '../../lib/requests/rules.ts'
+import { STATUS, titleLine, tracker, when, whenShort } from './view.ts'
 
 /** The Requests, read again every 5 seconds while the tab is visible. */
 function useRequests(initial: RequestRow[]) {
@@ -33,54 +34,64 @@ function useRequests(initial: RequestRow[]) {
   return rows
 }
 
+/** The status in words, with a bar while it downloads. */
 function Status({ request: { status, percent, stuckReason, title } }: { request: RequestRow }) {
   return (
-    <div className="status" data-status={status}>
-      <span>{STATUS[status]}</span>
-      {percent !== null && <> <progress max={100} value={percent} aria-label={`${title} downloaded`} /> <span>{percent}%</span></>}
-      {stuckReason && <p className="stuck-reason">{stuckReason}</p>}
-    </div>
+    <>
+      <p className={`state st-${status}`}><span>{STATUS[status]}</span>{percent !== null && <span className="pc">{percent}%</span>}</p>
+      {percent !== null && <progress max={100} value={percent} aria-label={`Downloading ${title}`}>{percent}%</progress>}
+      {stuckReason && <p className="stuck-note">{stuckReason}</p>}
+    </>
   )
 }
 
 export function RequestsTable({ initial }: { initial: RequestRow[] }) {
   const rows = useRequests(initial)
-  if (!rows.length) return <p>Nothing has been requested yet.</p>
+  if (!rows.length) return <div className="none"><p>Nothing has been requested yet.</p><Link className="btn go" href="/">Search for a title</Link></div>
   return (
-    <table className="requests">
-      <thead>
-        <tr><th scope="col">Title</th><th scope="col">Media Type</th><th scope="col">Requested by</th><th scope="col">Requested</th><th scope="col">Status</th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id} data-request={r.id}>
-            <th scope="row">
-              <Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link>
-              {r.seasons && <span className="seasons"> Seasons {r.seasons.join(', ')}</span>}
-            </th>
-            <td>{MEDIA_TYPES[r.mediaType]}</td>
-            <td>{r.requestedBy}</td>
-            <td><time dateTime={r.requestedAt} suppressHydrationWarning>{when(r.requestedAt)}</time></td>
-            <td><Status request={r} /></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ol className="rows">
+      {rows.map((r) => (
+        <li key={r.id} className="row" data-request={r.id}>
+          {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : <span />}
+          <div className="info">
+            <h2><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h2>
+            <p>{titleLine(r)}</p>
+            <p className="when">Requested by {r.requestedBy}</p>
+            <p className="when"><time dateTime={r.requestedAt} suppressHydrationWarning>{when(r.requestedAt)}</time></p>
+          </div>
+          <div className="is"><Status request={r} /></div>
+        </li>
+      ))}
+    </ol>
   )
 }
 
-/** One Request's status; the rest of the page is fetched again when it changes. */
-export function LiveStatus({ initial }: { initial: RequestRow }) {
+/** One Request's status and its four stages; the rest of the page is fetched again when it changes. */
+export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Pick<LogStep, 'kind' | 'startedAt'>[] }) {
   const [list] = useState(() => [initial])
   const rows = useRequests(list)
-  const request = rows.find((r) => r.id === initial.id)
+  const request = rows.find((r) => r.id === initial.id) ?? initial
   const router = useRouter()
-  const state = request ? `${request.status} ${request.stuckReason} ${request.seasons}` : 'gone'
+  const state = rows.some((r) => r.id === initial.id) ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total}` : 'gone'
   const seen = useRef(state)
   useEffect(() => {
     if (seen.current === state) return
     seen.current = state
     router.refresh()
   }, [state, router])
-  return <div role="status"><Status request={request ?? initial} /></div>
+  return (
+    <section className="now" aria-label="Status">
+      <div role="status"><Status request={request} /></div>
+      <ol className="track" aria-label="Steps of this Request">
+        {tracker(request, steps).map((stage) => (
+          <li key={stage.name} className={stage.state === 'current' ? undefined : stage.state} aria-current={stage.state === 'current' ? 'step' : undefined}>
+            <b>{stage.name}</b>
+            {stage.state === 'done' && <span className="sr">Done, </span>}
+            <span suppressHydrationWarning>{stage.percent !== null ? `${stage.percent}%` : stage.at ? whenShort(stage.at) : stage.state === 'done' ? '' : 'Not yet'}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="by">Requested by {request.requestedBy} on <time dateTime={request.requestedAt} suppressHydrationWarning>{when(request.requestedAt)}</time></p>
+    </section>
+  )
 }

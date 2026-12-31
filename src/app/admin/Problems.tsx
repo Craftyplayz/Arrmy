@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { type DoctarrRun, runsForProblem } from '../../lib/doctarr/index.ts'
 import type { Problem } from '../../lib/problems.ts'
+import { getRequest } from '../../lib/requests/index.ts'
 import { when } from '../requests/view.ts'
 
 const PROBLEM_STATUS = { open: 'Open', doctarr: 'The Doctarr is working on it', 'needs-admin': 'Needs the Admin', resolved: 'Resolved' }
@@ -10,7 +11,7 @@ const Time = ({ at }: { at: string }) => <time dateTime={at}>{when(at)}</time>
 
 /** What the Doctarr did, run by run. Admin only. */
 export const Runs = ({ runs }: { runs: DoctarrRun[] }) => (
-  <ol className="doctarr-runs">
+  <ol className="runs">
     {runs.map((run) => (
       <li key={run.id}>
         <p>
@@ -22,7 +23,7 @@ export const Runs = ({ runs }: { runs: DoctarrRun[] }) => (
           return steps.length > 0 && (
             <details key={kind} className={kind}>
               <summary>{{ get: 'Checks', fix: 'Fixes', denied: 'Refused' }[kind]} ({steps.length})</summary>
-              <ul>
+              <ul className="lines">
                 {steps.map((s, i) => (
                   <li key={i}><code>{s.command}</code> {s.ok ? 'worked' : 'failed'} <pre>{s.result}</pre></li>
                 ))}
@@ -31,35 +32,53 @@ export const Runs = ({ runs }: { runs: DoctarrRun[] }) => (
           )
         })}
         {run.answer && <p className="answer">{run.answer}</p>}
-        {run.error && <p className="run-error">{run.error}</p>}
+        {run.error && <p className="bad">{run.error}</p>}
       </li>
     ))}
   </ol>
 )
 
-/** Admin only. */
-export function Problems({ problems }: { problems: Problem[] }) {
-  if (!problems.length) return <p>No Problems.</p>
+/** Problems that are not resolved, one panel each, with what the Doctarr last said. Admin only. */
+export const Cases = ({ problems }: { problems: Problem[] }) => problems.map((p) => {
+  const runs = runsForProblem(p.id), answer = runs.findLast((run) => run.answer)?.answer
+  const request = p.requestId === null ? null : getRequest(p.requestId)
   return (
-    <ul className="problems">
-      {problems.map((p) => {
-        const runs = runsForProblem(p.id)
-        return (
-          <li key={p.id} data-status={p.status}>
-            <h3>{p.summary}</h3>
-            <p>
-              Problem {p.id}: {PROBLEM_STATUS[p.status]}. Opened <Time at={p.openedAt} />.
-              {p.resolvedAt && <> Resolved <Time at={p.resolvedAt} />: {p.resolution}.</>}
-              {p.requestId !== null && <> <Link href={`/requests/${p.requestId}`}>See the Request</Link></>}
-            </p>
-            <details>
-              <summary>Details</summary>
-              <pre>{JSON.stringify(p.detail, null, 2)}</pre>
-            </details>
-            {runs.length ? <Runs runs={runs} /> : <p>The Doctarr has not looked at it.</p>}
-          </li>
-        )
-      })}
-    </ul>
+    <article key={p.id} className="case" data-status={p.status}>
+      {request?.poster ? <img src={request.poster} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
+      <div>
+        <p className="meta"><span className={`flag ${p.status === 'resolved' ? '' : 'problem'}`}>{PROBLEM_STATUS[p.status]}</span>Problem {p.id}</p>
+        <h3>{p.summary}</h3>
+        <p className="muted">
+          Opened <Time at={p.openedAt} />
+          {p.resolvedAt && <>. Resolved <Time at={p.resolvedAt} />: {p.resolution}</>}
+        </p>
+      </div>
+      <div className="wide">
+        {answer && <blockquote><b>The Doctarr's answer:</b> {answer}</blockquote>}
+        {p.requestId !== null && <Link className="go-see" href={`/requests/${p.requestId}`}>See the Request</Link>}
+        <details>
+          <summary>Details</summary>
+          <pre>{JSON.stringify(p.detail, null, 2)}</pre>
+        </details>
+        {runs.length ? (
+          <details>
+            <summary>{runs.length} {runs.length === 1 ? 'run' : 'runs'} by the Doctarr</summary>
+            <Runs runs={runs} />
+          </details>
+        ) : <p className="muted">The Doctarr has not looked at it.</p>}
+      </div>
+    </article>
   )
-}
+})
+
+/** Resolved Problems, one line each. Admin only. */
+export const Resolved = ({ problems }: { problems: Problem[] }) => (
+  <ul className="lines">
+    {problems.map((p) => (
+      <li key={p.id}>
+        <b>{p.summary}.</b> Resolved {p.resolvedAt && <Time at={p.resolvedAt} />}: {p.resolution}.
+        {p.requestId !== null && <> <Link href={`/requests/${p.requestId}`}>See the Request</Link></>}
+      </li>
+    ))}
+  </ul>
+)

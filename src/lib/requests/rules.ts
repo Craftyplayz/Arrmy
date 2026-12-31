@@ -1,5 +1,10 @@
 // Every decision about a Request, without I/O.
-export type MediaType = 'movie' | 'tv'
+export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook'
+/** Filled through LazyLibrarian; the other two through Radarr and Sonarr. */
+export type BookMedia = 'audiobook' | 'ebook'
+export const isBook = (type: unknown): type is BookMedia => type === 'audiobook' || type === 'ebook'
+/** What a book Request asks for: one book, a series, or everything by an author. */
+export type Scope = 'title' | 'series' | 'author'
 export type RequestStatus = 'requested' | 'downloading' | 'available'
 
 const SECOND = 1000
@@ -33,7 +38,7 @@ export const REFUSED_FOR = DAY
 /** In one search, give up after this many releases could not be fetched. */
 export const MAX_REFUSALS = 5
 
-export const CATEGORY = { movie: 'movies', tv: 'tv' }
+export const CATEGORY: Record<MediaType, string> = { movie: 'movies', tv: 'tv', audiobook: 'books', ebook: 'books' }
 
 /** The wait after the nth in a row (from 1). */
 export const backoff = (waits: number[], n: number) => waits[Math.min(Math.max(n, 1), waits.length) - 1]
@@ -102,7 +107,7 @@ export function phaseOf(items: Item[], covered: Set<number>): { phase: Phase; un
 /** What qBittorrent's /torrents/info says of one torrent. */
 export type Torrent = {
   hash: string; state: string; category: string; progress: number; downloaded: number; size: number; dlspeed: number
-  num_seeds: number; num_leechs: number; has_metadata?: boolean
+  num_seeds: number; num_leechs: number; has_metadata?: boolean; name?: string; content_path?: string; save_path?: string
 }
 type Watched = { seen_at: number | null; has_metadata: number; bytes: number; idle_ms: number }
 
@@ -166,7 +171,7 @@ export type RequestFacts = {
 }
 
 /** Why the Request is not moving, in plain words, or null when it moves. detailed adds what only the Admin sees. */
-export function stuckReason(r: RequestFacts, downloads: DownloadFacts[], problem: { summary: string; status: string } | undefined, now: number, detailed: boolean): string | null {
+export function stuckReason(r: RequestFacts, downloads: DownloadFacts[], problem: { summary: string; status: string } | undefined, now: number, detailed: boolean, shownIn = 'Plex'): string | null {
   if (r.available_at !== null) return null
   const active = downloads.filter((d) => d.state === 'active')
   const reasons = active.map((d) => downloadReason(d, now))
@@ -178,7 +183,7 @@ export function stuckReason(r: RequestFacts, downloads: DownloadFacts[], problem
   if (reasons[0]) return reasons[0]
   if (downloads.some((d) => d.state === 'removing')) return 'Swapping a dead download for another'
   if (downloads.some((d) => d.state === 'grabbing')) return 'Starting the download'
-  if (r.phase === 'imported') return 'Imported, waiting for Plex to show it'
+  if (r.phase === 'imported') return `Imported, waiting for ${shownIn} to show it`
   if (r.phase === 'unreleased') return `Not released yet${r.releases_on ? `, expected ${r.releases_on.slice(0, 10)}` : ''}`
   if (r.failed_searches) return `The search failed ${r.failed_searches === 1 ? 'once' : `${r.failed_searches} times`}, trying again`
   if (!r.empty_searches || r.searched_at === null || (r.next_search_at ?? 0) <= now) return 'Searching'

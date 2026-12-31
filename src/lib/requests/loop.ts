@@ -9,19 +9,24 @@ import { plexHas, plexScan } from '../apps/plex.ts'
 import { qbit } from '../apps/qbit.ts'
 import { db } from '../db.ts'
 import { env } from '../env.ts'
+import { endManual, fileVideo, manualStep, refusal } from '../manual/import.ts'
+import { sweepUploads } from '../manual/uploads.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
+import { bookMagnetStuck, bookMoves, bookOf, bookSearches, reconcileBooks } from './books.ts'
 import {
   appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readHistory,
   readMedia, readQueue, readReleases, readTorrents, refreshQueue, sendRelease,
 } from './media.ts'
 import {
-  backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, type Item, markTried,
+  backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, isBook, type Item, markTried,
   MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch,
 } from './rules.ts'
 import {
-  attempt, closeStep, type Download, downloadsOf, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
+  attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
   requestRow, seasonsOf, shared, updateDownload, updateRequest,
 } from './store.ts'
+
+export { checkSoon }
 
 const TICK = 5_000
 const RECONCILE_EVERY = 30_000
@@ -36,6 +41,7 @@ export function startRequests(): void {
     for (;;) {
       await attempt('loop', tick)
       void attempt('searches', searches)
+      void attempt('book searches', bookSearches)
       await new Promise<void>((ok) => void setTimeout(ok, TICK).unref())
     }
   }
@@ -55,10 +61,9 @@ export async function tick(): Promise<void> {
   if (Date.now() < state.reconcileAt) return
   state.reconcileAt = Date.now() + RECONCILE_EVERY
   await reconcile()
+  await attempt('LazyLibrarian', reconcileBooks)
+  await attempt('old uploads', sweepUploads)
 }
-
-/** The next tick reads the apps again instead of waiting its 30 seconds. */
-export const checkSoon = () => { shared().reconcileAt = 0 }
 
 /** Radarr's and Sonarr's webhook. It only says that something happened: what happened is read from the app. */
 export function appEvent(payload: { eventType?: string; instanceName?: string; message?: string; level?: string }): void {
@@ -74,13 +79,14 @@ export function appEvent(payload: { eventType?: string; instanceName?: string; m
 
 export async function progress(): Promise<void> {
   const rows = db().prepare(`SELECT d.*, r.media_type FROM downloads d JOIN requests r ON r.id = d.request_id
-    WHERE d.state = 'active' AND d.protocol = 'torrent' AND r.removing = 0`).all() as (Download & { media_type: RequestDbRow['media_type'] })[]
+    WHERE d.state = 'active' AND d.protocol = 'torrent' AND d.hash IS NOT NULL AND r.removing = 0`).all() as (Download & { media_type: RequestDbRow['media_type'] })[]
   if (!rows.length) return
   const connected = (await connection()) !== 'disconnected'
   const torrents = new Map((await readTorrents(rows.map((d) => d.hash!))).map((t) => [t.hash.toUpperCase(), t]))
   const now = Date.now()
   for (const d of rows) {
-    const t = torrents.get(d.hash!), category = CATEGORY[d.media_type]
+    // a torrent the Admin pointed at counts in whatever category it is
+    const t = torrents.get(d.hash!), category = d.manual && t ? t.category : CATEGORY[d.media_type]
     if (!t) {
       updateDownload(d.id, { absent_since: d.absent_since ?? now })
       continue
@@ -89,39 +95,38 @@ export async function progress(): Promise<void> {
     updateDownload(d.id, {
       absent_since: null, seen_at: now, torrent_state: t.state, has_metadata: Number(hasMetadata(t)), bytes: t.downloaded, progress: t.progress,
       idle_ms: idleMs, seeders: t.num_seeds, best_seeders: Math.max(d.best_seeders, t.num_seeds), best_peers: Math.max(d.best_peers, t.num_leechs),
-      ...(moved && { moved_at: now }), ...(t.size > 0 && { size: t.size }),
+      ...(moved && { moved_at: now }), ...(t.size > 0 && { size: t.size }), ...(d.manual && t.name && { title: t.name }),
     })
-    if (moved && t.downloaded > d.bytes) resolveProblemsOf(d.request_id, 'A new download is moving', { openedBy: d.grabbed_at })
+    if (isBook(d.media_type)) { if (moved && t.downloaded > d.bytes) bookMoves(d) }
+    else if (moved && t.downloaded > d.bytes) {
+      resolveProblemsOf(d.request_id, 'A new download is moving', { openedBy: d.grabbed_at })
+      if (d.manual) resolveProblemsOf(d.request_id, 'It moves again', { kind: 'download-stuck' })
+    }
     if (d.finished_at === null) {
       const last = db().prepare('SELECT max(at) at FROM download_samples WHERE download_id = ?').get(d.id)?.at as number | null
       if (now - (last ?? 0) >= SAMPLE_EVERY) {
         db().prepare('INSERT INTO download_samples VALUES (?, ?, ?, ?, ?)').run(d.id, now, t.dlspeed, t.num_seeds, t.num_leechs)
       }
-      if (t.progress >= 1) finished(d.id, now)
+      if (t.progress >= 1) finished(d.id, now, isBook(d.media_type) ? bookOf(d) : '')
     }
-    const dead = deadReason(t, category, idleMs)
-    if (dead) remove(d, dead)
+    // LazyLibrarian swaps a dead book download itself, and Arrmy never removes one
+    const dead = isBook(d.media_type) && !d.manual ? undefined : deadReason(t, category, idleMs)
+    if (dead && d.manual) magnetStuck(d, dead)
+    else if (dead) remove(d, dead)
   }
 }
 
-/** Marks a download to be blocklisted and swapped; removals() does it. */
-export const remove = (d: Download, reason: string, forced = false) =>
-  updateDownload(d.id, { state: 'removing', reason, removing_at: Date.now(), forced: Number(forced) })
-
-function finished(id: number, now: number) {
-  updateDownload(id, { finished_at: now })
-  const d = download(id)
-  endDownloadStep(d, now)
-  openStep(d.request_id, 'import', 'Filing it in the library', {}, id)
-  checkSoon()
+/** The Admin's own magnet is never swapped or deleted: the Problem says so, and he decides. */
+function magnetStuck(d: Download, why: string) {
+  const r = requestRow(d.request_id)!, summary = `The magnet the Admin added for ${r.title} is not moving`
+  const detail = { why, hash: d.hash, note: 'Arrmy leaves it alone and searches for nothing else meanwhile. Remove it in qBittorrent to have Arrmy search again.' }
+  if (isBook(r.media_type)) bookMagnetStuck(d, summary, detail)
+  else openProblem('download-stuck', summary, detail, r.id)
 }
 
-const download = (id: number) => db().prepare('SELECT * FROM downloads WHERE id = ?').get(id) as Download
-
-function endDownloadStep(d: Download, now: number) {
-  closeStep(d.request_id, 'download', {
-    averageSpeed: Math.round(d.bytes / Math.max((now - d.grabbed_at) / 1000, 1)), bestSeeders: d.best_seeders, bestPeers: d.best_peers, downloaded: d.bytes,
-  }, d.id, now)
+/** Marks a download to be blocklisted and swapped; removals() does it. Never one the Admin gave himself. */
+export const remove = (d: Download, reason: string, forced = false) => {
+  if (!d.manual) updateDownload(d.id, { state: 'removing', reason, removing_at: Date.now(), forced: Number(forced) })
 }
 
 // --- Downloads: removing dead ones
@@ -170,8 +175,8 @@ function died(d: Download) {
   updateDownload(d.id, { state: 'dead', ended_at: now })
   endDownloadStep(d, now)
   closeStep(d.request_id, 'import', {}, d.id)
-  logMoment(d.request_id, 'swap', d.forced ? 'Swapped for another release' : d.has_metadata ? 'The download stopped moving, trying another' : 'The download never started, trying another',
-    { release: d.title, indexer: d.indexer, reason: d.reason, blocklisted: !!d.blocklisted, ...(!d.blocklisted && { note: `It was not in the app's queue, so the app did not blocklist it. Arrmy will not pick it again.` }) },
+  logMoment(d.request_id, 'swap', d.manual ? 'The magnet was removed from qBittorrent, trying another' : d.forced ? 'Swapped for another release' : d.has_metadata ? 'The download stopped moving, trying another' : 'The download never started, trying another',
+    { release: d.title, indexer: d.indexer, reason: d.reason, blocklisted: !!d.blocklisted, ...(!d.blocklisted && !d.manual && { note: `It was not in the app's queue, so the app did not blocklist it. Arrmy will not pick it again.` }) },
     d.removing_at ?? now)
   updateRequest(d.request_id, { next_search_at: 0 })
   checkSoon()
@@ -181,7 +186,7 @@ function died(d: Download) {
 
 export async function reconcile(): Promise<void> {
   // not added yet: that is the search's first step
-  const ids = new Set(db().prepare(`SELECT id FROM requests r WHERE added = 1 AND (available_at IS NULL OR next_search_at IS NOT NULL
+  const ids = new Set(db().prepare(`SELECT id FROM requests r WHERE added = 1 AND media_type IN ('movie', 'tv') AND (available_at IS NULL OR next_search_at IS NOT NULL
     OR EXISTS (SELECT 1 FROM downloads WHERE request_id = r.id AND state IN ('grabbing', 'active', 'removing')))`).all().map((r) => r.id as number))
   // downloads the apps started by themselves for Available Requests: upgrades and new episodes
   for (const type of ['movie', 'tv'] as const) {
@@ -231,7 +236,11 @@ async function look(id: number): Promise<Seen | null> {
     const history = await readHistory(r.media_type, media.appId)
     confirmGrabs(live(), history)
     adopt(id, queue, history)
-    for (const d of live()) if (d.state === 'active') await follow(r, d, queue.filter((q) => q.hash === d.hash), history)
+    for (const d of live()) {
+      if (d.state !== 'active') continue
+      if (d.manual) await followManual(r, d, media)
+      else await follow(r, d, queue.filter((q) => q.hash === d.hash), history)
+    }
   }
 
   const { phase, uncovered, releasesOn } = phaseOf(media.items, new Set(live().flatMap(itemsOf)))
@@ -265,7 +274,7 @@ function adopt(id: number, queue: QueueItem[], history: HistoryItem[]) {
   const known = downloadsOf(id)
   if (known.some((d) => d.state === 'grabbing')) return // it may be this very one
   for (const hash of new Set(queue.map((q) => q.hash))) {
-    if (known.some((d) => d.hash === hash && (isLive(d) || d.state === 'imported'))) continue
+    if (known.some((d) => d.hash === hash && (isLive(d) || d.state === 'imported' || d.manual))) continue
     const lines = queue.filter((q) => q.hash === hash), [q] = lines
     const grabbed = history.filter((h) => h.event === 'grabbed' && h.hash === hash).sort((a, b) => b.at - a.at)[0]
     const at = grabbed?.at ?? Date.now(), title = grabbed?.title ?? q.title
@@ -275,6 +284,19 @@ function adopt(id: number, queue: QueueItem[], history: HistoryItem[]) {
     logMoment(id, 'grab', 'Release picked', { release: title, indexer: q.indexer, size: q.size, quality: q.quality, by: 'the app itself, not a search by Arrmy' }, at)
     openStep(id, 'download', 'Downloading', { release: title }, Number(lastInsertRowid), at)
   }
+}
+
+/** What the Admin gave: imported into this title, refused, or taken out of qBittorrent. */
+async function followManual(r: RequestDbRow, d: Download, media: Media) {
+  let files: unknown
+  const app = appName(r.media_type), hasFile = media.items.some((i) => i.hasFile)
+  const outcome = await manualStep(d, app, fileVideo(r, media.appId, hasFile, (f) => { files = f }))
+  if (outcome === 'wait') return
+  if (outcome === 'gone') return died({ ...d, reason: 'It was removed outside Arrmy' })
+  await endManual(d, outcome, files)
+  if (outcome === 'imported') return resolveProblemsOf(r.id, 'It was imported', { kind: 'import-failed' })
+  const { summary, detail } = refusal(r.title, app, d, outcome.refused)
+  openProblem('import-failed', summary, detail, r.id)
 }
 
 /** One download: imported, failed, gone, or waiting to be imported. */
@@ -327,18 +349,18 @@ async function follow(r: RequestDbRow, d: Download, lines: QueueItem[], history:
 // --- Plex
 
 async function inPlex(id: number, media: Media): Promise<void> {
-  const r = requestRow(id)
-  if (!r || r.available_at !== null) return
+  const r = requestRow(id), type = r?.media_type
+  if (!r || r.available_at !== null || isBook(type) || !type) return
   if (!env.PLEX_TOKEN) return available(r, `PLEX_TOKEN is not set, so this is the moment ${appName(r.media_type)} imported it`)
   const step = openStepOf(id, 'plex') ?? openStep(id, 'plex', 'Waiting for it to show in Plex')
   const now = Date.now(), due = now - (r.plex_tried_at ?? 0) >= PLEX_WAIT
   if (r.plex_tries > MAX_PLEX_TRIES && !due) return
-  if (await plexHas(r.media_type, r.external_id, await filesOf(r, media))) return available(r)
+  if (await plexHas(type, r.external_id, await filesOf(r, media))) return available(r)
   if (!due) return
   if (r.plex_tries >= MAX_PLEX_TRIES) {
     openProblem('not-in-plex', `${r.title} is in the library but Plex does not show it`, { scans: r.plex_tries }, id)
   }
-  await plexScan(r.media_type)
+  await plexScan(type)
   updateRequest(id, { plex_tries: r.plex_tries + 1, plex_tried_at: now })
   patchStep(step, { scans: r.plex_tries + 1 })
 }
@@ -371,9 +393,6 @@ async function add(r: RequestDbRow) {
   // seasons asked for meanwhile still need it
   db().prepare('UPDATE requests SET added = 1 WHERE id = ? AND seasons IS ?').run(r.id, r.seasons)
 }
-
-/** The app is up but cannot do it: that counts. An app that is down doesn't: Arrmy waits for it. */
-const counts = (error: unknown) => error instanceof HttpError && ![502, 503, 504].includes(error.status)
 
 function searchFailed(id: number, error: unknown, always = false) {
   const r = requestRow(id)
@@ -470,7 +489,7 @@ async function grabBest(id: number, season: number | null, releases: Release[]):
   if (refusals.length >= MAX_REFUSALS) return refusals.at(-1)! // more likely the app or qBittorrent than every release
   // Nothing acceptable is left for what is still needed: a Problem at once if releases were tried for it, otherwise
   // only when the whole backoff found nothing. Only released titles are ever searched.
-  const tried = downloadsOf(id).filter((d) => ['dead', 'refused'].includes(d.state) && d.ended_at && itemsOf(d).some((i) => needed.has(i)))
+  const tried = downloadsOf(id).filter((d) => !d.manual && ['dead', 'refused'].includes(d.state) && d.ended_at && itemsOf(d).some((i) => needed.has(i)))
   if (r.available_at !== null) return 'empty'
   const what = `${r.title}${season === null ? '' : ` season ${season}`}`
   const lastSearch = { found: releases.length, turnedDown: commonestReasons(releases, 5) }

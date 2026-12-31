@@ -51,7 +51,7 @@ export async function removeAction(_previous: string | undefined, form: FormData
   const admin = await requireAdmin()
   const id = positiveId(form.get('id'))
   if (id === null) return UNKNOWN
-  if (form.get('confirm') !== 'yes') return 'Tick the box to confirm that the files will be deleted.'
+  if (form.get('confirm') !== 'yes') return 'Tick the box to confirm.'
   try {
     await removeRequest(admin, id)
   } catch (error) {

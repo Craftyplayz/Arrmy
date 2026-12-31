@@ -1,16 +1,18 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAccount } from '../../../lib/auth/session.ts'
 import { listProblems } from '../../../lib/problems.ts'
-import { getRequest, requestLog, type RequestRow } from '../../../lib/requests/index.ts'
-import { lookupOne } from '../../../lib/requests/media.ts'
-import { requestRow } from '../../../lib/requests/store.ts'
-import { Problems } from '../../admin/Problems.tsx'
+import { bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
+import { booksOf, requestRow } from '../../../lib/requests/store.ts'
+import { Cases } from '../../admin/Problems.tsx'
+import { TitleHead } from '../../TitleHead.tsx'
 import { CopyLog } from '../CopyLog.tsx'
 import { LiveStatus } from '../live.tsx'
 import { Manage } from '../Manage.tsx'
+import { ManualBox } from '../ManualBox.tsx'
 import { RequestForm } from '../RequestForm.tsx'
-import { FullLog, Steps } from '../Steps.tsx'
-import { duration, logText, MEDIA_TYPES, positiveId, safeRequest, seasonChoices, when } from '../view.ts'
+import { FullLog } from '../Steps.tsx'
+import { duration, logText, positiveId, requestFor, seasonChoices } from '../view.ts'
 
 export const metadata = { title: 'Request · Arrmy' }
 
@@ -21,60 +23,72 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   if (!request) notFound()
   const admin = account.role === 'admin'
   const steps = requestLog(request.id, account)
-  return (
-    <main>
-      <h1>{request.title}{request.year ? ` (${request.year})` : ''}</h1>
-      {request.poster && <img className="poster" src={request.poster} alt={`Poster of ${request.title}`} width={200} />}
-      <p>
-        {MEDIA_TYPES[request.mediaType]}{request.seasons && `, seasons ${request.seasons.join(', ')}`}.
-        {' '}Requested by {request.requestedBy} on <time dateTime={request.requestedAt}>{when(request.requestedAt)}</time>.
-      </p>
-      <LiveStatus initial={safeRequest(request)} />
-      {request.mediaType === 'tv' && <AddSeasons request={request} />}
-
-      <section aria-labelledby="log">
-        <h2 id="log">{admin ? 'Request Log' : 'Steps'}</h2>
-        {admin ? (
-          <>
-            {request.availableAt && (
-              <p className="total">From Request to playable: {duration(Date.parse(request.availableAt) - Date.parse(request.requestedAt))}</p>
-            )}
-            <CopyLog text={logText(request, steps)} />
-            <FullLog steps={steps} />
-          </>
-        ) : <Steps steps={steps} />}
-      </section>
-
-      {admin && (
-        <>
-          <section aria-labelledby="problems">
-            <h2 id="problems">Problems</h2>
-            <Problems problems={listProblems(true).filter((p) => p.requestId === request.id)} />
-          </section>
-          <section aria-labelledby="manage">
-            <h2 id="manage">Manage</h2>
-            <Manage id={request.id} title={request.title} />
-          </section>
-        </>
-      )}
-    </main>
-  )
-}
-
-/** Anyone can add the seasons nobody has asked for yet. Only Sonarr knows which a show has. */
-async function AddSeasons({ request }: { request: RequestRow }) {
-  const tvdbId = requestRow(request.id)!.external_id
-  const show = await lookupOne('tv', tvdbId).catch((error) => {
+  const { external_id: externalId, scope } = requestRow(request.id)!
+  // the backdrop, facts and seasons come from the app; without it the page shows what the Request itself holds
+  const found = scope !== 'title' ? undefined : await titleFor(request.mediaType, externalId).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return undefined
   })
-  if (show && !seasonChoices(show.seasons!, request.seasons).open.length) return null
+  const title = found ?? { ...request, overview: '', backdrop: null, rating: null, runtime: null, genres: [], trailer: null }
+  const books = scope === 'title' ? [] : bookStates(request.id)
+  const problems = admin ? listProblems(true).filter((p) => p.requestId === request.id) : []
   return (
-    <section aria-labelledby="seasons">
-      <h2 id="seasons">Add seasons</h2>
-      {show
-        ? <RequestForm mediaType="tv" id={tvdbId} title={request.title} seasons={show.seasons} requested={request.seasons} />
-        : <p>The seasons cannot be listed right now. Try again in a few minutes.</p>}
-    </section>
+    <main id="content" tabIndex={-1} className={title.backdrop ? 'over title' : 'plain'}>
+      <TitleHead title={{ ...title, title: request.title, year: request.year, poster: request.poster ?? title.poster }}>
+        <LiveStatus initial={requestFor(admin)(request)} steps={steps.map(({ kind, startedAt }) => ({ kind, startedAt }))} />
+      </TitleHead>
+
+      {request.mediaType === 'tv' && (found
+        ? seasonChoices(found.seasons!, request.seasons).open.length > 0
+          && <RequestForm mediaType="tv" id={externalId} title={request.title} seasons={found.seasons} requested={request.seasons} />
+        : <p className="note">The seasons cannot be listed right now. Try again in a few minutes.</p>)}
+
+      {scope !== 'title' && (
+        <section className="block" aria-labelledby="books">
+          <h2 id="books">Books</h2>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Books of this Request">
+            <table>
+              <thead><tr><th scope="col">Book</th><th scope="col">Author</th><th scope="col">Status</th></tr></thead>
+              <tbody>
+                {books.map((b, i) => (
+                  <tr key={i}><td className="wrap">{b.position !== null && `${b.position}. `}{b.title}{b.year ? ` (${b.year})` : ''}</td><td>{b.author}</td><td>{b.state}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p><Link className="btn" href={`/title/${request.mediaType}/${externalId}?scope=${scope}`}>Add books</Link></p>
+        </section>
+      )}
+
+      {admin && (
+        <section className="zone" aria-labelledby="adm">
+          <div className="zone-h"><h2 id="adm">Admin</h2><p>Only the Admin sees this</p></div>
+          <div className="zone-in">
+            <div>
+              <section>
+                <h3>Problems</h3>
+                {problems.length ? <Cases problems={problems} /> : <p className="muted">No Problems with this Request.</p>}
+                {request.status !== 'available' && (
+                  <ManualBox id={request.id} mediaType={request.mediaType}
+                    books={scope === 'title' ? undefined : booksOf(request.id).filter((b) => b.available_at === null).map(({ id, title }) => ({ id, title }))} />
+                )}
+              </section>
+              <section style={{ marginTop: 24 }}>
+                <h3>Manage</h3>
+                <Manage id={request.id} title={request.title} mediaType={request.mediaType} />
+              </section>
+            </div>
+            <section>
+              <h3>Request Log</h3>
+              {request.availableAt && (
+                <p className="muted">From Request to playable: {duration(Date.parse(request.availableAt) - Date.parse(request.requestedAt))}</p>
+              )}
+              <CopyLog text={logText(request, steps)} />
+              <FullLog steps={steps} />
+            </section>
+          </div>
+        </section>
+      )}
+    </main>
   )
 }

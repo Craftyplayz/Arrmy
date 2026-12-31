@@ -62,6 +62,7 @@ services:
       SABNZBD_API_KEY: ${SABNZBD_API_KEY}
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       ABS_API_KEY: ${ABS_API_KEY:-}
+      HARDCOVER_TOKEN: ${HARDCOVER_TOKEN:-}
       QBIT_PASSWORD: ${QBIT_PASSWORD}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
       ABB_HOST: ${ABB_HOST:-}
@@ -74,9 +75,11 @@ services:
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       DISCORD_ADMIN_ID: ${DISCORD_ADMIN_ID:-}
       DOCTARR_TOKEN: ${DOCTARR_TOKEN:-}
+      UPLOAD_MAX_GB: ${UPLOAD_MAX_GB:-100}
     volumes:
       - ${CONFIG_DIR:?}/arrmy:/config
-      - ${DATA_DIR:?}:/data
+      - ${DATA_DIR:?}:/data:ro # only to see how full the disk is
+      - ${DATA_DIR:?}/uploads:/data/uploads # the one folder of the media drive it writes to; the other apps see it through their /data
     ports:
       - ${ARRMY_PORT:-7654}:3000
     depends_on: *after-init

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { duration, logText, positiveId, requestInput, safeRequest, seasonChoices, size } from '../src/app/requests/view.ts'
+import { duration, logText, positiveId, requestFor, requestInput, safeRequest, seasonChoices, size, STUCK_FOR_REQUESTER, tracker } from '../src/app/requests/view.ts'
 import { db } from '../src/lib/db.ts'
 import { openProblem } from '../src/lib/problems.ts'
 import { getRequest, listRequests, requestLog } from '../src/lib/requests/index.ts'
@@ -58,4 +58,25 @@ test('durations and sizes', () => {
   assert.equal(duration(90_000_000), '1 d 1 h')
   assert.equal(size(0), '0 B')
   assert.equal(size(2_500_000_000), '2.5 GB')
+})
+
+test('a Requester is told a Request is Stuck, and only the Admin why', () => {
+  const stuck = { ...getRequest(1)!, stuckReason: 'ECONNREFUSED boom' }
+  assert.equal(safeRequest(stuck).stuckReason, STUCK_FOR_REQUESTER)
+  assert.equal(requestFor(false)(stuck).stuckReason, STUCK_FOR_REQUESTER)
+  assert.equal(requestFor(true)(stuck).stuckReason, 'ECONNREFUSED boom')
+  assert.equal(safeRequest({ ...stuck, stuckReason: null }).stuckReason, null)
+})
+
+test('the four stages follow the Request and its steps', () => {
+  const r = { status: 'requested', percent: null, requestedAt: 'a', availableAt: null } as const
+  const states = (stages: ReturnType<typeof tracker>) => stages.map((s) => s.state).join(' ')
+  assert.equal(states(tracker(r, [{ kind: 'requested', startedAt: 'a' }, { kind: 'search', startedAt: 'b' }])), 'current later later later')
+  assert.equal(states(tracker(r, [{ kind: 'grab', startedAt: 'c' }])), 'done current later later')
+  const downloading = tracker({ ...r, status: 'downloading', percent: 43 }, [{ kind: 'grab', startedAt: 'c' }, { kind: 'download', startedAt: 'd' }, { kind: 'grab', startedAt: 'e' }])
+  assert.equal(states(downloading), 'done done current later')
+  assert.deepEqual([downloading[1].at, downloading[2].percent, downloading[3].at], ['c', 43, null])
+  // imported and waiting for Plex: no longer downloading, not yet Available
+  assert.equal(states(tracker(r, [{ kind: 'download', startedAt: 'd' }, { kind: 'import', startedAt: 'f' }])), 'done done current later')
+  assert.equal(states(tracker({ ...r, status: 'available', availableAt: 'g' }, [])), 'done done done done')
 })

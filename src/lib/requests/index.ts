@@ -1,5 +1,6 @@
-export type { LogStep, MediaType, Release, RequestStatus } from './rules.ts'
+export { isBook, type LogStep, type MediaType, type Release, type RequestStatus, type Scope } from './rules.ts'
+export { type BookState, bookStates } from './books.ts'
 export {
-  createRequest, getRequest, grabRelease, listRequests, releasesFor, removeRequest, type RequestRow, requestLog, search, searchAgain,
-  type SearchResult, stuck, suggest, type Suggestion, tryAnotherRelease,
+  createRequest, findGroups, groupFor, getRequest, grabRelease, listRequests, releasesFor, removeRequest, type RequestRow, requestLog, search, searchAgain,
+  type SearchResult, stuck, suggest, type Suggestion, titleFor, tryAnotherRelease,
 } from './actions.ts'

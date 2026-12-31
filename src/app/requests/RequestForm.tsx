@@ -1,23 +1,56 @@
+import type { groupFor } from '../../lib/requests/index.ts'
+import type { BookMedia, MediaType, Scope } from '../../lib/requests/rules.ts'
 import { ActionForm } from '../sign-in/ActionForm.tsx'
 import { requestAction } from './actions.ts'
+import { AllNone } from './AllNone.tsx'
 import { seasonChoices, seasonName } from './view.ts'
 
-/** A movie's Request button, or a show's seasons: all of them for a new Request, the rest for one that exists. */
+/** The books of a series or author that are not requested yet. */
+export function BookForm({ mediaType, scope, id, group }: {
+  mediaType: BookMedia; scope: Scope; id: number; group: NonNullable<Awaited<ReturnType<typeof groupFor>>>
+}) {
+  const requested = new Set(group.requested), open = group.books.filter((b) => !requested.has(b.workId))
+  if (!open.length) return <p className="note">{group.books.length ? 'Every book on this list is requested.' : 'No books to request were found.'}</p>
+  return (
+    <ActionForm className="block" button="btn go" action={requestAction} submit={group.requestId ? 'Add books' : 'Request'}>
+      <input type="hidden" name="mediaType" value={mediaType} />
+      <input type="hidden" name="scope" value={scope} />
+      <input type="hidden" name="id" value={id} />
+      <fieldset>
+        <legend>{group.requestId ? 'More books' : 'Books'}: {group.title}</legend>
+        {open.length > 2 && <AllNone />}
+        <div className="seasons">
+          {open.map((b) => (
+            <label key={b.workId}>
+              <input type="checkbox" name="book" value={b.workId} defaultChecked={b.ticked} />
+              {b.position !== null && `${b.position}. `}{b.title}{b.releasesOn ? ' (not released yet)' : b.year ? ` (${b.year})` : ''}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </ActionForm>
+  )
+}
+
+/** A movie's or book's Request button, or a show's seasons: all of them for a new Request, the rest for one that exists. */
 export function RequestForm({ mediaType, id, title, seasons, requested }: {
-  mediaType: 'movie' | 'tv'; id: number; title: string; seasons: number[] | null; requested: number[] | null
+  mediaType: MediaType; id: number; title: string; seasons: number[] | null; requested: number[] | null
 }) {
   const choices = seasonChoices(seasons ?? [], requested)
   if (mediaType === 'tv' && !choices.open.length) return null
   return (
-    <ActionForm action={requestAction} submit={requested ? 'Add seasons' : 'Request'}>
+    <ActionForm className="block" button="btn go" action={requestAction} submit={requested ? 'Add seasons' : 'Request'}>
       <input type="hidden" name="mediaType" value={mediaType} />
       <input type="hidden" name="id" value={id} />
       {mediaType === 'tv' && (
-        <fieldset className="seasons">
+        <fieldset>
           <legend>{requested ? 'More seasons of' : 'Seasons of'} {title}</legend>
-          {choices.open.map(({ season, ticked }) => (
-            <label key={season}><input type="checkbox" name="season" value={season} defaultChecked={ticked} /> {seasonName(season)}</label>
-          ))}
+          {choices.open.length > 2 && <AllNone />}
+          <div className="seasons">
+            {choices.open.map(({ season, ticked }) => (
+              <label key={season}><input type="checkbox" name="season" value={season} defaultChecked={ticked} />{seasonName(season)}</label>
+            ))}
+          </div>
         </fieldset>
       )}
     </ActionForm>

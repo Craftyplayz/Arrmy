@@ -20,7 +20,7 @@ const admin: Account = { id: 1, username: 'boss', role: 'admin' }
 const mum: Account = { id: 2, username: 'mum', role: 'requester' }
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
-Object.assign(process.env, { ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', RADARR_API_KEY: 'k', SONARR_API_KEY: 'k', QBIT_PASSWORD: 'q', PLEX_TOKEN: '' })
+Object.assign(process.env, { ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', RADARR_API_KEY: 'k', SONARR_API_KEY: 'k', QBIT_PASSWORD: 'q', PLEX_TOKEN: '', OPENLIBRARY_URL: 'http://127.0.0.1:1' })
 const servers: Server[] = []
 mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T12:00:00Z') })
 after(() => {

@@ -12,6 +12,7 @@ export function metricsToken(): string {
   return createHmac('sha256', env.SESSION_SECRET).update('metrics').digest('base64url')
 }
 
+const MEDIA = ['movie', 'tv', 'audiobook', 'ebook']
 export const BUCKETS = [300, 900, 1800, 3600, 7200, 21_600, 43_200, 86_400, 259_200, 604_800]
 
 const METRICS = {
@@ -77,12 +78,12 @@ export async function metricsText(): Promise<string> {
   const requests = rows(`SELECT media_type, CASE WHEN available_at IS NOT NULL THEN 'available'
       WHEN EXISTS (SELECT 1 FROM downloads d WHERE d.request_id = r.id AND d.state = 'active') THEN 'downloading'
       ELSE 'requested' END AS status, count(*) AS n FROM requests r GROUP BY 1, 2`)
-  family('arrmy_requests', ['movie', 'tv'].flatMap((media_type) => ['requested', 'downloading', 'available'].map((status) =>
+  family('arrmy_requests', MEDIA.flatMap((media_type) => ['requested', 'downloading', 'available'].map((status) =>
     ({ media_type, status, n: requests.find((r) => r.media_type === media_type && r.status === status)?.n ?? 0 }))))
 
   head('arrmy_request_to_available_seconds')
   const times = rows('SELECT media_type, (available_at - asked_at) / 1000.0 AS n FROM requests WHERE available_at IS NOT NULL')
-  for (const media_type of ['movie', 'tv']) {
+  for (const media_type of MEDIA) {
     const seconds = times.filter((t) => t.media_type === media_type).map((t) => Math.max(0, t.n))
     for (const le of BUCKETS) line('arrmy_request_to_available_seconds_bucket', { media_type, le: String(le) }, seconds.filter((s) => s <= le).length)
     line('arrmy_request_to_available_seconds_bucket', { media_type, le: '+Inf' }, seconds.length)

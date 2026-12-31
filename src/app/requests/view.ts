@@ -1,11 +1,19 @@
 // What the pages show, without I/O. Client components import this, so only types come from lib.
 import type { RequestRow } from '../../lib/requests/actions.ts'
-import type { LogStep, MediaType, RequestStatus } from '../../lib/requests/rules.ts'
+import type { BookMedia, LogStep, MediaType, RequestStatus, Scope } from '../../lib/requests/rules.ts'
 
-export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV' }
+export const MEDIA_TYPES: Record<MediaType, string> = { movie: 'Movie', tv: 'TV', audiobook: 'Audiobook', ebook: 'Ebook' }
 export const STATUS: Record<RequestStatus, string> = { requested: 'Requested', downloading: 'Downloading', available: 'Available' }
 
-export const searchType = (value: unknown): MediaType | 'all' => (value === 'movie' || value === 'tv' ? value : 'all')
+export const searchType = (value: unknown): MediaType | 'all' => (isMediaType(value) ? value : 'all')
+const isMediaType = (value: unknown): value is MediaType => typeof value === 'string' && Object.hasOwn(MEDIA_TYPES, value)
+export const isBookType = (value: unknown): value is BookMedia => value === 'audiobook' || value === 'ebook'
+/** What a page or form asks for; anything but a series or author is one title. */
+export const scopeOf = (value: unknown): Scope => (value === 'series' || value === 'author' ? value : 'title')
+
+/** The id a title goes by in its source. */
+export const titleId = (t: { mediaType: MediaType; tmdbId: number | null; tvdbId: number | null; workId?: number }) =>
+  (t.mediaType === 'movie' ? t.tmdbId : t.mediaType === 'tv' ? t.tvdbId : t.workId)!
 
 /** A positive whole number written plainly, or null. */
 export function positiveId(value: unknown): number | null {
@@ -18,6 +26,11 @@ export function requestInput(form: FormData) {
   const mediaType = form.get('mediaType'), id = positiveId(form.get('id'))
   if (id === null) return null
   if (mediaType === 'movie') return { mediaType, tmdbId: id } as const
+  if (isBookType(mediaType)) {
+    const scope = scopeOf(form.get('scope')), books = form.getAll('book').map(positiveId)
+    if (books.includes(null)) return null
+    return { mediaType, scope, id, ...(scope !== 'title' && { books: books as number[] }) }
+  }
   if (mediaType !== 'tv') return null
   const seasons = form.getAll('season')
   if (!seasons.every((s) => typeof s === 'string' && /^\d{1,4}$/.test(s))) return null
@@ -32,14 +45,40 @@ export function seasonChoices(all: number[], requested: number[] | null) {
 
 export const seasonName = (season: number) => (season === 0 ? 'Specials' : `Season ${season}`)
 
-/** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. */
+export const STUCK_FOR_REQUESTER = 'This Request is Stuck. Please notify the Admin.'
+
+/** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. Why it is Stuck is the Admin's alone. */
 export const safeRequest = (r: RequestRow): RequestRow => ({
-  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, status: r.status, percent: r.percent,
-  requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason,
+  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, books: r.books, status: r.status, percent: r.percent,
+  requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER,
 })
+
+/** safeRequest, with the reason a Request is Stuck put back for the Admin. */
+export const requestFor = (admin: boolean) => (r: RequestRow): RequestRow => (admin ? { ...safeRequest(r), stuckReason: r.stuckReason } : safeRequest(r))
+
+export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'books'>) =>
+  MEDIA_TYPES[r.mediaType] + (r.seasons ? `, ${r.seasons.length === 1 ? 'Season' : 'Seasons'} ${r.seasons.join(', ')}` : '')
+  + (r.author ? `, ${r.author}` : '') + (r.books ? `, ${r.books.available} of ${r.books.total} books Available` : '')
+
+// --- The four stages a Requester follows
+
+export type Stage = { name: string; state: 'done' | 'current' | 'later'; at: string | null; percent: number | null }
+
+/** Requested, Found, Downloading, Available, from the Request and when its steps began. Retries stay inside the stage they belong to. */
+export function tracker(r: Pick<RequestRow, 'status' | 'percent' | 'requestedAt' | 'availableAt'>, steps: Pick<LogStep, 'kind' | 'startedAt'>[]): Stage[] {
+  const first = (...kinds: string[]) => steps.find((s) => kinds.includes(s.kind))?.startedAt ?? null
+  const found = first('grab', 'download', 'import'), downloading = first('download', 'import')
+  const reached = r.status === 'available' ? 4 : r.status === 'downloading' || downloading ? 2 : found ? 1 : 0
+  const stages: [string, string | null, number | null][] = [
+    ['Requested', r.requestedAt, null], ['Found', found, null], ['Downloading', downloading, r.percent], ['Available', r.availableAt, null],
+  ]
+  return stages.map(([name, at, percent], i) => ({ name, state: i < reached ? 'done' : i === reached ? 'current' : 'later', at: i <= reached ? at : null, percent }))
+}
 
 const format = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 export const when = (iso: string) => format.format(new Date(iso))
+const short = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export const whenShort = (iso: string) => short.format(new Date(iso))
 
 export function duration(ms: number): string {
   const seconds = Math.round(ms / 1000)
@@ -65,8 +104,8 @@ export type Sample = { at: number; speed: number; seeders: number; peers: number
 const NAMES: Record<string, string> = {
   release: 'Release', indexer: 'Indexer', size: 'Size', quality: 'Quality', found: 'Releases found', acceptable: 'Acceptable', failed: 'Failed',
   reason: 'Reason', note: 'Note', blocklisted: 'Blocklisted', averageSpeed: 'Average speed', bestSeeders: 'Most seeders', bestPeers: 'Most peers',
-  downloaded: 'Downloaded', totalMs: 'From Request to playable', tries: 'Import tries', appSays: 'The app says', scans: 'Plex scans',
-  files: 'Files', seasons: 'Seasons', by: 'Picked by',
+  downloaded: 'Downloaded', totalMs: 'From Request to playable', tries: 'Import tries', appSays: 'The app says', scans: 'Library scans',
+  files: 'Files', seasons: 'Seasons', books: 'Books', by: 'Picked by',
 }
 
 function value(key: string, v: unknown): string {
@@ -87,7 +126,7 @@ export const facts = (detail: Record<string, unknown> = {}): [string, string][] 
 /** The Request Log as plain text, for Copy log. */
 export function logText(r: RequestRow, steps: LogStep[]): string {
   const lines = [
-    `${r.title}${r.year ? ` (${r.year})` : ''}, ${MEDIA_TYPES[r.mediaType]}${r.seasons ? `, seasons ${r.seasons.join(', ')}` : ''}`,
+    `${r.title}${r.year ? ` (${r.year})` : ''}, ${MEDIA_TYPES[r.mediaType]}${r.seasons ? `, seasons ${r.seasons.join(', ')}` : ''}${r.author ? `, by ${r.author}` : ''}`,
     `Requested by ${r.requestedBy} at ${r.requestedAt}. Status: ${STATUS[r.status]}${r.percent === null ? '' : ` ${r.percent}%`}`,
     ...(r.availableAt ? [`Available at ${r.availableAt}`] : []),
     ...(r.stuckReason ? [r.stuckReason] : []),

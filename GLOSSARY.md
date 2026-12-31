@@ -25,11 +25,11 @@ An ask for a known title to be added to the library: one movie, chosen seasons o
 _Avoid_: order, ticket
 
 **Remove**:
-The Admin taking a Request away, with its files. Requesters cannot.
+The Admin taking a Request away, with its files. For books only the Request goes: files, downloads and torrents stay. Requesters cannot.
 _Avoid_: unrequest, delete request
 
 **Available**:
-A Request whose media is fully imported and can be watched in a Media Server.
+A Request whose media is fully imported and can be watched, heard or read in a Media Server. A Request for a series or author is Available when every book of it that is out is.
 _Avoid_: done, complete, ready
 
 **Edition**:
@@ -39,6 +39,14 @@ _Avoid_: version, recording
 **Request Log**:
 Every step of a Request with its start, end and duration, from the search to the moment it shows in a Media Server. The Admin sees all of it; a Requester sees the status and steps only.
 _Avoid_: history, timeline
+
+**Magnet**:
+A magnet link the Admin gives a Request himself. Its download fills that Request whatever the release is called, and Arrmy never swaps or deletes it.
+_Avoid_: manual torrent, custom release
+
+**Upload**:
+A file the Admin sends to a Request, filed like a finished download.
+_Avoid_: attachment, manual import
 
 **Anime**:
 A Movie or TV Show that is Japanese animation. Not a Media Type of its own: it is requested as a Movie or TV Show and filled by anime-specific Services.

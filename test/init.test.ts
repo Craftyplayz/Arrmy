@@ -76,6 +76,7 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   assert.equal(conf(), first)
   assert.equal(readFileSync(join(dirs.config, 'lazylibrarian/config.ini'), 'utf8'), 'mine')
   assert.ok(existsSync(join(dirs.data, 'media/tv')))
+  assert.ok(existsSync(join(dirs.data, 'uploads')), 'where Arrmy keeps the files the Admin uploads')
   assert.equal(existsSync(join(dirs.config, 'plex')), false)
   assert.equal(existsSync(join(dirs.config, 'audiobookshelf')), false)
   rmSync(root, { recursive: true })

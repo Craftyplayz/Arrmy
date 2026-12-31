@@ -1,10 +1,10 @@
 import { accountOrRefusal } from '../../../lib/auth/session.ts'
 import { listRequests } from '../../../lib/requests/index.ts'
-import { safeRequest } from '../../requests/view.ts'
+import { requestFor } from '../../requests/view.ts'
 
-/** The same for a Requester and the Admin: nothing here is the Admin's alone. */
+/** Only the Admin gets the reason a Request is Stuck. */
 export async function GET(request: Request) {
   const account = await accountOrRefusal(request)
   if (account instanceof Response) return account
-  return Response.json(listRequests().map(safeRequest), { headers: { 'Cache-Control': 'no-store' } })
+  return Response.json(listRequests().map(requestFor(account.role === 'admin')), { headers: { 'Cache-Control': 'no-store' } })
 }

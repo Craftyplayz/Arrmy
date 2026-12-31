@@ -168,7 +168,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
   const uid = Number(environment.PUID || 1000)
   const gid = Number(environment.PGID || 1000)
 
-  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'usenet', 'media/movies', 'media/tv', 'media/books', 'media/audiobooks', 'media/podcasts']) ensureDir(join(data, dir), uid, gid)
+  for (const dir of ['torrents/movies', 'torrents/tv', 'torrents/books', 'usenet', 'media/movies', 'media/tv', 'media/books', 'media/audiobooks', 'media/podcasts', 'uploads']) ensureDir(join(data, dir), uid, gid)
   // never plex or audiobookshelf: their data is kept as it is
   for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'tautulli', 'lazylibrarian', 'kavita']) ensureDir(join(config, app), uid, gid)
 

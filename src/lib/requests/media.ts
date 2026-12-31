@@ -3,11 +3,14 @@ import { arr } from '../apps/arr.ts'
 import { HttpError } from '../apps/http.ts'
 import { qbit } from '../apps/qbit.ts'
 import { PROFILE_NAME } from '../wiring/qualityrules.ts'
-import { CATEGORY, type Item, type MediaType, type Release, type Torrent } from './rules.ts'
+import { CATEGORY, isBook, type Item, type MediaType, type Release, type Torrent } from './rules.ts'
 import { type RequestDbRow, seasonsOf } from './store.ts'
 
-export const appFor = (type: MediaType) => (type === 'movie' ? 'radarr' : 'sonarr')
-export const appName = (type: MediaType) => (type === 'movie' ? 'Radarr' : 'Sonarr')
+export function appFor(type: MediaType) {
+  if (isBook(type)) throw new Error('LazyLibrarian looks after books')
+  return type === 'movie' ? 'radarr' : 'sonarr'
+}
+export const appName = (type: MediaType) => (isBook(type) ? 'LazyLibrarian' : type === 'movie' ? 'Radarr' : 'Sonarr')
 const upper = (id?: string) => id?.toUpperCase() || null
 // a search asks every indexer and can take minutes; just under fetch's own 5 minute limit
 const SEARCH_TIMEOUT = 280_000
@@ -18,12 +21,20 @@ const GRAB_TIMEOUT = 60_000
 export type Title = {
   mediaType: MediaType; title: string; year: number | null; poster: string | null; overview: string
   tmdbId: number | null; tvdbId: number | null; seasons: number[] | null
+  /** Of a book: OpenLibrary's number. */
+  workId?: number; author?: string | null
+  // for the title page; each is missing when the app does not give it
+  backdrop: string | null; rating: number | null; runtime: number | null; genres: string[]; trailer: string | null
 }
 
 const toTitle = (mediaType: MediaType, x: any): Title => ({
   mediaType, title: x.title, year: x.year || null, overview: x.overview ?? '',
   poster: x.remotePoster ?? x.images?.find((i: any) => i.coverType === 'poster')?.remoteUrl ?? null,
   tmdbId: x.tmdbId || null, tvdbId: x.tvdbId || null,
+  backdrop: x.images?.find((i: any) => i.coverType === 'fanart')?.remoteUrl ?? null,
+  rating: (mediaType === 'movie' ? x.ratings?.tmdb?.value : x.ratings?.value) || null, runtime: x.runtime || null,
+  genres: Array.isArray(x.genres) ? x.genres.slice(0, 3) : [],
+  trailer: typeof x.youTubeTrailerId === 'string' && /^[\w-]{6,20}$/.test(x.youTubeTrailerId) ? `https://www.youtube.com/watch?v=${x.youTubeTrailerId}` : null,
   seasons: mediaType === 'tv' ? (x.seasons ?? []).map((s: any) => s.seasonNumber).sort((a: number, b: number) => a - b) : null,
 })
 

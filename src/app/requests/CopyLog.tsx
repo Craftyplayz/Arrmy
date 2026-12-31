@@ -24,7 +24,7 @@ export function CopyLog({ text }: { text: string }) {
   }
   return (
     <div className="copy-log">
-      <button type="button" onClick={copy}>Copy log</button>
+      <button className="btn" type="button" onClick={copy}>Copy log</button>
       <span role="status">{said}</span>
       <details>
         <summary>Log as plain text</summary>
