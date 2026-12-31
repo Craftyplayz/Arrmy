@@ -83,6 +83,8 @@ body:has(.scene) .top { position: absolute; inset: 0 0 auto; }
   linear-gradient(transparent 38%, rgb(10 10 11 / .5) 65%, rgb(10 10 11 / .86) 84%, var(--bg)); }
 .over { position: relative; }
 .over main { position: relative; z-index: 1; }
+/* the backdrop is inside main here, so everything else in it is lifted above it */
+main.over > :not(.scene) { position: relative; z-index: 1; }
 
 /* Search home */
 .home .scene { height: 560px; }
