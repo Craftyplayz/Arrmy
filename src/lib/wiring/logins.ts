@@ -33,7 +33,7 @@ export async function sabnzbd(): Promise<void> {
     await sab('set_config', { section: 'misc', keyword: 'password', value: password })
     setSetting('login.sabnzbd', mark(password))
   }
-  const current = (await sab<{ config: { categories: { name: string; dir: string }[] } }>('get_config', { section: 'categories' })).config.categories
+  const current = (await sab<{ config: { categories?: { name: string; dir: string }[] } }>('get_config', { section: 'categories' })).config.categories ?? [] // a fresh SABnzbd has none
   for (const name of ['movies', 'tv']) {
     if (!current.some((c) => c.name === name && c.dir === name)) await sab('set_config', { section: 'categories', name, dir: name })
   }
