@@ -434,3 +434,9 @@ code { font: 12px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywher
 .settings-changes td details { margin: 0; }
 .settings-changes summary { min-height: 0; font-weight: 400; }
 td.wrap { min-width: 160px; }
+
+/* the Admin's extra view of a Request: a faint button in the corner, clear on hover, focus or when open */
+.admin-view > summary { position: fixed; right: 12px; bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 12px); z-index: 9; min-height: 44px; padding: 0 14px; border-radius: var(--r-sm); background: #2b2b30; color: #fff; font-size: 13px; opacity: .12; transition: opacity .15s; }
+.admin-view > summary:hover, .admin-view > summary:focus-visible, .admin-view[open] > summary { opacity: 1; text-decoration: none; }
+.admin-view > summary::before { display: none; }
+@media (min-width: 900px) { .admin-view > summary { bottom: 16px; right: 16px; } }

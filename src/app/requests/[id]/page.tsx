@@ -93,6 +93,9 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
       )}
 
       {admin && (
+        // folded away, so the Admin sees the page as a Requester does until asking for more
+        <details className="admin-view">
+        <summary>Admin view</summary>
         <section className="zone" aria-labelledby="adm">
           <div className="zone-h"><h2 id="adm">Admin</h2><p>Only the Admin sees this</p></div>
           <div className="zone-in">
@@ -120,6 +123,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
             </section>
           </div>
         </section>
+        </details>
       )}
     </main>
   )
