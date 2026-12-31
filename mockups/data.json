@@ -1,0 +1,745 @@
+[
+ {
+  "slug": "dune-2021",
+  "mediaType": "Movie",
+  "title": "Dune",
+  "year": 2021,
+  "overview": "Paul Atreides, a brilliant and gifted young man born into a great destiny beyond his understanding, must travel to the most dangerous planet in the universe to ensure the future of his family and his people. As malevolent forces explode into conflict over the planet's exclusive supply of the most precious resource in existence - a commodity capable of unlocking humanity's greatest potential - only those who can conquer their fear will survive.",
+  "rating": 7.789,
+  "runtime": 155,
+  "genres": [
+   "Science Fiction",
+   "Adventure"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=w0HgHet0sxg",
+  "poster": "img/dune-2021.jpg",
+  "backdrop": "img/dune-2021-backdrop.jpg"
+ },
+ {
+  "slug": "dune-part-two-2024",
+  "mediaType": "Movie",
+  "title": "Dune: Part Two",
+  "year": 2024,
+  "overview": "Follow the mythic journey of Paul Atreides as he unites with Chani and the Fremen while on a path of revenge against the conspirators who destroyed his family. Facing a choice between the love of his life and the fate of the known universe, Paul endeavors to prevent a terrible future only he can foresee.",
+  "rating": 8.146,
+  "runtime": 167,
+  "genres": [
+   "Science Fiction",
+   "Adventure"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=U2Qp5pL3ovA",
+  "poster": "img/dune-part-two-2024.jpg",
+  "backdrop": "img/dune-part-two-2024-backdrop.jpg",
+  "cast": [
+   {
+    "name": "Timothée Chalamet",
+    "character": "Paul Atreides",
+    "img": "img/dune-part-two-2024-cast0.jpg"
+   },
+   {
+    "name": "Zendaya",
+    "character": "Chani",
+    "img": "img/dune-part-two-2024-cast1.jpg"
+   },
+   {
+    "name": "Rebecca Ferguson",
+    "character": "Jessica",
+    "img": "img/dune-part-two-2024-cast2.jpg"
+   },
+   {
+    "name": "Javier Bardem",
+    "character": "Stilgar",
+    "img": "img/dune-part-two-2024-cast3.jpg"
+   },
+   {
+    "name": "Josh Brolin",
+    "character": "Gurney Halleck",
+    "img": "img/dune-part-two-2024-cast4.jpg"
+   },
+   {
+    "name": "Austin Butler",
+    "character": "Feyd-Rautha",
+    "img": "img/dune-part-two-2024-cast5.jpg"
+   },
+   {
+    "name": "Florence Pugh",
+    "character": "Princess Irulan",
+    "img": "img/dune-part-two-2024-cast6.jpg"
+   },
+   {
+    "name": "Dave Bautista",
+    "character": "Beast Rabban",
+    "img": "img/dune-part-two-2024-cast7.jpg"
+   }
+  ]
+ },
+ {
+  "slug": "dune-1984",
+  "mediaType": "Movie",
+  "title": "Dune",
+  "year": 1984,
+  "overview": "In the year 10,191, the most precious substance in the universe is the spice Melange. The spice extends life. The spice expands consciousness. The spice is vital to space travel.  The spice exists on only one planet in the entire universe, the vast desert planet Arrakis, also known as Dune.  Its native inhabitants, the Fremen, have long held a prophecy that a man would come, a messiah who would lead them to true freedom.",
+  "rating": 6.202,
+  "runtime": 136,
+  "genres": [
+   "Action",
+   "Science Fiction",
+   "Adventure"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=hjRG8kvMFw0",
+  "poster": "img/dune-1984.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "jodorowsky-s-dune-2013",
+  "mediaType": "Movie",
+  "title": "Jodorowsky's Dune",
+  "year": 2013,
+  "overview": "In 1974, Chilean-French director Alejandro Jodorowsky embarked on the quixotic project of adapting Frank Herbert's influential novel Dune (1969) for the big screen. After investing two years, and millions of dollars, the gigantic project ended in failure; but the artists Jodorowsky brought together to carry it out continued to work together, and ended up laying the foundations for modern science fiction cinema.",
+  "rating": 7.815,
+  "runtime": 87,
+  "genres": [
+   "Documentary",
+   "History"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=Q-oBEGF7uwE",
+  "poster": "img/jodorowsky-s-dune-2013.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "dr-strangelove-or-how-i-learned-to-stop-worrying-and-love-the-bomb-1964",
+  "mediaType": "Movie",
+  "title": "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb",
+  "year": 1964,
+  "overview": "After the insane General Jack D. Ripper initiates a nuclear strike on the Soviet Union, a war room full of politicians, generals and a Russian diplomat all frantically try to stop it.",
+  "rating": 8.1,
+  "runtime": 95,
+  "genres": [
+   "Comedy",
+   "War"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=XjLsIWZdWmc",
+  "poster": "img/dr-strangelove-or-how-i-learned-to-stop-worrying-and-love-the-bomb-1964.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "paddington-2-2017",
+  "mediaType": "Movie",
+  "title": "Paddington 2",
+  "year": 2017,
+  "overview": "Paddington, now happily settled with the Browns, picks up a series of odd jobs to buy the perfect present for his Aunt Lucy, but it is stolen.",
+  "rating": 7.497,
+  "runtime": 104,
+  "genres": [
+   "Adventure",
+   "Comedy",
+   "Family"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=07Um1PY_P4o",
+  "poster": "img/paddington-2-2017.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "wicked-2024",
+  "mediaType": "Movie",
+  "title": "Wicked",
+  "year": 2024,
+  "overview": "In the land of Oz, ostracized and misunderstood green-skinned Elphaba is forced to share a room with the popular aristocrat Glinda at Shiz University, and the two's unlikely friendship is tested as they begin to fulfill their respective destinies as Glinda the Good and the Wicked Witch of the West.",
+  "rating": 6.901,
+  "runtime": 162,
+  "genres": [
+   "Drama",
+   "Romance",
+   "Fantasy"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=pqi45Qhq3CI",
+  "poster": "img/wicked-2024.jpg",
+  "backdrop": "img/wicked-2024-backdrop.jpg"
+ },
+ {
+  "slug": "gladiator-ii-2024",
+  "mediaType": "Movie",
+  "title": "Gladiator II",
+  "year": 2024,
+  "overview": "Years after witnessing the death of the revered hero Maximus at the hands of his uncle, Lucius is forced to enter the Colosseum after his home is conquered by the tyrannical Emperors who now lead Rome with an iron fist. With rage in his heart and the future of the Empire at stake, Lucius must look to his past to find strength and honor to return the glory of Rome to its people.",
+  "rating": 6.6,
+  "runtime": 148,
+  "genres": [
+   "Action",
+   "Adventure",
+   "Drama"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=TQwSz88ITAE",
+  "poster": "img/gladiator-ii-2024.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "the-wild-robot-2024",
+  "mediaType": "Movie",
+  "title": "The Wild Robot",
+  "year": 2024,
+  "overview": "After a shipwreck, an intelligent robot called Roz is stranded on an uninhabited island. To survive the harsh environment, Roz bonds with the island's animals and cares for an orphaned baby goose.",
+  "rating": 8.3,
+  "runtime": 102,
+  "genres": [
+   "Family",
+   "Animation",
+   "Science Fiction",
+   "Adventure"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=VUCNBAmse04",
+  "poster": "img/the-wild-robot-2024.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "oppenheimer-2023",
+  "mediaType": "Movie",
+  "title": "Oppenheimer",
+  "year": 2023,
+  "overview": "The story of J. Robert Oppenheimer's role in the development of the atomic bomb during World War II.",
+  "rating": 8.023,
+  "runtime": 181,
+  "genres": [
+   "Drama",
+   "History",
+   "War"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=qiuSBWVdgLI",
+  "poster": "img/oppenheimer-2023.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "interstellar-2014",
+  "mediaType": "Movie",
+  "title": "Interstellar",
+  "year": 2014,
+  "overview": "The adventures of a group of explorers who make use of a newly discovered wormhole to surpass the limitations on human space travel and conquer the vast distances involved in an interstellar voyage.",
+  "rating": 8.495,
+  "runtime": 169,
+  "genres": [
+   "Adventure",
+   "Drama",
+   "Science Fiction"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=LY19rHKAaAg",
+  "poster": "img/interstellar-2014.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "parasite-2019",
+  "mediaType": "Movie",
+  "title": "Parasite",
+  "year": 2019,
+  "overview": "All unemployed, Ki-taek's family takes peculiar interest in the wealthy and glamorous Parks for their livelihood until they get entangled in an unexpected incident.",
+  "rating": 8.489,
+  "runtime": 133,
+  "genres": [
+   "Comedy",
+   "Thriller",
+   "Drama"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=bM9QabAojCg",
+  "poster": "img/parasite-2019.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "spirited-away-2001",
+  "mediaType": "Movie",
+  "title": "Spirited Away",
+  "year": 2001,
+  "overview": "A young girl, Chihiro, becomes trapped in a strange new world of spirits. When her parents undergo a mysterious transformation, she must call upon the courage she never knew she had to free her family.",
+  "rating": 8.536,
+  "runtime": 125,
+  "genres": [
+   "Animation",
+   "Family",
+   "Fantasy",
+   "Adventure"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=GAp2_0JJskk",
+  "poster": "img/spirited-away-2001.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "the-grand-budapest-hotel-2014",
+  "mediaType": "Movie",
+  "title": "The Grand Budapest Hotel",
+  "year": 2014,
+  "overview": "The Grand Budapest Hotel tells of a legendary concierge at a famous European hotel between the wars and his friendship with a young employee who becomes his trusted protégé. The story involves the theft and recovery of a priceless Renaissance painting, the battle for an enormous family fortune and the slow and then sudden upheavals that transformed Europe during the first half of the 20th century.",
+  "rating": 8.026,
+  "runtime": 100,
+  "genres": [
+   "Comedy",
+   "Drama"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=G1jG8HUY4zI",
+  "poster": "img/the-grand-budapest-hotel-2014.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "shrek-5-2027",
+  "mediaType": "Movie",
+  "title": "Shrek 5",
+  "year": 2027,
+  "overview": "Shrek, Donkey and Fiona team up for another whirlwind, big-city adventure—this time, along with Fiona and their sons Fergus and Farkle, they travel to the magical city of Further, Further Away to rescue Felicia, who has left the swamp to learn magic.",
+  "rating": 0,
+  "runtime": 0,
+  "genres": [
+   "Comedy",
+   "Animation",
+   "Fantasy",
+   "Adventure",
+   "Family"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=Swiz1XyfhcI",
+  "poster": "img/shrek-5-2027.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "frozen-iii-2027",
+  "mediaType": "Movie",
+  "title": "Frozen III",
+  "year": 2027,
+  "overview": "Third installment in the Disney animated franchise. Plot TBA.",
+  "rating": 0,
+  "runtime": 0,
+  "genres": [
+   "Adventure",
+   "Animation",
+   "Family",
+   "Fantasy",
+   "Comedy"
+  ],
+  "trailer": null,
+  "poster": "img/frozen-iii-2027.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "avengers-secret-wars-2027",
+  "mediaType": "Movie",
+  "title": "Avengers: Secret Wars",
+  "year": 2027,
+  "overview": "An upcoming film in Phase Six of the Marvel Cinematic Universe (MCU) and the finale of The Multiverse Saga. Plot TBA.",
+  "rating": 0,
+  "runtime": 0,
+  "genres": [
+   "Science Fiction",
+   "Action",
+   "Adventure"
+  ],
+  "trailer": null,
+  "poster": "img/avengers-secret-wars-2027.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "spider-man-beyond-the-spider-verse-2027",
+  "mediaType": "Movie",
+  "title": "Spider-Man: Beyond the Spider-Verse",
+  "year": 2027,
+  "overview": "Hunted by Miguel O'Hara's Spider Society and uncertain whether he can trust the friends who once stood beside him, Miles finds himself trapped in a universe where he comes face-to-face with the Prowler - an alternate version of himself who never became Spider-Man. With his father's life at stake, Miles has to find his way home and fight to change a future he refuses to believe is already written.",
+  "rating": 0,
+  "runtime": 0,
+  "genres": [
+   "Animation",
+   "Action",
+   "Adventure",
+   "Science Fiction"
+  ],
+  "trailer": "https://www.youtube.com/watch?v=pDFKv81BxFU",
+  "poster": "img/spider-man-beyond-the-spider-verse-2027.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "severance",
+  "mediaType": "TV",
+  "title": "Severance",
+  "year": 2022,
+  "overview": "Mark leads a team of office workers whose memories have been surgically divided between their work and personal lives. When a mysterious colleague appears outside of work, it begins a journey to discover the truth about their jobs.",
+  "rating": 8.6,
+  "runtime": 49,
+  "genres": [
+   "Drama",
+   "Mystery",
+   "Science Fiction",
+   "Thriller"
+  ],
+  "seasons": [
+   0,
+   1,
+   2
+  ],
+  "trailer": null,
+  "poster": "img/severance.jpg",
+  "backdrop": "img/severance-backdrop.jpg"
+ },
+ {
+  "slug": "slow-horses",
+  "mediaType": "TV",
+  "title": "Slow Horses",
+  "year": 2022,
+  "overview": "This quick-witted spy drama follows a dysfunctional team of MI5 agents – and their obnoxious boss, the notorious Jackson Lamb – as they navigate the espionage world's smoke and mirrors to defend England from sinister forces.",
+  "rating": 8.4,
+  "runtime": 46,
+  "genres": [
+   "Suspense",
+   "Thriller"
+  ],
+  "seasons": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "trailer": null,
+  "poster": "img/slow-horses.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "the-bear",
+  "mediaType": "TV",
+  "title": "The Bear",
+  "year": 2022,
+  "overview": "A young chef from the fine dining world returns to Chicago to run his family's sandwich shop after his brother’s suicide.",
+  "rating": 8.5,
+  "runtime": 35,
+  "genres": [
+   "Comedy",
+   "Drama",
+   "Food"
+  ],
+  "seasons": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "trailer": null,
+  "poster": "img/the-bear.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "dune-prophecy",
+  "mediaType": "TV",
+  "title": "Dune: Prophecy",
+  "year": 2024,
+  "overview": "10,000 years before the ascension of Paul Atreides, following two Harkonnen sisters as they combat forces that threaten the future of humankind and establish the fabled sect that will become known as the Bene Gesserit.",
+  "rating": 7.3,
+  "runtime": 65,
+  "genres": [
+   "Adventure",
+   "Drama",
+   "Fantasy",
+   "Science Fiction"
+  ],
+  "seasons": [
+   0,
+   1
+  ],
+  "trailer": null,
+  "poster": "img/dune-prophecy.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "only-murders-in-the-building",
+  "mediaType": "TV",
+  "title": "Only Murders in the Building",
+  "year": 2021,
+  "overview": "Three strangers who share an obsession with true crime suddenly find themselves wrapped up in one.",
+  "rating": 8,
+  "runtime": 35,
+  "genres": [
+   "Comedy",
+   "Crime",
+   "Drama",
+   "Mystery",
+   "Thriller"
+  ],
+  "seasons": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6
+  ],
+  "trailer": null,
+  "poster": "img/only-murders-in-the-building.jpg",
+  "backdrop": "img/only-murders-in-the-building-backdrop.jpg",
+  "cast": [
+   {
+    "name": "Steve Martin",
+    "character": "Charles-Haden Savage",
+    "img": "img/only-murders-in-the-building-cast0.jpg"
+   },
+   {
+    "name": "Martin Short",
+    "character": "Oliver Putnam",
+    "img": "img/only-murders-in-the-building-cast1.jpg"
+   },
+   {
+    "name": "Selena Gomez",
+    "character": "Mabel Mora",
+    "img": "img/only-murders-in-the-building-cast2.jpg"
+   },
+   {
+    "name": "Meryl Streep",
+    "character": "Loretta Durkin",
+    "img": "img/only-murders-in-the-building-cast3.jpg"
+   },
+   {
+    "name": "Paul Rudd",
+    "character": "Ben Glenroy",
+    "img": "img/only-murders-in-the-building-cast4.jpg"
+   },
+   {
+    "name": "Michael Cyril Creighton",
+    "character": "Howard Morris",
+    "img": "img/only-murders-in-the-building-cast5.jpg"
+   },
+   {
+    "name": "Da'Vine Joy Randolph",
+    "character": "Donna Williams",
+    "img": "img/only-murders-in-the-building-cast6.jpg"
+   }
+  ]
+ },
+ {
+  "slug": "the-last-of-us",
+  "mediaType": "TV",
+  "title": "The Last of Us",
+  "year": 2023,
+  "overview": "In 2003, a parasitic fungal infection ravaged the planet, turning humans into violent creatures known as the Infected. Twenty years later, hardened survivor Joel is hired to smuggle 14-year-old Ellie to the rebel Fireflies.",
+  "rating": 8.4,
+  "runtime": 56,
+  "genres": [
+   "Action",
+   "Adventure",
+   "Drama",
+   "Horror",
+   "Science Fiction"
+  ],
+  "seasons": [
+   0,
+   1,
+   2
+  ],
+  "trailer": null,
+  "poster": "img/the-last-of-us.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "fallout",
+  "mediaType": "TV",
+  "title": "Fallout",
+  "year": 2024,
+  "overview": "The story of haves and have-nots in a world in which there’s almost nothing left to have. 200 years after the apocalypse, the gentle denizens of luxury fallout shelters are forced to return to the incredibly complex, gleefully weird and highly violent universe waiting for them above.",
+  "rating": 8.3,
+  "runtime": 56,
+  "genres": [
+   "Action",
+   "Drama",
+   "Science Fiction",
+   "War"
+  ],
+  "seasons": [
+   0,
+   1,
+   2
+  ],
+  "trailer": null,
+  "poster": "img/fallout.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "ted-lasso",
+  "mediaType": "TV",
+  "title": "Ted Lasso",
+  "year": 2020,
+  "overview": "Ted Lasso, an American football coach, moves to England when he’s hired to manage a soccer team—despite having no experience. With cynical players and a doubtful town, will he get them to see the Ted Lasso Way?",
+  "rating": 8.7,
+  "runtime": 43,
+  "genres": [
+   "Comedy",
+   "Drama",
+   "Sport"
+  ],
+  "seasons": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "trailer": null,
+  "poster": "img/ted-lasso.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "andor",
+  "mediaType": "TV",
+  "title": "Andor",
+  "year": 2022,
+  "overview": "In an era filled with danger, deception and intrigue, Cassian Andor will discover the difference he can make in the struggle against the tyrannical Galactic Empire. He embarks on a path that is destined to turn him into a rebel hero.",
+  "rating": 8.6,
+  "runtime": 48,
+  "genres": [
+   "Action",
+   "Adventure",
+   "Drama",
+   "Science Fiction"
+  ],
+  "seasons": [
+   0,
+   1,
+   2
+  ],
+  "trailer": null,
+  "poster": "img/andor.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "stranger-things",
+  "mediaType": "TV",
+  "title": "Stranger Things",
+  "year": 2016,
+  "overview": "When a young boy vanishes, a small town uncovers a mystery involving secret experiments, terrifying supernatural forces and one strange little girl.",
+  "rating": 8.6,
+  "runtime": 65,
+  "genres": [
+   "Adventure",
+   "Drama",
+   "Fantasy",
+   "Horror",
+   "Mystery",
+   "Science Fiction",
+   "Suspense",
+   "Thriller"
+  ],
+  "seasons": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "trailer": null,
+  "poster": "img/stranger-things.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "dune",
+  "mediaType": "TV",
+  "title": "Dune",
+  "year": 2000,
+  "overview": "In the 11th millennium Shaddam IV., ruler of the Galactic Empire, rids himself of his competitor Duke Leto by giving him control of the desert planet Dune also called Arrakis; fully aware that its present owner, Baron Harkonnen, will not give it up without a fight. The reason is that Arrakis is the source of the valuable spice, a substance produced by enormous and dangerous sand worms, which bestows special mental qualities on anyone who consumes it. A short while later Harkonnen does indeed succeed in ambushing and massacring Leto and his men. Leto's mistress Jessica, who is a member of the clairvoyant order of Bene Gesserit, manages to escape into the desert with her son Paul, and after a long and dangerous march they finally encounter the Fremen, the long suppressed desert tribe of Arrakis.",
+  "rating": 6.9,
+  "runtime": 96,
+  "genres": [
+   "Adventure",
+   "Drama",
+   "Mini-Series",
+   "Science Fiction"
+  ],
+  "seasons": [
+   0,
+   1
+  ],
+  "trailer": null,
+  "poster": "img/dune.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "children-of-dune",
+  "mediaType": "TV",
+  "title": "Children of Dune",
+  "year": 2003,
+  "overview": "Under Paul \"Muad'Dib\" Atreides' rule as Emperor, the planet Arrakis has enjoyed a renaissance. However, the revolution that Muad'dib inspired has transformed into a brutal jihad that has plunged all of humanity into a bitter, neverending cycle of interstellar war.\r\n\r\nNow a conspiracy on Arrakis threatens to rob Muad'Dib of his throne and his life. The future of all of humanity might well rest in the hands of Muad'dib's young, vulnerable heirs - Leto II and his sister, Ghanima. Idealistic young Leto, however, fiercely resists his destiny as a force for sweeping changes, both on Arrakis and in the universe at large.\r\n\r\nUnfortunately, the time for Leto to take action is drawing near, and friends and enemies are difficult to tell apart on Arrakis, where the only thing more precious than water is the Spice, a substance found only on Arrakis that makes possible interstellar space travel; extends life; and enables people who ingest it to have clairvoyant visions of distant places and of the future.\r\n\r\nWith the rule of Arrakis and the freedom of all humanity hanging in the balance, Leto must risk sacrificing his own humanity in order to save those who would see him destroyed.",
+  "rating": 7.2,
+  "runtime": 86,
+  "genres": [
+   "Adventure",
+   "Drama",
+   "Mini-Series",
+   "Science Fiction"
+  ],
+  "seasons": [
+   0,
+   1
+  ],
+  "trailer": null,
+  "poster": "img/children-of-dune.jpg",
+  "backdrop": null
+ },
+ {
+  "slug": "audiobook-dune",
+  "mediaType": "Audiobook",
+  "title": "Dune",
+  "by": "Frank Herbert",
+  "year": 2007,
+  "poster": "img/audiobook-dune.jpg"
+ },
+ {
+  "slug": "audiobook-project-hail-mary",
+  "mediaType": "Audiobook",
+  "title": "Project Hail Mary",
+  "by": "Andy Weir",
+  "year": 2021,
+  "poster": "img/audiobook-project-hail-mary.jpg"
+ },
+ {
+  "slug": "ebook-dune",
+  "mediaType": "Ebook",
+  "title": "Dune",
+  "by": "Frank Herbert",
+  "year": 1975,
+  "poster": "img/ebook-dune.jpg"
+ },
+ {
+  "slug": "music-dune-original-motion-picture-soundtrack",
+  "mediaType": "Music",
+  "title": "Dune (Original Motion Picture Soundtrack)",
+  "by": "Hans Zimmer",
+  "year": 2021,
+  "poster": "img/music-dune-original-motion-picture-soundtrack.jpg"
+ },
+ {
+  "slug": "comic-dune-house-atreides-3",
+  "mediaType": "Comic",
+  "title": "Dune: House Atreides #3",
+  "by": "Brian Herbert, Kevin J. Anderson & Dev Pramanik",
+  "year": 2021,
+  "poster": "img/comic-dune-house-atreides-3.jpg"
+ },
+ {
+  "slug": "podcast-the-rest-is-history",
+  "mediaType": "Podcast",
+  "title": "The Rest Is History",
+  "by": "Goalhanger",
+  "year": 2027,
+  "poster": "img/podcast-the-rest-is-history.jpg"
+ },
+ {
+  "slug": "music-in-rainbows",
+  "mediaType": "Music",
+  "title": "In Rainbows",
+  "by": "Radiohead",
+  "year": 2007,
+  "poster": "img/music-in-rainbows.jpg"
+ },
+ {
+  "slug": "manga-one-piece-vol-1",
+  "mediaType": "Manga",
+  "title": "One Piece, Vol. 1",
+  "by": "Eiichiro Oda",
+  "year": 2010,
+  "poster": "img/manga-one-piece-vol-1.jpg"
+ }
+]

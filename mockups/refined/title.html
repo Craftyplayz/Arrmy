@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Only Murders in the Building - Arrmy</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="over title">
+<a class="skip" href="#content">Skip to content</a>
+<div class="scene"><img src="../img/only-murders-in-the-building-backdrop.jpg" alt=""></div>
+<header class="top">
+<a class="mark" href="search.html">Arrmy</a>
+<nav class="nav" aria-label="Main">
+<a href="search.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search</a>
+<a href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Requests</a>
+</nav>
+<form class="me" action="sign-in.html"><span><span class="long">Signed in as </span>sam</span><button>Sign out</button></form>
+</header>
+<main id="content" tabindex="-1">
+<div class="film">
+<div class="head"><img class="poster" src="../img/only-murders-in-the-building.jpg" alt="Poster of Only Murders in the Building">
+<div class="names"><h1>Only Murders in the Building</h1><p class="kind">2021, TV</p></div></div>
+<div class="about"><p class="facts">Rated 8.0 out of 10. 35 min an episode. Comedy, Crime, Drama, Mystery, Thriller</p>
+<p class="plot">Three strangers who share an obsession with true crime suddenly find themselves wrapped up in one.</p>
+<div class="links"><a class="btn" href="https://www.youtube.com/results?search_query=Only+Murders+in+the+Building+trailer">Watch the trailer</a>
+<a class="btn" href="#seasons">Choose seasons</a></div></div>
+</div>
+<section class="block" aria-labelledby="cast"><h2 id="cast">Cast</h2>
+<ul class="cast">
+<li><img src="../img/only-murders-in-the-building-cast0.jpg" alt=""><b>Steve Martin</b>Charles-Haden Savage</li>
+<li><img src="../img/only-murders-in-the-building-cast1.jpg" alt=""><b>Martin Short</b>Oliver Putnam</li>
+<li><img src="../img/only-murders-in-the-building-cast2.jpg" alt=""><b>Selena Gomez</b>Mabel Mora</li>
+<li><img src="../img/only-murders-in-the-building-cast3.jpg" alt=""><b>Meryl Streep</b>Loretta Durkin</li>
+<li><img src="../img/only-murders-in-the-building-cast4.jpg" alt=""><b>Paul Rudd</b>Ben Glenroy</li>
+<li><img src="../img/only-murders-in-the-building-cast5.jpg" alt=""><b>Michael Cyril Creighton</b>Howard Morris</li>
+<li><img src="../img/only-murders-in-the-building-cast6.jpg" alt=""><b>Da'Vine Joy Randolph</b>Donna Williams</li>
+</ul></section>
+<form class="block" id="seasons">
+<fieldset><legend>Seasons of Only Murders in the Building</legend>
+<div class="pick"><button class="btn" type="button" onclick="tick(true)">All</button><button class="btn" type="button" onclick="tick(false)">None</button></div>
+<div class="seasons">
+<label><input type="checkbox">Specials</label>
+<label><input type="checkbox" checked>Season 1</label>
+<label><input type="checkbox" checked>Season 2</label>
+<label><input type="checkbox" checked>Season 3</label>
+<label><input type="checkbox" checked>Season 4</label>
+<label><input type="checkbox" checked>Season 5</label>
+<label><input type="checkbox" checked>Season 6</label>
+</div></fieldset>
+<button class="btn go" type="button">Request</button>
+</form>
+<script>function tick(on) { document.querySelectorAll("#seasons input").forEach(box => box.checked = on); }</script>
+</main>
+<footer class="foot">Mockup: Refined <a href="../index.html">All mockups</a></footer>
+</body>
+</html>

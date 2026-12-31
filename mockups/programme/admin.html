@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1917">
+<title>Admin - Arrmy</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="mark" href="search.html">Arrmy</a>
+<nav class="tabs" aria-label="Main">
+<a href="search.html">Search</a>
+<a href="requests.html">Requests</a>
+<a href="admin.html" aria-current="page">Admin</a>
+</nav>
+<div class="who"><span><span class="long">Signed in as </span>crafty</span><button type="button">Sign out</button></div>
+</header>
+<main id="main" tabindex="-1" class="desk">
+<h1>Admin</h1>
+<div class="board">
+<div>
+<section aria-labelledby="need"><h2 id="need">Needs you <span class="muted">(2)</span></h2>
+<article class="need"><div class="kind"><p class="label">Problem 12</p><p class="status warn">Needs the Admin</p></div>
+<div><h3>The Bear, season 3: no release passed the quality rules after 6 searches</h3>
+<p class="muted">Opened 29 Dec 2026, 21:40</p>
+<blockquote><p class="label">The Doctarr's answer</p><p>Every release found is 2160p or has no English audio. I cannot relax the rules myself. Pick a release from the list in Discord, or raise the size limit.</p></blockquote>
+<a class="link" href="request-admin.html">See the Request</a>
+<details><summary>Details</summary><div class="fold"><p>38 releases found in the last search, on 31 Dec 2026, 09:40. 31 are 2160p and 7 have no English audio.</p></div></details>
+<details><summary>2 investigations by the Doctarr</summary><div class="fold"><p>30 Dec 2026, 08:15 and 31 Dec 2026, 09:45</p><p>Checks (7)</p><p>Fixes (0)</p></div></details></div></article>
+<article class="need"><div class="kind"><p class="label">Request</p><p class="status warn">Stuck</p></div>
+<div><h3>Slow Horses (2022), Season 4</h3>
+<p>Downloading at 12 kB/s for 3 hours from 1 seeder. Arrmy tries another release at 18:40.</p>
+<div class="acts"><button class="btn" type="button">Search again</button><button class="btn" type="button">Try another release</button></div>
+<details class="remove"><summary>Remove Slow Horses</summary><form class="fold">
+<p>Removing this Request deletes its files and downloads. This cannot be undone.</p>
+<label><input type="checkbox" required> Yes, delete the files of Slow Horses</label>
+<button class="btn danger" type="submit">Remove and delete files</button>
+</form></details></div></article>
+</section>
+<section aria-labelledby="runs"><h2 id="runs">Doctarr runs</h2>
+<p style="margin-top:8px">3 of 10 investigations used in the last 24 hours. Nothing is being looked at.</p>
+<details><summary>5 runs</summary><ul class="lines fold"><li>31 Dec 2026, 09:45: Problem 12, The Bear, season 3. Gave up after 6 min.</li><li>31 Dec 2026, 03:10: Problem 14, Bazarr was not answering. Fixed in 2 min.</li></ul></details></section>
+<section aria-labelledby="res"><h2 id="res">Resolved Problems</h2>
+<details><summary>3 resolved</summary><ul class="lines fold"><li>Bazarr was not answering. Resolved 31 Dec 2026, 03:12: the Doctarr restarted it.</li><li>Prowlarr could not reach 1337x. Resolved 30 Dec 2026, 17:26: the indexer answered again.</li><li>Paddington 2 was not imported. Resolved 27 Dec 2026, 11:04: the Doctarr imported it again.</li></ul></details></section>
+</div>
+<div>
+<section aria-labelledby="apps"><h2 id="apps">Connected apps</h2>
+<ul class="apps">
+<li><span class="status available">Up</span><a href="https://radarr.craftyplayz.com">Radarr</a><span class="muted">5.14.0</span></li>
+<li><span class="status available">Up</span><a href="https://sonarr.craftyplayz.com">Sonarr</a><span class="muted">4.0.11</span></li>
+<li><span class="status available">Up</span><a href="https://prowlarr.craftyplayz.com">Prowlarr</a><span class="muted">1.28.2</span></li>
+<li><span class="status available">Up</span><a href="https://qbit.craftyplayz.com">qBittorrent</a><span class="muted">5.0.3</span></li>
+<li><span class="status available">Up</span><span>Bazarr</span><span class="muted">1.5.1</span></li>
+<li><span class="status available">Up</span><span>SABnzbd</span><span class="muted">4.4.1</span></li>
+<li><span class="status available">Up</span><span>VPN (gluetun)</span><span class="muted"></span></li>
+<li><span class="status available">Up</span><a href="https://plex.craftyplayz.com/web">Plex</a><span class="muted">1.41.3</span></li>
+<li><span class="status available">Up</span><a href="https://books.craftyplayz.com">Audiobookshelf</a><span class="muted">2.17.5</span></li>
+</ul>
+<details><summary>The Wiring: 14 steps done</summary><ul class="lines fold"><li>Radarr uses qBittorrent</li><li>Sonarr uses qBittorrent</li><li>Prowlarr sends its indexers to Radarr and Sonarr</li></ul></details></section>
+<section aria-labelledby="acc"><h2 id="acc">Accounts</h2>
+<details><summary>6 accounts</summary><div>
+<div class="acct"><p><b>crafty</b><span class="muted">Admin</span></p></div>
+<div class="acct"><p><b>mum</b><span class="muted">Requester</span></p><div class="two"><details><summary>Reset password</summary><form class="fold form"><label for="p-mum">New password for mum</label><input id="p-mum" type="password" autocomplete="new-password"><button class="btn" type="submit">Reset password</button></form></details><details><summary>Delete</summary><div class="fold"><p>Deletes the account mum. Its Requests stay.</p><button class="btn danger" type="button">Delete mum</button></div></details></div></div>
+<div class="acct"><p><b>dad</b><span class="muted">Requester</span></p><div class="two"><details><summary>Reset password</summary><form class="fold form"><label for="p-dad">New password for dad</label><input id="p-dad" type="password" autocomplete="new-password"><button class="btn" type="submit">Reset password</button></form></details><details><summary>Delete</summary><div class="fold"><p>Deletes the account dad. Its Requests stay.</p><button class="btn danger" type="button">Delete dad</button></div></details></div></div>
+<div class="acct"><p><b>sam</b><span class="muted">Requester</span></p><div class="two"><details><summary>Reset password</summary><form class="fold form"><label for="p-sam">New password for sam</label><input id="p-sam" type="password" autocomplete="new-password"><button class="btn" type="submit">Reset password</button></form></details><details><summary>Delete</summary><div class="fold"><p>Deletes the account sam. Its Requests stay.</p><button class="btn danger" type="button">Delete sam</button></div></details></div></div>
+<div class="acct"><p><b>ellie</b><span class="muted">Requester</span></p><div class="two"><details><summary>Reset password</summary><form class="fold form"><label for="p-ellie">New password for ellie</label><input id="p-ellie" type="password" autocomplete="new-password"><button class="btn" type="submit">Reset password</button></form></details><details><summary>Delete</summary><div class="fold"><p>Deletes the account ellie. Its Requests stay.</p><button class="btn danger" type="button">Delete ellie</button></div></details></div></div>
+<div class="acct"><p><b>gran</b><span class="muted">Requester</span></p><div class="two"><details><summary>Reset password</summary><form class="fold form"><label for="p-gran">New password for gran</label><input id="p-gran" type="password" autocomplete="new-password"><button class="btn" type="submit">Reset password</button></form></details><details><summary>Delete</summary><div class="fold"><p>Deletes the account gran. Its Requests stay.</p><button class="btn danger" type="button">Delete gran</button></div></details></div></div>
+<form class="form"><h3>New Requester</h3><label for="nu">Username</label><input id="nu" autocomplete="off"><label for="np">Password</label><input id="np" type="password" autocomplete="new-password"><button class="btn" type="submit">Create account</button></form>
+</div></details></section>
+</div>
+<section class="wide" aria-labelledby="aud"><h2 id="aud">Audit log</h2>
+<details><summary>The newest 100 sign-ins and actions</summary><div class="scroll" tabindex="0" role="region" aria-label="Audit log"><table><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Detail</th></tr></thead><tbody>
+<tr><td>31 Dec 2026, 14:02</td><td>sam</td><td>Requested</td><td>Dune: Part Two (2024)</td></tr>
+<tr><td>31 Dec 2026, 14:00</td><td>sam</td><td>Signed in</td><td>Phone</td></tr>
+<tr><td>31 Dec 2026, 09:15</td><td>dad</td><td>Requested</td><td>Slow Horses (2022), Season 4</td></tr>
+<tr><td>30 Dec 2026, 20:31</td><td>gran</td><td>Requested</td><td>Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb (1964)</td></tr>
+<tr><td>30 Dec 2026, 18:22</td><td>crafty</td><td>Reset password</td><td>gran</td></tr>
+</tbody></table></div></details></section>
+</div>
+</main>
+<footer class="foot">Mockup: Programme <a href="../index.html">All mockups</a></footer>
+</body>
+</html>

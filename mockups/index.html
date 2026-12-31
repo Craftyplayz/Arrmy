@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arrmy mockups: 3 directions</title>
+<meta name="claude:search" content="Three design directions for a self-hosted media request site, shown side by side: Cinema, Cards and Programme. Each row compares the same page in all three as phone screenshots; tapping one opens the working static mockup. Dark comparison page with a recommendation and one line on what each direction is best and worst at.">
+<style>
+  :root { color-scheme: dark; --bg: #121214; --panel: #1c1c20; --line: #34343a; --text: #f1f1f3; --muted: #b0b0b8; --link: #9bd0ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 12px 48px; }
+  h1 { font-size: clamp(24px, 6vw, 34px); line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-size: 20px; margin: 32px 0 4px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  a { color: var(--link); }
+  a:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .pick { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+  .pick h2 { margin-top: 0; }
+  dl { margin: 0; display: grid; gap: 12px; }
+  @media (min-width: 760px) { dl { grid-template-columns: repeat(3, 1fr); } }
+  dl div { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  dt { font-weight: 700; font-size: 18px; }
+  dd { margin: 4px 0 0; font-size: 15px; }
+  dd b { color: var(--muted); font-weight: 600; }
+  #refined { row-gap: 16px; }
+  .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  figure { margin: 0; min-width: 0; }
+  figure > a { display: block; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+  figure img { display: block; width: 100%; aspect-ratio: 390 / 780; object-fit: cover; object-position: top; }
+  figcaption { font-size: 13px; padding: 6px 2px 0; display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  figcaption b { flex-basis: 100%; font-size: 14px; }
+  figcaption a { padding: 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Arrmy mockups: 3 directions</h1>
+  <p>Each row is the same page in all three directions, as a phone would show its first screen. Tap a picture to open the working mockup, then use its own navigation. "Whole page" and "Desktop" open full pictures.</p>
+
+  <section class="pick" aria-labelledby="rec">
+    <h2 id="rec">Refined: Cinema with rounded corners</h2>
+    <p>Your pick, with rounded posters, panels, buttons and fields. Tap a picture to open the working page. The three original directions are below for comparison.</p>
+    <div class="row" id="refined"></div>
+  </section>
+
+  <dl>
+    <div><dt>Cinema</dt><dd>Near-black, amber. Full-bleed art, sideways shelves, no boxes.</dd><dd><b>Best at:</b> feeling like Netflix on a phone; status reads at a glance.</dd><dd><b>Worst at:</b> titles with weak art, and the Admin page is plain.</dd></div>
+    <div><dt>Cards</dt><dd>Blue-grey, sky blue. Rounded cards and worded pills, like Overseerr.</dd><dd><b>Best at:</b> being familiar and clear; every status is a pill, the Admin area is unmistakable.</dd><dd><b>Worst at:</b> space: frames shrink the posters and Search is a long scroll.</dd></div>
+    <div><dt>Programme</dt><dd>Warm charcoal, teal. Flat and typographic, hairlines, square corners.</dd><dd><b>Best at:</b> calm, very readable pages with one clear action.</dd><dd><b>Worst at:</b> feeling like Plex; wide screens have empty space.</dd></div>
+  </dl>
+
+  <div id="rows"></div>
+
+  <p class="muted" style="margin-top:32px">Mocked but not in the site today: the Popular and Upcoming lists, a page for a title nobody has requested, rating, runtime, genres, cast and trailer link, and the new Stuck sentence for Requesters. Upcoming months, Doctarr runs, audit rows and version numbers are sample text. Posters come from TMDB, TheTVDB and Apple and are stored in this folder.</p>
+</main>
+<script>
+  document.addEventListener("DOMContentLoaded", () => { document.getElementById("refined").innerHTML = PAGES.map(([page, name]) => `<figure><a href="refined/${page}.html"><img src="shots/refined/${page}-phone.jpg" alt="Refined: ${name}, phone" loading="lazy"></a><figcaption><b>${name}</b><a href="shots/refined/${page}-phone.jpg">Whole page</a><a href="shots/refined/${page}-desktop.jpg">Desktop</a></figcaption></figure>`).join("") })
+  const DIRS = [['cinema', 'Cinema'], ['cards', 'Cards'], ['programme', 'Programme']]
+  const PAGES = [
+    ['search', 'Search, before typing', 'Popular and Upcoming titles that nobody has requested.'],
+    ['results', 'Search results', 'A search for "dune", with three statuses and a long title that wraps.'],
+    ['title', 'A title nobody requested', 'Only Murders in the Building, with the season picker.'],
+    ['request', 'A Request, as a Requester', 'Dune: Part Two at 43% with the 4-stage tracker.'],
+    ['request-admin', 'The same Request, as the Admin', 'Adds the Admin area: Problems, Manage and the Request Log.'],
+    ['requests', 'Requests', 'Newest first, one download at 43% and one Stuck Request.'],
+    ['requests-empty', 'Requests, empty', ''],
+    ['admin', 'Admin', 'One open Problem and one Stuck Request under "Needs you". Made for desktop: open the Desktop picture.'],
+    ['sign-in', 'Sign in', ''],
+    ['results-loading', 'Search, loading', 'Grey poster shapes while a slow search loads.'],
+    ['later', 'Later stage: every Media Type', 'Square and tall covers together, nine chips, a Watchlist link.'],
+  ]
+  document.getElementById('rows').innerHTML = PAGES.map(([page, name, note]) => `
+    <section>
+      <h2>${name}</h2>
+      ${note ? `<p class="muted">${note}</p>` : ''}
+      <div class="row">${DIRS.map(([dir, label]) => `
+        <figure>
+          <a href="${dir}/${page}.html"><img src="shots/${dir}/${page}-phone.jpg" alt="${label}: ${name}, phone" loading="lazy"></a>
+          <figcaption><b>${label}</b><a href="shots/${dir}/${page}-phone.jpg">Whole page</a><a href="shots/${dir}/${page}-desktop.jpg">Desktop</a></figcaption>
+        </figure>`).join('')}
+      </div>
+    </section>`).join('')
+</script>
+</body>
+</html>

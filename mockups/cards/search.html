@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Search - Arrmy</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+<a class="wordmark" href="search.html">Arrmy</a>
+<div class="account"><span>Signed in as <b>sam</b></span><form action="sign-in.html"><button class="btn small">Sign out</button></form></div>
+<nav class="tabs" aria-label="Main">
+<ul>
+<li><a href="search.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search</a></li>
+<li><a href="requests.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="2"/><rect x="4" y="14" width="16" height="6" rx="2"/></svg>Requests</a></li>
+</ul>
+</nav>
+</header>
+<main id="main" tabindex="-1">
+<h1>Search</h1>
+<form class="field" role="search" action="results.html">
+<label for="q">Movie or TV title</label>
+<div class="searchbox"><input type="search" id="q" value="" autocomplete="off"><button class="btn primary">Search</button></div>
+</form>
+<div class="chips" role="group" aria-label="Media Type">
+<button type="button" class="btn" aria-pressed="true">All</button>
+<button type="button" class="btn" aria-pressed="false">Movies</button>
+<button type="button" class="btn" aria-pressed="false">TV</button>
+</div>
+<div class="head"><h2>Popular</h2><a href="#upcoming">See upcoming titles</a></div>
+<ul class="grid">
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/wicked-2024.jpg" alt=""></span>
+<span class="foot"><b>Wicked</b><span>2024 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/gladiator-ii-2024.jpg" alt=""></span>
+<span class="foot"><b>Gladiator II</b><span>2024 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/the-wild-robot-2024.jpg" alt=""></span>
+<span class="foot"><b>The Wild Robot</b><span>2024 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/oppenheimer-2023.jpg" alt=""></span>
+<span class="foot"><b>Oppenheimer</b><span>2023 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/interstellar-2014.jpg" alt=""></span>
+<span class="foot"><b>Interstellar</b><span>2014 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/parasite-2019.jpg" alt=""></span>
+<span class="foot"><b>Parasite</b><span>2019 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/spirited-away-2001.jpg" alt=""></span>
+<span class="foot"><b>Spirited Away</b><span>2001 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/the-grand-budapest-hotel-2014.jpg" alt=""></span>
+<span class="foot"><b>The Grand Budapest Hotel</b><span>2014 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/the-last-of-us.jpg" alt=""></span>
+<span class="foot"><b>The Last of Us</b><span>2023 · TV</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/fallout.jpg" alt=""></span>
+<span class="foot"><b>Fallout</b><span>2024 · TV</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/only-murders-in-the-building.jpg" alt=""></span>
+<span class="foot"><b>Only Murders in the Building</b><span>2021 · TV</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/andor.jpg" alt=""></span>
+<span class="foot"><b>Andor</b><span>2022 · TV</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/stranger-things.jpg" alt=""></span>
+<span class="foot"><b>Stranger Things</b><span>2016 · TV</span></span>
+</a></li>
+</ul>
+<div class="head"><h2 id="upcoming">Upcoming</h2></div>
+<ul class="grid">
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/spider-man-beyond-the-spider-verse-2027.jpg" alt=""></span>
+<span class="foot"><b>Spider-Man: Beyond the Spider-Verse</b><span>Jun 2027 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/shrek-5-2027.jpg" alt=""></span>
+<span class="foot"><b>Shrek 5</b><span>Jun 2027 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><span class="notile" aria-hidden="true">The Batman: Part II</span></span>
+<span class="foot"><b>The Batman: Part II</b><span>Oct 2027 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/frozen-iii-2027.jpg" alt=""></span>
+<span class="foot"><b>Frozen III</b><span>Nov 2027 · Movie</span></span>
+</a></li>
+<li><a class="poster" href="title.html">
+<span class="cover"><img src="../img/avengers-secret-wars-2027.jpg" alt=""></span>
+<span class="foot"><b>Avengers: Secret Wars</b><span>Dec 2027 · Movie</span></span>
+</a></li>
+</ul>
+</main>
+<footer><p class="foot-note">Mockup: Cards <a href="../index.html">All mockups</a></p></footer>
+</body>
+</html>
