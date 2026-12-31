@@ -40,6 +40,7 @@ PortForwardingEnabled=false
 [Preferences]
 WebUI\\Address=*
 WebUI\\ServerDomains=*
+WebUI\\HostHeaderValidation=false
 WebUI\\Port=8080
 WebUI\\LocalHostAuth=false
 WebUI\\Username=admin
