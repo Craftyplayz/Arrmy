@@ -392,7 +392,7 @@ function available(r: RequestDbRow, note?: string) {
   const now = Date.now()
   updateRequest(r.id, { available_at: now, next_search_at: null })
   closeStep(r.id, 'plex')
-  logMoment(r.id, 'available', 'Ready to watch', { totalMs: now - r.asked_at, ...(note && { note }) }, r.asked_at)
+  logMoment(r.id, 'available', r.media_type === 'music' ? 'Ready to listen' : 'Ready to watch', { totalMs: now - r.asked_at, ...(note && { note }) }, r.asked_at)
   resolveProblemsOf(r.id, 'It became Available')
 }
 

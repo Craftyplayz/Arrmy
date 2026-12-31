@@ -25,6 +25,7 @@ const APPS: Record<string, { name: string; host?: [string, string?] }> = {
   sabnzbd: { name: 'SABnzbd' },
   lazylibrarian: { name: 'LazyLibrarian' },
   kavita: { name: 'Kavita' },
+  mangarr: { name: 'Mangarr' },
   gluetun: { name: 'VPN (gluetun)' },
   plex: { name: 'Plex', host: ['plex', '/web'] },
   audiobookshelf: { name: 'Audiobookshelf', host: ['books'] },

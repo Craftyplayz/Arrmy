@@ -18,7 +18,7 @@ export async function qbittorrent(): Promise<void> {
   if (Object.keys(change).length) await qbit.post('/app/setPreferences', { json: JSON.stringify(change) })
 
   const categories = await qbit.get<Record<string, { savePath: string }>>('/torrents/categories')
-  for (const category of ['movies', 'tv', 'music']) {
+  for (const category of ['movies', 'tv', 'music', 'manga']) {
     const savePath = `/data/torrents/${category}`
     const current = categories[category]
     if (current?.savePath === savePath) continue

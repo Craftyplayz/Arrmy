@@ -33,7 +33,7 @@ test('two bad looks in a row open a Problem, two good ones close it, a flap does
   assert.deepEqual([see(false, true), see(true, true), see(false, true), see(false, true)], [null, null, null, 'resolve'])
 })
 
-const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-lidarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita', 'filer']
+const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-lidarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita', 'filer', 'mangarr']
 const containers = (over: Record<string, Partial<Container>> = {}) => SERVICES.map((service) => ({ service, state: 'running', health: null, image: 'i', startedAt: '', ...over[service] }))
 const up = (app: string, error: string | null = null) => ({ app, up: !error, version: null, error })
 const bad = (list: Observation[]) => list.filter((o) => o.bad).map((o) => o.summary)

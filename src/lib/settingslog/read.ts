@@ -1,6 +1,7 @@
 // The settings of each app, as it gives them. Any failed or odd answer throws, so half a read never replaces a snapshot.
 import { arr, type ArrApp } from '../apps/arr.ts'
 import { bazarr } from '../apps/bazarr.ts'
+import { mangarr } from '../apps/mangarr.ts'
 import { qbit } from '../apps/qbit.ts'
 import { sab } from '../apps/sabnzbd.ts'
 
@@ -33,6 +34,12 @@ export const READERS: Readers = {
     categories: object('qbittorrent', await qbit.get('/torrents/categories')),
   }),
   bazarr: async () => object('bazarr', await bazarr.get('/system/settings')),
+  mangarr: async () => {
+    const api = mangarr()
+    // when Prowlarr was last copied is no setting
+    const { prowlarr_sync, ...settings } = object('mangarr', await api.get<Record<string, unknown>>('/settings'))
+    return { settings, rootfolder: object('mangarr', await api.get('/rootfolders')) }
+  },
   sabnzbd: async () => {
     const { misc, servers, categories } = object('sabnzbd', (await sab<{ config: Record<string, unknown> }>('get_config')).config)
     return { misc, servers, categories }

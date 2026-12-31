@@ -92,6 +92,15 @@ export const kavitaUsers = {
     created(member.id)
     await confirm(emailLink, member, password)
   },
+  /** Adds one library to these users, keeping the ones they have. */
+  grant: async (ids: string[], libraryId: number) => {
+    const all = await kavita.libraries()
+    for (const member of await call<(Member & { libraries: { id: number }[] })[]>('GET', '/api/Users')) {
+      if (!ids.includes(String(member.id))) continue
+      const theirs = [...member.libraries.map((l) => l.id), libraryId]
+      await call('POST', '/api/Library/grant-access', { username: member.username, selectedLibraries: all.filter((l) => theirs.includes(l.id)) })
+    }
+  },
   setPassword: async (member: Member, password: string) => {
     if (member.isPending) await confirm(await call<string>('GET', `/api/Account/invite-url?userId=${member.id}&withBaseUrl=false`), member, password)
     else await call('POST', '/api/Account/reset-password', { userName: member.username, password, oldPassword: '' })

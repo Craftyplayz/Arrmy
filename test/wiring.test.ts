@@ -8,6 +8,7 @@ import { after, test } from 'node:test'
 import { hookToken } from '../src/lib/apps/hookToken.ts'
 import { db } from '../src/lib/db.ts'
 import { lidarr } from '../src/lib/wiring/lidarr.ts'
+import { mangarr } from '../src/lib/wiring/mangarr.ts'
 import { arrLogin } from '../src/lib/wiring/logins.ts'
 import { mediaArr } from '../src/lib/wiring/mediaarr.ts'
 import { wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
@@ -19,7 +20,7 @@ import { wiringStatus } from '../src/lib/wiring/status.ts'
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 Object.assign(process.env, {
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', ADMIN_USERNAME: 'admin', ADMIN_PASSWORD: 'pw',
-  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', LIDARR_API_KEY: 'lk', SABNZBD_API_KEY: 'sk',
+  QBIT_PASSWORD: 'qpw', RADARR_API_KEY: 'rk', PROWLARR_API_KEY: 'pk', LIDARR_API_KEY: 'lk', SABNZBD_API_KEY: 'sk',
 })
 const servers: Server[] = []
 after(() => {
@@ -68,7 +69,7 @@ test('qBittorrent: the upload cap is only ever lowered to 2 MB/s, and a second r
   }
   assert.equal(prefs.max_ratio_enabled, false)
   assert.equal(prefs.auto_tmm_enabled, true)
-  assert.deepEqual(categories, { movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' }, music: { savePath: '/data/torrents/music' } })
+  assert.deepEqual(categories, { manga: { savePath: '/data/torrents/manga' }, movies: { savePath: '/data/torrents/movies' }, tv: { savePath: '/data/torrents/tv' }, books: { savePath: '/data/torrents/books' }, music: { savePath: '/data/torrents/music' } })
   // an older books category keeps its folder: changing it would move the torrents seeding there
   categories.books = { savePath: '/data/torrents/ebooks' }
   await qbittorrent()
@@ -219,6 +220,44 @@ test('Lidarr: lossless first, albums and EPs only, then nothing more to write', 
   calls.length = 0
   await lidarr()
   assert.deepEqual(calls.filter((c) => c.method !== 'GET'), [])
+})
+
+test('Mangarr: root folder, qBittorrent and Prowlarr are set once, and a new password again', async () => {
+  const settings: Record<string, string> = { qbittorrent_url: 'http://localhost:8080', qbittorrent_category: 'mangarr', qbittorrent_password: '' }
+  const folders: { path: string }[] = []
+  let given = '', prowlarr = { connected: false, url: '', error: '', indexers: [] as unknown[] }
+  const calls: Call[] = []
+  process.env.MANGARR_URL = await serve(({ method, path, body }) => {
+    const data = body ? JSON.parse(body) : undefined
+    if (path === '/api/v1/rootfolders') {
+      if (method === 'POST') folders.push(data)
+      return folders
+    }
+    if (path === '/api/v1/settings') {
+      if (method === 'PUT') {
+        Object.assign(settings, data, { qbittorrent_password: '••••••••' }) // it answers masked
+        given = data.qbittorrent_password
+      }
+      return settings
+    }
+    if (method === 'PUT') prowlarr = { connected: true, url: data.url, error: '', indexers: [{}] }
+    return prowlarr
+  }, calls)
+  const writes = () => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
+
+  await mangarr()
+  assert.deepEqual(writes(), ['POST /api/v1/rootfolders', 'PUT /api/v1/settings', 'PUT /api/v1/prowlarr'])
+  assert.equal(folders[0]!.path, '/data/media/comics/manga')
+  assert.deepEqual([settings.qbittorrent_enabled, settings.qbittorrent_category, settings.downloads_dir, settings.import_mode, given], ['true', 'manga', '/data/torrents', 'hardlink', 'qpw'])
+
+  calls.length = 0
+  await mangarr()
+  assert.deepEqual(writes(), [])
+
+  process.env.QBIT_PASSWORD = 'new'
+  await mangarr()
+  process.env.QBIT_PASSWORD = 'qpw'
+  assert.deepEqual([writes(), given], [['PUT /api/v1/settings'], 'new'])
 })
 
 test('indexers: public English movie, TV, music or book ones, no adult sites', () => {

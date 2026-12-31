@@ -4,7 +4,7 @@ import { backups } from './commands.mjs'
 
 const MINUTE = 60_000
 /** One at a time, in this order: the VPN before what lives in its network, the public tunnel last. */
-export const ORDER = ['gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'lazylibrarian', 'kavita', 'plex', 'tautulli', 'backup', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-lidarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'cloudflared']
+export const ORDER = ['gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'lidarr', 'bazarr', 'sabnzbd', 'lazylibrarian', 'kavita', 'mangarr', 'plex', 'tautulli', 'backup', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-lidarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'cloudflared']
 /** How long after UPDATES_AT a night may still start: an investigation or the backup may take a little longer. */
 export const WINDOW = 60 * MINUTE
 export const BACKUP_FRESH = 3 * 60 * MINUTE
@@ -57,7 +57,7 @@ export function updates({ env, docker, tell, backupDir, redact, wait = (ms) => s
 
   /** False when the night has to stop: something is broken now, and more changes would only hide it. */
   async function update(service) {
-    const together = service === 'gluetun' ? ['gluetun', 'qbittorrent', 'flaresolverr'] : [service]
+    const together = service === 'gluetun' ? ['gluetun', 'qbittorrent', 'flaresolverr', 'mangarr'] : [service]
     const broken = trouble(together, await docker.list())
     if (broken) {
       log(`${service} left alone: ${broken}`) // stopped on purpose, or a Problem already

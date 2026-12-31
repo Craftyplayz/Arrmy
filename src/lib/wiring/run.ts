@@ -3,6 +3,7 @@ import { bazarrWiring } from './bazarr.ts'
 import { kavita } from './kavita.ts'
 import { lazylibrarian } from './lazylibrarian.ts'
 import { lidarr } from './lidarr.ts'
+import { mangarr } from './mangarr.ts'
 import { arrLogin, sabnzbd } from './logins.ts'
 import { mediaArr } from './mediaarr.ts'
 import { indexers, prowlarr } from './prowlarr.ts'
@@ -25,6 +26,7 @@ const STEPS: [string, () => Promise<void>][] = [
   ['lazylibrarian', lazylibrarian],
   ['prowlarr', prowlarr],
   ['indexers', indexers],
+  ['mangarr', mangarr], // after the indexers: it copies them from Prowlarr
 ]
 
 /** Runs every step, whatever the others did; true if all succeeded. */

@@ -1,32 +1,47 @@
-import { kavita as app } from '../apps/kavita.ts'
+import { kavita as app, kavitaUsers } from '../apps/kavita.ts'
+import { db } from '../db.ts'
 
-const BOOKS = '/data/media/books'
+// Kavita's library types and file groups (1 archive, 2 EPUB, 3 PDF). The metadata provider has to suit the type; it is
+// required, and unused with matching off.
+const LIBRARIES = [
+  { name: 'Books', folder: '/data/media/books', type: 2, fileGroupTypes: [2, 3], metadataProvider: 2 },
+  { name: 'Manga', folder: '/data/media/comics/manga', type: 0, fileGroupTypes: [1, 3], metadataProvider: 3 },
+  { name: 'Comics', folder: '/data/media/comics/comics', type: 1, fileGroupTypes: [1, 3], metadataProvider: 4 },
+]
 
-/** The Admin account, and one book library. Kavita's mount is read-only. */
+/** Kavita gives a new library to admins only: the accounts Arrmy made there get it too. */
+async function share(libraryId: number): Promise<void> {
+  const made = db().prepare("SELECT app_user_id FROM shared_accounts WHERE app = 'kavita' AND state = 'made'").all().map((r) => String(r.app_user_id))
+  if (made.length) await kavitaUsers.grant(made, libraryId)
+}
+
+/** The Admin account, and the libraries. Kavita's mounts are read-only. */
 export async function kavita(): Promise<void> {
   await app.setUp()
-  const exists = (libraries: Awaited<ReturnType<typeof app.libraries>>) => libraries.find((l) => l.name === 'Books' || l.folders.includes(BOOKS))
-  if (exists(await app.libraries())) return
-  await app.createLibrary({
-    id: 0,
-    name: 'Books',
-    type: 2, // Book
-    folders: [BOOKS],
-    folderWatchMode: 1, // automatic
-    fileGroupTypes: [2, 3], // EPUB, PDF
-    excludePatterns: [],
-    includeInDashboard: true,
-    includeInSearch: true,
-    manageCollections: true,
-    manageReadingLists: true,
-    allowScrobbling: false,
-    allowMetadataMatching: false,
-    enableMetadata: true,
-    removePrefixForSortName: false,
-    inheritWebLinksFromFirstChapter: false,
-    metadataProvider: 2, // Hardcover: required, and unused with matching off
-  })
-  const created = exists(await app.libraries())
-  if (!created) throw new Error('Kavita did not keep the Books library')
-  await app.scan(created.id)
+  for (const { name, folder, ...kind } of LIBRARIES) {
+    const exists = (libraries: Awaited<ReturnType<typeof app.libraries>>) => libraries.find((l) => l.name === name || l.folders.includes(folder))
+    if (exists(await app.libraries())) continue
+    await app.createLibrary({
+      ...kind,
+      id: 0,
+      name,
+      folders: [folder],
+      folderWatchMode: 1, // automatic
+      excludePatterns: [],
+      includeInDashboard: true,
+      includeInSearch: true,
+      manageCollections: true,
+      manageReadingLists: true,
+      allowScrobbling: false,
+      allowMetadataMatching: false,
+      enableMetadata: true,
+      removePrefixForSortName: false,
+      inheritWebLinksFromFirstChapter: false,
+    })
+    const created = exists(await app.libraries())
+    if (!created) throw new Error(`Kavita did not keep the ${name} library`)
+    await app.scan(created.id)
+    // shortcut: tried once. After a failure here the Admin ticks the library for them in Kavita.
+    await share(created.id)
+  }
 }

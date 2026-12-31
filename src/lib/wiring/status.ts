@@ -3,6 +3,7 @@ import { audiobookshelfVersion } from '../apps/audiobookshelf.ts'
 import { bazarr } from '../apps/bazarr.ts'
 import { kavita } from '../apps/kavita.ts'
 import { lazylibrarian } from '../apps/lazylibrarian.ts'
+import { mangarr } from '../apps/mangarr.ts'
 import { vpnStatus } from '../apps/gluetun.ts'
 import { plexVersion } from '../apps/plex.ts'
 import { qbit } from '../apps/qbit.ts'
@@ -32,6 +33,7 @@ const checks: Record<string, () => Promise<string | null>> = {
   },
   lazylibrarian: () => lazylibrarian.version(TIMEOUT),
   kavita: () => kavita.version(TIMEOUT),
+  mangarr: async () => (await mangarr(TIMEOUT).get<{ version: string }>('/system/status')).version,
   plex: () => plexVersion(TIMEOUT),
   audiobookshelf: () => audiobookshelfVersion(TIMEOUT),
 }

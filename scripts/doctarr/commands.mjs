@@ -102,6 +102,7 @@ export function commands({ apps, docker, ask, stack = '/stack', backupDir = '/ba
     await connection(36) // 3 minutes, for the tunnel and then the forwarded port
     await docker.restart('qbittorrent')
     await docker.restart('flaresolverr')
+    await docker.restart('mangarr')
     const { connection_status, listen_port, error } = await connection(24)
     const report = `VPN moved to ${region}. qBittorrent says: ${connection_status}, port ${listen_port || 'none'}${error ? ` (${error})` : ''}`
     if (connection_status === 'disconnected' || !listen_port) throw new Error(report)

@@ -37,6 +37,7 @@ services:
       SABNZBD_API_KEY: ${SABNZBD_API_KEY}
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
+      MANGARR_API_KEY: ${MANGARR_API_KEY}
       ADMIN_USERNAME: ${ADMIN_USERNAME}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       SESSION_SECRET: ${SESSION_SECRET}
@@ -67,6 +68,7 @@ services:
       HARDCOVER_TOKEN: ${HARDCOVER_TOKEN:-}
       QBIT_PASSWORD: ${QBIT_PASSWORD}
       LAZYLIBRARIAN_API_KEY: ${LAZYLIBRARIAN_API_KEY}
+      MANGARR_API_KEY: ${MANGARR_API_KEY}
       ABB_HOST: ${ABB_HOST:-}
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       OPENSUBTITLES_USERNAME: ${OPENSUBTITLES_USERNAME:-}
@@ -116,6 +118,7 @@ services:
       - ${CONFIG_DIR:?}/gluetun:/gluetun
     ports:
       - ${QBIT_PORT:-7655}:8080 # qBittorrent, which lives in gluetun's network
+      - ${MANGARR_PORT:-7666}:6996 # Mangarr too
     depends_on: *after-init
 
   qbittorrent:
@@ -213,6 +216,28 @@ services:
       - ${LAZYLIBRARIAN_PORT:-7659}:5299
     depends_on: *after-init
 
+  # Manga: Mangarr finds chapters on manga sites and through Prowlarr, and files CBZ into media/comics/manga. Its login and
+  # key come from these variables, so it asks for them from the first start. Pinned to one build: a young app, whose newest
+  # release (v0.2.0) is much older. In gluetun's network: it downloads from manga sites itself and ignores proxy settings.
+  mangarr:
+    <<: *linuxserver
+    image: kirantheram/mangarr:sha-9ad2bc0
+    logging: *logging
+    network_mode: service:gluetun
+    environment:
+      <<: *env
+      MANGARR_API_KEY: ${MANGARR_API_KEY}
+      MANGARR_AUTH_USERNAME: ${ADMIN_USERNAME}
+      MANGARR_AUTH_PASSWORD: ${ADMIN_PASSWORD}
+      MANGARR_ALLOWED_HOSTS: '["gluetun"]' # what the stack calls it; it refuses other names, addresses by IP always work
+    volumes:
+      - ${CONFIG_DIR:?}/mangarr:/config
+      - ${DATA_DIR:?}:/data
+    depends_on:
+      <<: *after-init
+      gluetun:
+        condition: service_healthy
+
   # Files Editions, which Arrmy may not: it hard-links audio files from torrents/books into a new folder of media/audiobooks and
   # can do nothing else (scripts/filer). Publishes nothing, and only Arrmy can reach it.
   filer:
@@ -230,7 +255,7 @@ services:
     networks: [filer]
     depends_on: *after-init
 
-  # Reads ebooks. It only ever reads them.
+  # Reads ebooks, manga and comics. It only ever reads them.
   kavita:
     image: jvmilazz0/kavita:latest
     logging: *logging
@@ -240,6 +265,7 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/kavita:/kavita/config
       - ${DATA_DIR:?}/media/books:/data/media/books:ro
+      - ${DATA_DIR:?}/media/comics:/data/media/comics:ro
     ports:
       - ${KAVITA_PORT:-7661}:5000
     depends_on: *after-init
@@ -327,6 +353,7 @@ services:
       SABNZBD_API_KEY: ${SABNZBD_API_KEY}
       GLUETUN_API_KEY: ${GLUETUN_API_KEY}
       QBIT_PASSWORD: ${QBIT_PASSWORD}
+      MANGARR_API_KEY: ${MANGARR_API_KEY} # only so it is blanked out of the logs it reads
     volumes:
       - ${CONFIG_DIR:?}/radarr:/stack/radarr
       - ${CONFIG_DIR:?}/sonarr:/stack/sonarr
