@@ -1,10 +1,10 @@
-# Builds the Arrmy image so Portainer (or `docker compose pull`) can download it:
-# every push to main → arrmy:latest, and every release tag vX.Y.Z → arrmy:X.Y.Z.
+# Builds the Arrmy image so Portainer can download it:
+# a push to main → arrmy:latest, to rebuild → arrmy:rebuild, and every release tag vX.Y.Z → arrmy:X.Y.Z.
 name: image
 
 on:
   push:
-    branches: [main]
+    branches: [main, rebuild]
     tags: ['v*']
   workflow_dispatch:
 
@@ -30,12 +30,14 @@ jobs:
           flavor: latest=false # only main moves latest, never a release tag
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=rebuild,enable=${{ github.ref == 'refs/heads/rebuild' }}
             type=semver,pattern={{version}}
       - uses: docker/build-push-action@v7
         with:
+          context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
+          build-args: ARRMY_VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

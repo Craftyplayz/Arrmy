@@ -1,5 +1,11 @@
-node_modules
-.next
+.git
+.claude
 .env
+.next
+.rebuild
+.playwright-mcp
+.mcp.json
 config
 docs
+node_modules
+*.tsbuildinfo

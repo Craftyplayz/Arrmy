@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Pushes the current branch, waits for its image, and redeploys the Portainer stack: bash scripts/release.sh [git-ref]
+# Needs PORTAINER_URL and PORTAINER_TOKEN in .env.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+die() { echo "$1" >&2; exit 1; }
+BRANCH="$(git branch --show-current)"
+[ -n "$BRANCH" ] && [ "$BRANCH" != main ] || die "Not from main (or a detached HEAD)."
+REF="${1:-refs/heads/rebuild}"
+
+envval() { grep -E "^$1=" .env | head -n1 | cut -d= -f2- | sed -E 's/\r$//; s/^"(.*)"$/\1/'; }
+PORTAINER_URL="${PORTAINER_URL:-$(envval PORTAINER_URL || true)}"
+PORTAINER_TOKEN="${PORTAINER_TOKEN:-$(envval PORTAINER_TOKEN || true)}"
+[ -n "$PORTAINER_URL" ] && [ -n "$PORTAINER_TOKEN" ] || die "PORTAINER_URL and PORTAINER_TOKEN must be set in .env"
+PORTAINER_URL="${PORTAINER_URL%/}"
+ENDPOINT=2
+STACK=24
+
+git push -u origin "$BRANCH"
+SHA="$(git rev-parse HEAD)"
+echo "Waiting for the image of ${SHA:0:7}..."
+RUN=""
+for _ in $(seq 1 30); do
+  RUN="$(gh run list --workflow image.yml --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+  [ -n "$RUN" ] && break
+  sleep 10
+done
+[ -n "$RUN" ] || die "No image build started for $SHA (only main, rebuild and v* tags build)."
+gh run watch "$RUN" --exit-status >/dev/null || die "The image build failed: gh run view $RUN --log-failed"
+
+api() { curl -fsS -H "X-API-Key: $PORTAINER_TOKEN" -H 'Content-Type: application/json' "$@"; }
+
+# Pull only Arrmy's image, first: the redeploy then starts Arrmy's containers on it without pulling the rest.
+PULL="$(api -X POST "$PORTAINER_URL/api/endpoints/$ENDPOINT/docker/images/create?fromImage=ghcr.io/craftyplayz/arrmy&tag=rebuild")"
+if grep -q '"error' <<<"$PULL"; then die "Pulling arrmy:rebuild failed: $PULL"; fi
+
+# keep the stack's variables: a redeploy without them would clear them
+BODY="$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e '
+  const stack = JSON.parse(require("fs").readFileSync(0, "utf8"))
+  console.log(JSON.stringify({ env: stack.Env ?? [], prune: false, pullImage: false, repositoryReferenceName: process.argv[1], repositoryAuthentication: false }))
+' "$REF")"
+# shortcut: Portainer's git redeploy force-recreates every container (seconds of downtime each, nothing pulled);
+# recreate only Arrmy's through the Docker API if that starts to hurt, or if the compose file didn't change.
+api -X PUT "$PORTAINER_URL/api/stacks/$STACK/git/redeploy?endpointId=$ENDPOINT" -d "$BODY" >/dev/null
+echo "Redeploy of $REF started."

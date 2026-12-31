@@ -1,0 +1,142 @@
+// One-shot, run on every stack start: makes the missing folders and writes each app's first-run settings.
+// It only ever adds. Nothing that exists is rewritten, moved, deleted or re-owned.
+import { pbkdf2Sync, randomBytes } from 'node:crypto'
+import { chownSync, closeSync, existsSync, mkdirSync, openSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+// Radarr, Sonarr and Prowlarr. The Wiring sets the username and password through the API.
+export const servarrConfig = (apiKey) => `<Config>
+  <ApiKey>${xml(apiKey)}</ApiKey>
+  <AuthenticationMethod>Forms</AuthenticationMethod>
+  <AuthenticationRequired>Enabled</AuthenticationRequired>
+</Config>
+`
+
+// qBittorrent's own format: PBKDF2-HMAC-SHA512, 100000 rounds, 16-byte salt, 64-byte key.
+export function qbitPasswordHash(password, salt = randomBytes(16)) {
+  return `@ByteArray(${salt.toString('base64')}:${pbkdf2Sync(password, salt, 100000, 64, 'sha512').toString('base64')})`
+}
+
+// GlobalUPSpeedLimit is in KiB/s. 2048 protects everyone else on the network: never raise it.
+// LocalHostAuth=false lets gluetun (same network) hand over the forwarded port.
+export const qbitConf = (password, salt) => `[BitTorrent]
+Session\\DefaultSavePath=/data/torrents
+Session\\GlobalUPSpeedLimit=2048
+Session\\GlobalMaxRatio=-1
+Session\\GlobalMaxSeedingMinutes=-1
+Session\\GlobalMaxInactiveSeedingMinutes=-1
+Session\\QueueingSystemEnabled=false
+Session\\Interface=tun0
+Session\\InterfaceName=tun0
+
+[LegalNotice]
+Accepted=true
+
+[Network]
+PortForwardingEnabled=false
+
+[Preferences]
+WebUI\\Address=*
+WebUI\\ServerDomains=*
+WebUI\\Port=8080
+WebUI\\LocalHostAuth=false
+WebUI\\Username=admin
+WebUI\\Password_PBKDF2="${qbitPasswordHash(password, salt)}"
+`
+
+// host_whitelist: SABnzbd refuses a hostname it doesn't know, and the other apps call it "sabnzbd".
+export const sabIni = (apiKey) => `__version__ = 19
+__encoding__ = utf-8
+[misc]
+api_key = ${apiKey}
+host_whitelist = sabnzbd,
+download_dir = /data/usenet/incomplete
+complete_dir = /data/usenet/complete
+`
+
+// Login required; the Wiring sets the username and password (together) through the API.
+export const bazarrConfig = (apiKey) => `---
+auth:
+  type: form
+  apikey: ${JSON.stringify(apiKey)}
+`
+
+// gluetun rejects route names it doesn't know, so only ones it has had since 3.40.
+export const gluetunAuth = (apiKey) => `[[roles]]
+name = "arrmy"
+auth = "apikey"
+apikey = ${JSON.stringify(apiKey)}
+routes = [
+  "GET /v1/vpn/status",
+  "PUT /v1/vpn/status",
+  "GET /v1/vpn/settings",
+  "PUT /v1/vpn/settings",
+  "GET /v1/openvpn/status",
+  "PUT /v1/openvpn/status",
+  "GET /v1/openvpn/portforwarded",
+  "GET /v1/publicip/ip",
+]
+`
+
+/** Writes the file only if it isn't there; returns whether it did. */
+export function writeNew(path, content) {
+  let fd
+  try {
+    fd = openSync(path, 'wx', 0o600)
+  } catch (error) {
+    if (error.code === 'EEXIST') return false
+    throw error
+  }
+  try {
+    writeFileSync(fd, content)
+  } catch (error) {
+    unlinkSync(path) // half a file would be kept forever
+    throw error
+  } finally {
+    closeSync(fd)
+  }
+  return true
+}
+
+/** Creates the folder and any missing parents, owning only what it created. */
+export function ensureDir(path, uid, gid) {
+  if (existsSync(path)) return
+  ensureDir(dirname(path), uid, gid)
+  mkdirSync(path)
+  chownSync(path, uid, gid)
+  console.log(`created ${path}`)
+}
+
+export function init(environment, { data = '/data', config = '/config' } = {}) {
+  const need = ['RADARR_API_KEY', 'SONARR_API_KEY', 'PROWLARR_API_KEY', 'BAZARR_API_KEY', 'SABNZBD_API_KEY', 'GLUETUN_API_KEY', 'QBIT_PASSWORD']
+  const missing = need.filter((name) => !environment[name])
+  // an empty key written now would never be fixed, so write nothing at all
+  if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
+  const uid = Number(environment.PUID || 1000)
+  const gid = Number(environment.PGID || 1000)
+
+  for (const dir of ['torrents/movies', 'torrents/tv', 'usenet', 'media/movies', 'media/tv']) ensureDir(join(data, dir), uid, gid)
+  // never plex or audiobookshelf: their data is kept as it is
+  for (const app of ['arrmy', 'gluetun', 'qbittorrent', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd']) ensureDir(join(config, app), uid, gid)
+
+  const files = {
+    'radarr/config.xml': servarrConfig(environment.RADARR_API_KEY),
+    'sonarr/config.xml': servarrConfig(environment.SONARR_API_KEY),
+    'prowlarr/config.xml': servarrConfig(environment.PROWLARR_API_KEY),
+    'qbittorrent/qBittorrent/qBittorrent.conf': qbitConf(environment.QBIT_PASSWORD),
+    'sabnzbd/sabnzbd.ini': sabIni(environment.SABNZBD_API_KEY),
+    'bazarr/config/config.yaml': bazarrConfig(environment.BAZARR_API_KEY),
+    'gluetun/auth/config.toml': gluetunAuth(environment.GLUETUN_API_KEY),
+  }
+  for (const [name, content] of Object.entries(files)) {
+    const path = join(config, name)
+    ensureDir(dirname(path), uid, gid)
+    if (!writeNew(path, content)) continue
+    chownSync(path, uid, gid)
+    console.log(`wrote ${path}`)
+  }
+}
+
+if (import.meta.main) init(process.env)

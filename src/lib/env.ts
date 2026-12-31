@@ -1,0 +1,35 @@
+// The one place that reads environment variables. Getters, so `next build` works with nothing set.
+// Compose passes unset variables as empty strings, so empty means unset.
+const opt = (name: string) => process.env[name] || undefined
+const or = (name: string, fallback: string) => process.env[name] || fallback
+
+export const env = {
+  // in the container the config folder is always /config; the dev PC (Windows) keeps it in ./config
+  get ARRMY_DB() { return or('ARRMY_DB', process.platform === 'win32' ? './config/arrmy.db' : '/config/arrmy.db') },
+  get ARRMY_VERSION() { return or('ARRMY_VERSION', 'dev') },
+  get SESSION_SECRET() { return opt('SESSION_SECRET') },
+  get ADMIN_USERNAME() { return opt('ADMIN_USERNAME') },
+  get ADMIN_PASSWORD() { return opt('ADMIN_PASSWORD') },
+  get PUBLIC_DOMAIN() { return opt('PUBLIC_DOMAIN') },
+  get RADARR_API_KEY() { return opt('RADARR_API_KEY') },
+  get SONARR_API_KEY() { return opt('SONARR_API_KEY') },
+  get PROWLARR_API_KEY() { return opt('PROWLARR_API_KEY') },
+  get BAZARR_API_KEY() { return opt('BAZARR_API_KEY') },
+  get SABNZBD_API_KEY() { return opt('SABNZBD_API_KEY') },
+  get GLUETUN_API_KEY() { return opt('GLUETUN_API_KEY') },
+  get QBIT_PASSWORD() { return opt('QBIT_PASSWORD') },
+  get TMDB_API_KEY() { return opt('TMDB_API_KEY') },
+  get DISCORD_BOT_TOKEN() { return opt('DISCORD_BOT_TOKEN') },
+  get DISCORD_PUBLIC_KEY() { return opt('DISCORD_PUBLIC_KEY') },
+  get DISCORD_GUILD_ID() { return opt('DISCORD_GUILD_ID') },
+  get DISCORD_ADMIN_ID() { return opt('DISCORD_ADMIN_ID') },
+  get RADARR_URL() { return or('RADARR_URL', 'http://radarr:7878') },
+  get SONARR_URL() { return or('SONARR_URL', 'http://sonarr:8989') },
+  get PROWLARR_URL() { return or('PROWLARR_URL', 'http://prowlarr:9696') },
+  get BAZARR_URL() { return or('BAZARR_URL', 'http://bazarr:6767') },
+  get SABNZBD_URL() { return or('SABNZBD_URL', 'http://sabnzbd:8080') },
+  get QBIT_URL() { return or('QBIT_URL', 'http://gluetun:8080') },
+  get GLUETUN_URL() { return or('GLUETUN_URL', 'http://gluetun:8000') },
+  get PLEX_URL() { return or('PLEX_URL', 'http://plex:32400') },
+  get ABS_URL() { return or('ABS_URL', 'http://audiobookshelf:80') },
+}
