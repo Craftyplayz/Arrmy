@@ -33,7 +33,7 @@ A Request whose media is fully imported and can be watched, heard or read in a M
 _Avoid_: done, complete, ready
 
 **Edition**:
-An audiobook Request that names a narrator. Found and filed by Arrmy itself, since LazyLibrarian knows no narrators.
+An audiobook read by a named narrator, chosen from those there are releases of. The same book can be requested once for each narrator. Found, downloaded and filed by Arrmy itself, beside any other Edition, since LazyLibrarian knows no narrators and keeps one audiobook per book.
 _Avoid_: version, recording
 
 **Request Log**:

@@ -1,9 +1,10 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { Suspense } from 'react'
 import { requireAccount } from '../../../../lib/auth/session.ts'
-import { groupFor, titleFor } from '../../../../lib/requests/index.ts'
+import { groupFor, narratorsFor, titleFor } from '../../../../lib/requests/index.ts'
 import type { BookMedia, Scope } from '../../../../lib/requests/rules.ts'
-import { BookForm, RequestForm } from '../../../requests/RequestForm.tsx'
+import { BookForm, NarratorForm, RequestForm } from '../../../requests/RequestForm.tsx'
 import { isBookType, MEDIA_TYPES, positiveId, scopeOf, searchType } from '../../../requests/view.ts'
 import { TitleHead } from '../../../TitleHead.tsx'
 
@@ -11,19 +12,42 @@ export const metadata = { title: 'Title · Arrmy' }
 
 const NotNow = () => <main id="content" tabIndex={-1}><h1 className="page-h">Title</h1><p className="note">This title cannot be shown right now. Try again in a few minutes.</p></main>
 
+const Looking = ({ title }: { title: string }) => <p className="note" role="status">Looking for the narrators of {title}. This can take a minute.</p>
+const STILL = 'Some narrators could not be looked up yet. Load the page again in a few minutes to see them.'
+
+/** Looks up who reads the book, which takes a while, so it comes after the rest of the page. */
+async function Narrators({ id, title }: { id: number; title: string }) {
+  const { names, missing } = await narratorsFor('title', id), found = names[id] ?? []
+  return (
+    <>
+      {!found.length && <p className="note">{missing ? STILL : `Nothing was found that says who reads ${title}, so only any narrator can be requested.`}</p>}
+      <NarratorForm id={id} title={title} narrators={found} />
+    </>
+  )
+}
+
+async function NarratorsOfBooks({ id, group }: { id: number; group: NonNullable<Awaited<ReturnType<typeof groupFor>>> }) {
+  const { names, missing } = await narratorsFor('series', id)
+  return <>{missing && <p className="note">{STILL}</p>}<BookForm mediaType="audiobook" scope="series" id={id} group={group} narrators={names} /></>
+}
+
 /** A series or everything by an author. Unlike a title, it stays after it is requested: more books can be added. */
-async function GroupPage({ type, scope, id }: { type: BookMedia; scope: Scope; id: number }) {
+async function GroupPage({ type, scope, id, choosing }: { type: BookMedia; scope: Scope; id: number; choosing: boolean }) {
   const group = await groupFor(type, scope, id).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return null
   })
   if (group === null) return <NotNow />
   if (!group) notFound()
+  const narrators = type === 'audiobook' && scope === 'series' && group.books.length > group.requested.length
   return (
     <main id="content" tabIndex={-1} className="plain">
       <h1 className="page-h">{group.title}</h1>
       <p className="note">{MEDIA_TYPES[type]}s. {group.requestId && <Link href={`/requests/${group.requestId}`}>See the Request</Link>}</p>
-      <BookForm mediaType={type} scope={scope} id={id} group={group} />
+      {narrators && !choosing && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?scope=series&narrators=choose`}>Choose narrators</Link></p>}
+      {narrators && choosing
+        ? <Suspense fallback={<Looking title={group.title} />}><NarratorsOfBooks id={id} group={group} /></Suspense>
+        : <BookForm mediaType={type} scope={scope} id={id} group={group} />}
       {group.unmatched.length > 0 && <p className="note">Not found on OpenLibrary, so they cannot be requested: {group.unmatched.join(', ')}</p>}
     </main>
   )
@@ -31,24 +55,30 @@ async function GroupPage({ type, scope, id }: { type: BookMedia; scope: Scope; i
 
 /** A title nobody has requested yet. Once it is, its Request page takes over. */
 export default async function TitlePage({ params, searchParams }: {
-  params: Promise<{ type: string; id: string }>; searchParams: Promise<{ scope?: string | string[] }>
+  params: Promise<{ type: string; id: string }>; searchParams: Promise<{ scope?: string | string[]; narrators?: string | string[] }>
 }) {
   await requireAccount()
-  const { type: rawType, id: rawId } = await params
-  const type = searchType(rawType), id = positiveId(rawId), scope = scopeOf((await searchParams).scope)
+  const { type: rawType, id: rawId } = await params, asked = await searchParams
+  const type = searchType(rawType), id = positiveId(rawId), scope = scopeOf(asked.scope), choosing = type === 'audiobook' && asked.narrators === 'choose'
   if (type === 'all' || id === null) notFound()
-  if (isBookType(type) && scope !== 'title') return <GroupPage type={type} scope={scope} id={id} />
+  if (isBookType(type) && scope !== 'title') return <GroupPage type={type} scope={scope} id={id} choosing={choosing} />
   const title = await titleFor(type, id).catch((error) => {
     console.error(`[pages] ${(error as Error).message}`)
     return null
   })
   if (title === null) return <NotNow />
   if (!title) notFound()
-  if (title.request) redirect(`/requests/${title.request.id}`)
+  // another Edition of a requested book is a Request of its own
+  if (title.request && !choosing) redirect(`/requests/${title.request.id}`)
   return (
     <main id="content" tabIndex={-1} className={title.backdrop ? 'over title' : 'plain'}>
       <TitleHead title={title} />
-      <RequestForm mediaType={type} id={id} title={title.title} seasons={title.seasons} requested={null} />
+      {choosing ? <Suspense fallback={<Looking title={title.title} />}><Narrators id={id} title={title.title} /></Suspense> : (
+        <>
+          <RequestForm mediaType={type} id={id} title={title.title} seasons={title.seasons} requested={null} />
+          {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
+        </>
+      )}
     </main>
   )
 }

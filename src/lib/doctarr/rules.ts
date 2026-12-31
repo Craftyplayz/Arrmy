@@ -75,7 +75,7 @@ export function debounce(counts: Map<string, number>, { kind, bad }: Observation
   return null
 }
 
-const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita']
+const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita', 'filer']
 
 /** One Problem per app, whether its container is down or it just does not answer. containers null: no report. */
 export function serviceObservations(apps: AppStatus[], containers: Container[] | null): Observation[] {
@@ -154,7 +154,7 @@ export const diskObservation = ({ name, free, total }: Disk, open: boolean): Obs
 
 /** What the Doctarr's container says about one service whose image changed. notBack: why the version before does not run either. */
 export type UpdateResult = { service: string; ok: boolean; from: string | null; to: string | null; why: string | null; notBack: string | null }
-export const UPDATED_SERVICES = SERVICES.filter((s) => s !== 'arrmy' && s !== 'audiobookshelf')
+export const UPDATED_SERVICES = SERVICES.filter((s) => !['arrmy', 'filer', 'audiobookshelf'].includes(s))
 const updateKind = (service: string) => `update:${service}`
 
 /** The Problem of an update that failed. Its steps go in the report to the Admin like those of a run. */

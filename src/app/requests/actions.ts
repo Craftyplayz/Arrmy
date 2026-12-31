@@ -12,12 +12,15 @@ export async function requestAction(_previous: string | undefined, form: FormDat
   const account = await requireAccount()
   const input = requestInput(form)
   if (!input) return 'That cannot be requested.'
+  let request
   try {
     // its errors are plain words meant for anyone
-    await createRequest(account, input)
+    request = await createRequest(account, input)
   } catch (error) {
     return (error as Error).message
   }
+  // the page to choose a narrator on stays open for a book that is requested already, so it would not lead there by itself
+  if (form.has('choosing')) redirect(`/requests/${request.id}`)
   refresh()
   return 'Requested.'
 }

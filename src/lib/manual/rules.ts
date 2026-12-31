@@ -30,6 +30,12 @@ export function cleanMagnet(link: string, hash: string): string {
   return `magnet:?xt=urn:btih:${hash}${trackers.slice(0, 50).map((t) => `&tr=${encodeURIComponent(t)}`).join('')}`
 }
 
+/**
+ * How qBittorrent is to add a book torrent: into a folder of its own. A library file that is a hard link shares its content with
+ * the torrent's, so a later torrent with the same names in the same place would rewrite the library's copy.
+ */
+export const ownFolder = (hash: string) => ({ autoTMM: 'false', savepath: `/data/torrents/books/${hash.toLowerCase()}` })
+
 // --- Files
 
 /** Left free on the media drive, whatever is uploaded. */

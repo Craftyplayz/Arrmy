@@ -34,7 +34,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
   const problems = admin ? listProblems(true).filter((p) => p.requestId === request.id) : []
   return (
     <main id="content" tabIndex={-1} className={title.backdrop ? 'over title' : 'plain'}>
-      <TitleHead title={{ ...title, title: request.title, year: request.year, poster: request.poster ?? title.poster }}>
+      <TitleHead title={{ ...title, title: request.title, narrator: request.narrator, year: request.year, poster: request.poster ?? title.poster }}>
         <LiveStatus initial={requestFor(admin)(request)} steps={steps.map(({ kind, startedAt }) => ({ kind, startedAt }))} />
       </TitleHead>
 
@@ -42,6 +42,10 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
         ? seasonChoices(found.seasons!, request.seasons).open.length > 0
           && <RequestForm mediaType="tv" id={externalId} title={request.title} seasons={found.seasons} requested={request.seasons} />
         : <p className="note">The seasons cannot be listed right now. Try again in a few minutes.</p>)}
+
+      {request.mediaType === 'audiobook' && scope === 'title' && (
+        <p className="block"><Link className="btn" href={`/title/audiobook/${externalId}?narrators=choose`}>Request another narrator</Link></p>
+      )}
 
       {scope !== 'title' && (
         <section className="block" aria-labelledby="books">
@@ -51,7 +55,7 @@ export default async function RequestPage({ params }: { params: Promise<{ id: st
               <thead><tr><th scope="col">Book</th><th scope="col">Author</th><th scope="col">Status</th></tr></thead>
               <tbody>
                 {books.map((b, i) => (
-                  <tr key={i}><td className="wrap">{b.position !== null && `${b.position}. `}{b.title}{b.year ? ` (${b.year})` : ''}</td><td>{b.author}</td><td>{b.state}</td></tr>
+                  <tr key={i}><td className="wrap">{b.position !== null && `${b.position}. `}{b.title}{b.year ? ` (${b.year})` : ''}{b.narrator && `, read by ${b.narrator}`}</td><td>{b.author}</td><td>{b.state}</td></tr>
                 ))}
               </tbody>
             </table>

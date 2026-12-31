@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { groupFor } from '../../lib/requests/index.ts'
 import type { BookMedia, MediaType, Scope } from '../../lib/requests/rules.ts'
 import { ActionForm } from '../sign-in/ActionForm.tsx'
@@ -6,8 +7,10 @@ import { AllNone } from './AllNone.tsx'
 import { seasonChoices, seasonName } from './view.ts'
 
 /** The books of a series or author that are not requested yet. */
-export function BookForm({ mediaType, scope, id, group }: {
+export function BookForm({ mediaType, scope, id, group, narrators }: {
   mediaType: BookMedia; scope: Scope; id: number; group: NonNullable<Awaited<ReturnType<typeof groupFor>>>
+  /** Those to choose from, by workId. */
+  narrators?: Record<number, string[]>
 }) {
   const requested = new Set(group.requested), open = group.books.filter((b) => !requested.has(b.workId))
   if (!open.length) return <p className="note">{group.books.length ? 'Every book on this list is requested.' : 'No books to request were found.'}</p>
@@ -15,17 +18,43 @@ export function BookForm({ mediaType, scope, id, group }: {
     <ActionForm className="block" button="btn go" action={requestAction} submit={group.requestId ? 'Add books' : 'Request'}>
       <input type="hidden" name="mediaType" value={mediaType} />
       <input type="hidden" name="scope" value={scope} />
+      {narrators && <input type="hidden" name="choosing" value="yes" />}
       <input type="hidden" name="id" value={id} />
       <fieldset>
         <legend>{group.requestId ? 'More books' : 'Books'}: {group.title}</legend>
         {open.length > 2 && <AllNone />}
         <div className="seasons">
           {open.map((b) => (
-            <label key={b.workId}>
-              <input type="checkbox" name="book" value={b.workId} defaultChecked={b.ticked} />
-              {b.position !== null && `${b.position}. `}{b.title}{b.releasesOn ? ' (not released yet)' : b.year ? ` (${b.year})` : ''}
-            </label>
+            <div key={b.workId}>
+              <label>
+                <input type="checkbox" name="book" value={b.workId} defaultChecked={b.ticked} />
+                {b.position !== null && `${b.position}. `}{b.title}{b.releasesOn ? ' (not released yet)' : b.year ? ` (${b.year})` : ''}
+              </label>
+              {!!narrators?.[b.workId]?.length && (
+                <select className="btn" name={`narrator-${b.workId}`} aria-label={`Narrator of ${b.title}`} style={{ width: '100%' }}>
+                  <option value="">Any narrator</option>
+                  {narrators[b.workId]!.map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              )}
+            </div>
           ))}
+        </div>
+      </fieldset>
+    </ActionForm>
+  )
+}
+
+/** One audiobook with a narrator of choice. */
+export function NarratorForm({ id, title, narrators }: { id: number; title: string; narrators: string[] }) {
+  return (
+    <ActionForm className="block" button="btn go" action={requestAction} submit="Request">
+      <input type="hidden" name="mediaType" value="audiobook" />
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="choosing" value="yes" />
+      <fieldset>
+        <legend>Narrator of {title}</legend>
+        <div className="seasons">
+          {['', ...narrators].map((n) => <label key={n}><input type="radio" name={`narrator-${id}`} value={n} defaultChecked={!n} />{n || 'Any narrator'}</label>)}
         </div>
       </fieldset>
     </ActionForm>

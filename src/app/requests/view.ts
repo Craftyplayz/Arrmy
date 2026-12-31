@@ -29,7 +29,15 @@ export function requestInput(form: FormData) {
   if (isBookType(mediaType)) {
     const scope = scopeOf(form.get('scope')), books = form.getAll('book').map(positiveId)
     if (books.includes(null)) return null
-    return { mediaType, scope, id, ...(scope !== 'title' && { books: books as number[] }) }
+    // "narrator-<workId>"; empty is any narrator
+    const narrators: Record<number, string> = {}
+    for (const [name, value] of form) {
+      const book = positiveId(/^narrator-(.+)$/.exec(name)?.[1])
+      if (book === null || !value) continue
+      if (typeof value !== 'string' || value.length > 100) return null
+      narrators[book] = value
+    }
+    return { mediaType, scope, id, ...(scope !== 'title' && { books: books as number[] }), ...(Object.keys(narrators).length > 0 && { narrators }) }
   }
   if (mediaType !== 'tv') return null
   const seasons = form.getAll('season')
@@ -49,16 +57,16 @@ export const STUCK_FOR_REQUESTER = 'This Request is Stuck. Please notify the Adm
 
 /** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. Why it is Stuck is the Admin's alone. */
 export const safeRequest = (r: RequestRow): RequestRow => ({
-  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, books: r.books, status: r.status, percent: r.percent,
+  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, narrator: r.narrator, books: r.books, status: r.status, percent: r.percent,
   requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER,
 })
 
 /** safeRequest, with the reason a Request is Stuck put back for the Admin. */
 export const requestFor = (admin: boolean) => (r: RequestRow): RequestRow => (admin ? { ...safeRequest(r), stuckReason: r.stuckReason } : safeRequest(r))
 
-export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'books'>) =>
+export const titleLine = (r: Pick<RequestRow, 'mediaType' | 'seasons' | 'author' | 'narrator' | 'books'>) =>
   MEDIA_TYPES[r.mediaType] + (r.seasons ? `, ${r.seasons.length === 1 ? 'Season' : 'Seasons'} ${r.seasons.join(', ')}` : '')
-  + (r.author ? `, ${r.author}` : '') + (r.books ? `, ${r.books.available} of ${r.books.total} books Available` : '')
+  + (r.author ? `, ${r.author}` : '') + (r.narrator ? `, read by ${r.narrator}` : '') + (r.books ? `, ${r.books.available} of ${r.books.total} books Available` : '')
 
 // --- The four stages a Requester follows
 
@@ -126,7 +134,7 @@ export const facts = (detail: Record<string, unknown> = {}): [string, string][] 
 /** The Request Log as plain text, for Copy log. */
 export function logText(r: RequestRow, steps: LogStep[]): string {
   const lines = [
-    `${r.title}${r.year ? ` (${r.year})` : ''}, ${MEDIA_TYPES[r.mediaType]}${r.seasons ? `, seasons ${r.seasons.join(', ')}` : ''}${r.author ? `, by ${r.author}` : ''}`,
+    `${r.title}${r.year ? ` (${r.year})` : ''}, ${MEDIA_TYPES[r.mediaType]}${r.seasons ? `, seasons ${r.seasons.join(', ')}` : ''}${r.author ? `, by ${r.author}` : ''}${r.narrator ? `, read by ${r.narrator}` : ''}`,
     `Requested by ${r.requestedBy} at ${r.requestedAt}. Status: ${STATUS[r.status]}${r.percent === null ? '' : ` ${r.percent}%`}`,
     ...(r.availableAt ? [`Available at ${r.availableAt}`] : []),
     ...(r.stuckReason ? [r.stuckReason] : []),

@@ -12,7 +12,9 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     audio_dir: '/data/media/audiobooks', // the folder Audiobookshelf watches
     download_dir: '/data/torrents/books',
     destination_copy: '1', // the download is never moved or removed: torrents keep seeding
-    audio_hardlink: '1', // audiobooks are hard-linked; LazyLibrarian can only copy ebooks
+    // copied, not hard-linked: a hard link shares its content with the torrent's file, and a later torrent with the same
+    // folder and file names would make qBittorrent rewrite it, changing the copy in Audiobookshelf's library
+    audio_hardlink: '0',
     // nothing already in the library folders is renamed, and no .opf files are written beside books
     imp_rename: '0',
     imp_ebookopf: '0',

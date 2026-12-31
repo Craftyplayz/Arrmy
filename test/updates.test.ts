@@ -199,7 +199,7 @@ test('the VPN takes what lives in its network along, in both directions', async 
 })
 
 test('docker-control refuses Audiobookshelf, Arrmy\'s own services and strangers, and nobody can name an image', async () => {
-  const own = ['audiobookshelf', 'arrmy', 'init', 'doctarr', 'docker-control']
+  const own = ['audiobookshelf', 'arrmy', 'filer', 'init', 'doctarr', 'docker-control']
   for (const s of own) assert.throws(() => mayTouch(s, 'update'), /never updated here/, s)
   assert.ok(!ORDER.some((s) => own.includes(s)))
   assert.equal(ORDER.at(-1), 'cloudflared')

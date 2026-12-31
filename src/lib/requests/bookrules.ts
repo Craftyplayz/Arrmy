@@ -5,7 +5,7 @@ export type Named = { title: string; author: string | null }
 export const words = (text: string) =>
   text.toLowerCase().normalize('NFKD').replace(/\p{M}|['’‘]/gu, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
-const plain = (title: string) => words(title).replace(/^(the|an?) (?=.)/, '')
+export const plain = (title: string) => words(title).replace(/^(the|an?) (?=.)/, '')
 
 function forms(title: string) {
   const bare = title.replace(/\(.*?\)|\[.*?\]/g, ' ')
@@ -16,7 +16,7 @@ function forms(title: string) {
 // What follows a title without making it another book: "A Novel", "Mistborn, Book 1", "Unabridged"
 const FILLER = /^\s*an? |\b(unabridged|book|volume|vol|series|saga|trilogy|novel|edition)\b|\d/i
 
-const surname = (author: string | null) => (author ? words(author).split(' ').filter((w) => !/^(jr|sr|ii|iii)$/.test(w)).pop() : undefined)
+export const surname = (author: string | null) => (author ? words(author).split(' ').filter((w) => !/^(jr|sr|ii|iii)$/.test(w)).pop() : undefined)
 
 /**
  * Whether what a library has is this book. Its titles come from file tags, so "Mistborn: The Final Empire" and "The Final
@@ -28,6 +28,12 @@ export function sameBook(have: Named, book: Named): boolean {
   const extra = (after: string) => FILLER.test(after) || (!!name && words(after).split(' ').includes(name))
   const title = a.whole === b.whole || a.rest.includes(b.whole) || (a.first === b.whole && extra(a.after)) || (b.first === a.whole && extra(b.after))
   return title && (!have.author || !name || words(have.author).split(' ').includes(name))
+}
+
+/** The titles a release or file of this book may go by. What follows the colon only goes when it says nothing: "Mistborn: The Final Empire" is not "Mistborn". */
+export function titlesOf({ title }: Named): string[] {
+  const { whole, first, after } = forms(title)
+  return [whole, ...(after && FILLER.test(after) ? [first] : [])].filter(Boolean)
 }
 
 // --- OpenLibrary's lists

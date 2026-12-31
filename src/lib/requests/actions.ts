@@ -2,16 +2,20 @@
 import type { Account } from '../accounts.ts'
 import { arr } from '../apps/arr.ts'
 import { audiobookLibrary } from '../apps/audiobookshelf.ts'
+import { filerUp } from '../apps/filer.ts'
 import { HttpError } from '../apps/http.ts'
 import { kavita } from '../apps/kavita.ts'
 import { lazylibrarian } from '../apps/lazylibrarian.ts'
 import { audit } from '../audit.ts'
 import { bookGroup, findGroups, type Group } from '../books/catalog.ts'
+import { narratorsOf } from '../books/narrators.ts'
 import { searchWorks } from '../books/openlibrary.ts'
 import { db } from '../db.ts'
 import { type Problem, resolveProblemsOf } from '../problems.ts'
 import { notSpinoffs, type Work } from './bookrules.ts'
 import { bookFacts, forgetBooks, markOwned, PLACE, searchBooksNow } from './books.ts'
+import { narratorKey } from './editionrules.ts'
+import { seriesOf } from './editions.ts'
 import { grab, ready, remove, searchFor } from './loop.ts'
 import { appFor, connection, deleteTorrents, lookup, lookupOne, readQueue, readTorrents, type Title } from './media.ts'
 import {
@@ -24,7 +28,7 @@ import {
 export type RequestRow = {
   id: number; mediaType: MediaType; title: string; year: number | null; poster: string | null; seasons: number[] | null
   /** Of a book Request; books only when it asks for a series or author. */
-  author: string | null; books: { available: number; total: number } | null
+  author: string | null; narrator: string | null; books: { available: number; total: number } | null
   status: RequestStatus; percent: number | null; requestedBy: string; requestedAt: string; availableAt: string | null
   /** Safe for a Requester: no release names, no reasons from the apps. stuck() says more. */
   stuckReason: string | null
@@ -92,8 +96,9 @@ export const suggest = async (term: string, type: MediaType | 'all'): Promise<Su
 
 // --- Requests
 
-const rowFor = (type: MediaType, externalId: number, scope: Scope = 'title') =>
-  db().prepare('SELECT * FROM requests WHERE media_type = ? AND scope = ? AND external_id = ?').get(type, scope, externalId) as RequestDbRow | undefined
+/** narrator: '' for any. */
+const rowFor = (type: MediaType, externalId: number, scope: Scope = 'title', narrator = '') =>
+  db().prepare('SELECT * FROM requests WHERE media_type = ? AND scope = ? AND external_id = ? AND narrator = ?').get(type, scope, externalId, narrator) as RequestDbRow | undefined
 
 const problemOf = (id: number) =>
   db().prepare("SELECT summary, status FROM problems WHERE request_id = ? AND status <> 'resolved' ORDER BY id LIMIT 1").get(id) as Pick<Problem, 'summary' | 'status'> | undefined
@@ -115,7 +120,7 @@ function toRow(r: RequestDbRow): RequestRow {
   const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads)
   return {
     id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r),
-    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : null, books: booksCount(r),
+    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : null, narrator: r.narrator || null, books: booksCount(r),
     status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
     availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false),
@@ -135,15 +140,52 @@ export const requestLog = (id: number, viewer: Account): LogStep[] => stepsFor(a
 
 const seasonList = (seasons: number[]) => `season${seasons.length === 1 ? '' : 's'} ${seasons.join(', ')}`
 
-type BookInput = { mediaType: BookMedia; scope: Scope; id: number; books?: number[] }
+/** narrators: the one chosen for a book, by its workId. A book without one takes any, through LazyLibrarian. */
+type BookInput = { mediaType: BookMedia; scope: Scope; id: number; books?: number[]; narrators?: Record<number, string> }
+
+const LOOK_FOR = 60_000
+
+/** Who reads each book of an audiobook title or series, by workId. missing: some take longer than a minute, or failed; what is still being looked up is there the next time. */
+export async function narratorsFor(scope: Scope, id: number): Promise<{ names: Record<number, string[]>; missing: boolean }> {
+  const group = await bookGroup(scope, id), row = scope === 'title' ? undefined : rowFor('audiobook', id, scope)
+  const had = new Set(row ? booksOf(row.id).map((b) => b.work_id) : []), books = (group?.books ?? []).filter((b) => !had.has(b.workId))
+  const names: Record<number, string[]> = {}
+  let timer: NodeJS.Timeout | undefined
+  const all = Promise.all(books.map(async (b) => {
+    const found = await narratorsOf({ ...b, series: seriesOf({ scope, title: group!.title }) }).catch((error) => console.error(`[narrators] ${(error as Error).message}`))
+    if (found) names[b.workId] = found
+  }))
+  await Promise.race([all, new Promise<void>((ok) => { timer = setTimeout(ok, LOOK_FOR) })])
+  clearTimeout(timer)
+  return { names: { ...names }, missing: books.some((b) => !names[b.workId]) }
+}
+
+/** Only a narrator that was found can be asked for, in the spelling it was found in. */
+async function checkNarrators(group: Group, scope: Scope, books: Group['books'], asked: Record<number, string>): Promise<Map<number, string>> {
+  const checked = new Map<number, string>()
+  for (const b of books) {
+    const name = asked[b.workId]
+    if (!name) continue
+    const known = await narratorsOf({ ...b, series: seriesOf({ scope, title: group.title }) }).catch((error) => {
+      console.error(`[narrators] ${(error as Error).message}`)
+      throw new Error('The narrators cannot be looked up right now. Try again in a few minutes.')
+    })
+    const found = known.find((n) => narratorKey(n) === narratorKey(name))
+    if (!found) throw new Error('That narrator is no longer on the list. Load the page again.')
+    checked.set(b.workId, found)
+  }
+  return checked
+}
 
 /** One book, or the chosen ones of a series or author; asking again adds the ones that were not chosen before. */
-async function createBookRequest(account: Account, { mediaType, scope, id, books: chosen }: BookInput): Promise<RequestRow> {
+async function createBookRequest(account: Account, { mediaType, scope, id, books: chosen, narrators: asked = {} }: BookInput): Promise<RequestRow> {
   if (!['title', 'series', 'author'].includes(scope) || !Number.isSafeInteger(id) || id < 1) throw new Error('That title is not known.')
   // the Admin's rule: a whole author is fine for ebooks (small files); for audiobooks only the Admin may
   if (mediaType === 'audiobook' && scope === 'author' && account.role !== 'admin') throw new Error('Audiobooks can be requested one book or one series at a time, not a whole author.')
+  const named = Object.values(asked).some(Boolean)
+  if (named && (mediaType !== 'audiobook' || scope === 'author')) throw new Error('A narrator can only be chosen for one audiobook or a series.')
   const before = rowFor(mediaType, id, scope)
-  if (before && scope === 'title') return toRow(before)
+  if (before && scope === 'title' && !named) return toRow(before)
   let group: Group | undefined
   try {
     group = await bookGroup(scope, id)
@@ -156,17 +198,18 @@ async function createBookRequest(account: Account, { mediaType, scope, id, books
   if (chosen !== undefined && !(Array.isArray(chosen) && chosen.every((c) => known.has(c)))) throw new Error('That book is not on the list. Load the page again.')
   const books = group.books.filter((b) => (scope === 'title' ? true : chosen ? chosen.includes(b.workId) : b.ticked))
   if (!books.length) throw new Error('Choose at least one book.')
+  const narrators = await checkNarrators(group, scope, books, asked), narrator = (scope === 'title' && narrators.get(books[0]!.workId)) || ''
 
   // no waiting until all of it is written, so two people asking at once cannot get in between
   const now = Date.now()
-  const { changes } = db().prepare(`INSERT INTO requests (media_type, scope, external_id, title, year, poster, requested_by, requested_at, asked_at, added, next_search_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL) ON CONFLICT DO NOTHING`)
-    .run(mediaType, scope, id, group.title, scope === 'title' ? books[0]!.year : null, books.find((b) => b.poster)?.poster ?? null, account.username, now, now)
-  const row = rowFor(mediaType, id, scope)!
+  const { changes } = db().prepare(`INSERT INTO requests (media_type, scope, external_id, narrator, title, year, poster, requested_by, requested_at, asked_at, added, next_search_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NULL) ON CONFLICT DO NOTHING`)
+    .run(mediaType, scope, id, narrator, group.title, scope === 'title' ? books[0]!.year : null, books.find((b) => b.poster)?.poster ?? null, account.username, now, now)
+  const row = rowFor(mediaType, id, scope, narrator)!
   if (row.removing) throw new Error('This Request is being removed. Try again in a minute.')
-  const insert = db().prepare('INSERT INTO request_books (request_id, work_id, title, author, year, position, releases_on) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-  const added = books.filter((b) => insert.run(row.id, b.workId, b.title, b.author, b.year, b.position, b.releasesOn).changes)
-  if (changes) logMoment(row.id, 'requested', `Requested by ${account.username}`, scope === 'title' ? {} : { books: added.map((b) => b.title) })
+  const insert = db().prepare('INSERT INTO request_books (request_id, work_id, title, author, year, position, releases_on, narrator) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+  const added = books.filter((b) => insert.run(row.id, b.workId, b.title, b.author, b.year, b.position, b.releasesOn, narrators.get(b.workId) ?? null).changes)
+  if (changes) logMoment(row.id, 'requested', `Requested by ${account.username}${narrator && `, read by ${narrator}`}`, scope === 'title' ? {} : { books: added.map((b) => b.title) })
   else if (added.length) {
     updateRequest(row.id, { asked_at: now, available_at: null })
     logMoment(row.id, 'requested', `${account.username} added ${added.length} ${added.length === 1 ? 'book' : 'books'}`, { books: added.map((b) => b.title) })
@@ -242,6 +285,8 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
     up('sonarr', 'Sonarr is not answering, so shows are waiting.'),
     ...(waiting('audiobook') || waiting('ebook') ? [says(() => lazylibrarian.version(5_000), 'LazyLibrarian is not answering, so books are waiting.')] : []),
     ...(waiting('audiobook') ? [says(() => audiobookLibrary(5_000), 'Arrmy cannot read the AudioBooks library of Audiobookshelf, so audiobooks are waiting. Check ABS_API_KEY.')] : []),
+    ...(db().prepare('SELECT 1 FROM request_books WHERE narrator IS NOT NULL AND available_at IS NULL').get()
+      ? [says(() => filerUp(5_000), 'The filer is not answering, so audiobooks with a chosen narrator cannot be filed.')] : []),
     ...(waiting('ebook') ? [says(() => kavita.version(5_000), 'Kavita is not answering, so ebooks are waiting.')] : []),
   ])
   const rows = db().prepare('SELECT * FROM requests WHERE available_at IS NULL ORDER BY asked_at').all() as RequestDbRow[]
@@ -276,7 +321,7 @@ export async function searchAgain(admin: Account, id: number): Promise<void> {
   else searchNow(id)
 }
 
-const BOOKS_PICKED = 'LazyLibrarian picks the releases of books itself.'
+const BOOKS_PICKED = 'LazyLibrarian picks the releases of books itself, and Arrmy those of a chosen narrator.'
 
 /** Drops the downloads that are not moving, or all of them if every one moves. */
 export async function tryAnotherRelease(admin: Account, id: number): Promise<void> {

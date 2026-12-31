@@ -13,6 +13,7 @@ import { endManual, fileVideo, manualStep, refusal } from '../manual/import.ts'
 import { sweepUploads } from '../manual/uploads.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
 import { bookMagnetStuck, bookMoves, bookOf, bookSearches, reconcileBooks } from './books.ts'
+import { dropEdition, isEdition, reconcileEditions } from './editions.ts'
 import {
   appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readHistory,
   readMedia, readQueue, readReleases, readTorrents, refreshQueue, sendRelease,
@@ -62,6 +63,7 @@ export async function tick(): Promise<void> {
   state.reconcileAt = Date.now() + RECONCILE_EVERY
   await reconcile()
   await attempt('LazyLibrarian', reconcileBooks)
+  await attempt('Editions', reconcileEditions)
   await attempt('old uploads', sweepUploads)
 }
 
@@ -107,10 +109,12 @@ export async function progress(): Promise<void> {
       if (now - (last ?? 0) >= SAMPLE_EVERY) {
         db().prepare('INSERT INTO download_samples VALUES (?, ?, ?, ?, ?)').run(d.id, now, t.dlspeed, t.num_seeds, t.num_leechs)
       }
-      if (t.progress >= 1) finished(d.id, now, isBook(d.media_type) ? bookOf(d) : '')
+      // an Edition goes by its own files, which reconcileEditions reads; one that waits stopped for its files to be chosen is not left waiting
+      if (isBook(d.media_type) && isEdition(d)) { if (t.progress >= 1 || (hasMetadata(t) && d.files === null)) checkSoon() }
+      else if (t.progress >= 1) finished(d.id, now, isBook(d.media_type) ? bookOf(d) : '')
     }
-    // LazyLibrarian swaps a dead book download itself, and Arrmy never removes one
-    const dead = isBook(d.media_type) && !d.manual ? undefined : deadReason(t, category, idleMs)
+    // LazyLibrarian swaps a dead book download itself, and Arrmy never removes one, except of an Edition
+    const dead = isBook(d.media_type) && !d.manual && !isEdition(d) ? undefined : deadReason(t, category, idleMs)
     if (dead && d.manual) magnetStuck(d, dead)
     else if (dead) remove(d, dead)
   }
@@ -147,6 +151,7 @@ async function removal(id: number): Promise<void> {
   const d = download(id)
   const r = d && requestRow(d.request_id)
   if (!r || r.removing || d.state !== 'removing') return
+  if (isBook(r.media_type)) return dropEdition(d)
   const queued = (await readQueue(r.media_type)).find((q) => q.hash === d.hash)
   const torrent = d.protocol === 'torrent' ? (await readTorrents([d.hash!]))[0] : undefined
   // Read again right before acting: it may have come back to life, finished or been paused meanwhile.

@@ -44,6 +44,8 @@ export const env = {
   get ABB_PROXY() { return or('ABB_PROXY', 'http://gluetun:8888') },
   get QBIT_URL() { return or('QBIT_URL', 'http://gluetun:8080') },
   get GLUETUN_URL() { return or('GLUETUN_URL', 'http://gluetun:8000') },
+  /** The container that files Editions into the audiobook library, which Arrmy cannot write to. */
+  get FILER_URL() { return or('FILER_URL', 'http://filer:7999') },
   get PLEX_URL() { return or('PLEX_URL', 'http://plex:32400') },
   /** The Plex server owner's token. Without it Arrmy cannot see what Plex shows. */
   get PLEX_TOKEN() { return opt('PLEX_TOKEN') },

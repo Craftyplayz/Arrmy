@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { SearchResult } from '../lib/requests/index.ts'
 import { duration, MEDIA_TYPES } from './requests/view.ts'
 
-type Facts = Pick<SearchResult, 'author' | 'mediaType' | 'title' | 'year' | 'poster' | 'overview' | 'backdrop' | 'rating' | 'runtime' | 'genres' | 'trailer'>
+type Facts = Pick<SearchResult, 'author' | 'mediaType' | 'title' | 'year' | 'poster' | 'overview' | 'backdrop' | 'rating' | 'runtime' | 'genres' | 'trailer'> & { narrator?: string | null }
 
 /** The top of a title's page, the same whether it has been requested or not: backdrop, poster, name, then `children`, facts and overview. */
 export function TitleHead({ title: t, children }: { title: Facts; children?: ReactNode }) {
@@ -17,7 +17,7 @@ export function TitleHead({ title: t, children }: { title: Facts; children?: Rea
           {t.poster
             ? <img className="poster" src={t.poster} alt={`Poster of ${t.title}`} />
             : <span className="poster art"><span className="blank" aria-hidden="true">{t.title}</span></span>}
-          <div className="names"><h1>{t.title}</h1><p className="kind">{[t.author, t.year, MEDIA_TYPES[t.mediaType]].filter(Boolean).join(', ')}</p></div>
+          <div className="names"><h1>{t.title}</h1><p className="kind">{[t.author, t.narrator && `read by ${t.narrator}`, t.year, MEDIA_TYPES[t.mediaType]].filter(Boolean).join(', ')}</p></div>
         </div>
         {children}
         <div className="about">

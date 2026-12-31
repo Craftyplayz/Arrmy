@@ -65,7 +65,7 @@ const sameRelease = (release: Release, tried: Tried) =>
   (release.title === tried.title && release.indexer === tried.indexer)
 
 /** Turns down releases that were tried already, whatever the app says of them. */
-export function markTried(releases: Release[], tried: Tried[], now: number): Release[] {
+export function markTried<T extends Release>(releases: T[], tried: Tried[], now: number): T[] {
   const spent = tried.filter((t) => t.state === 'dead' || (t.state === 'refused' && now - (t.ended_at ?? 0) < REFUSED_FOR))
   return releases.map((release) => {
     const before = spent.find((t) => sameRelease(release, t))

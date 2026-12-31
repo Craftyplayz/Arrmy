@@ -146,7 +146,7 @@ body:has(.scene) .top { position: absolute; inset: 0 0 auto; }
 
 .seasons { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 6px; }
 .seasons label, .tick { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 17px; }
-input[type=checkbox] { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #f4f4f5; }
+input[type=checkbox], input[type=radio] { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #f4f4f5; }
 .pick { display: flex; gap: 8px; margin-top: 12px; }
 .pick .btn { min-height: 44px; padding: 0 22px; }
 .block .go { width: 100%; margin-top: 20px; }

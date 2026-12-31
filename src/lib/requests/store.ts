@@ -5,13 +5,15 @@ import { db } from '../db.ts'
 import type { DownloadFacts, LogStep, MediaType, Phase, RequestFacts, Scope } from './rules.ts'
 
 export type RequestDbRow = RequestFacts & {
-  id: number; media_type: MediaType; scope: Scope; external_id: number; title: string; year: number | null; poster: string | null
+  id: number; media_type: MediaType; scope: Scope; external_id: number; narrator: string; title: string; year: number | null; poster: string | null
   seasons: string | null; requested_by: string; requested_at: number; asked_at: number; app_id: number | null; phase: Phase
   plex_tries: number; plex_tried_at: number | null; removing: number
 }
 /** One book of a Request. Its phase is about the files; available_at is when Audiobookshelf or Kavita showed it. */
 export type BookRow = RequestFacts & {
   id: number; request_id: number; work_id: number; title: string; author: string | null; year: number | null; position: number | null
+  /** Of an Edition; null for any, through LazyLibrarian. */
+  narrator: string | null
   added: number; shown_tries: number; shown_tried_at: number | null; problem: string | null
 }
 export type Download = DownloadFacts & {
@@ -24,6 +26,8 @@ export type Download = DownloadFacts & {
   /** Where Arrmy imports it from. Of a book LazyLibrarian could not match: set once Arrmy looked, '' when there was nothing to import. */
   path: string | null
   command: number | null
+  /** Of an Edition: the torrent's files that are the book, and whether Arrmy added the torrent. */
+  files: string | null; ours: number
 }
 
 export const requestRow = (id: number) => db().prepare('SELECT * FROM requests WHERE id = ?').get(id) as RequestDbRow | undefined

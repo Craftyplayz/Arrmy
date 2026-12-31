@@ -8,9 +8,9 @@ import { redactor } from '../doctarr/redact.mjs'
 
 export const PROJECT = 'arrmy'
 /** What may be touched. The Doctarr, docker-control and init are not in it. */
-export const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita']
+export const SERVICES = ['arrmy', 'gluetun', 'qbittorrent', 'flaresolverr', 'prowlarr', 'radarr', 'sonarr', 'bazarr', 'sabnzbd', 'plex', 'audiobookshelf', 'backup', 'cloudflared', 'tautulli', 'prometheus', 'loki', 'alloy', 'grafana', 'node-exporter', 'exportarr-radarr', 'exportarr-sonarr', 'exportarr-prowlarr', 'qbittorrent-exporter', 'lazylibrarian', 'kavita', 'filer']
 /** Whatever SERVICES says: Audiobookshelf is pinned and protected, and Arrmy's own image is released on purpose. */
-const NEVER_UPDATED = ['audiobookshelf', 'arrmy', 'init', 'doctarr', 'docker-control']
+const NEVER_UPDATED = ['audiobookshelf', 'arrmy', 'filer', 'init', 'doctarr', 'docker-control']
 const IN_VPN = ['qbittorrent', 'flaresolverr'] // they live in gluetun's network, and lose it when gluetun restarts
 
 /** Throws when this service may not get this action. */

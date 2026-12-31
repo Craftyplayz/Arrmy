@@ -20,7 +20,7 @@ import {
   booksOf, checkSoon, download, downloadsOf, finished, isLive, lock, logMoment, openStep, type RequestDbRow, requestRow, updateBook, updateRequest,
 } from '../requests/store.ts'
 import { acceptedBooks } from './import.ts'
-import { cleanMagnet, extension, fits, magnetHash, safeName } from './rules.ts'
+import { cleanMagnet, extension, fits, magnetHash, ownFolder, safeName } from './rules.ts'
 import { clearUpload, dirOf, forgetUpload, partOf, sizeOf, type Upload, uploadOf } from './uploads.ts'
 
 /** What the Admin did cannot be done, in words. received: how much of the file is there, to go on from. */
@@ -80,9 +80,9 @@ export async function addMagnet(admin: Account, id: number, link: string, bookId
     const [there] = await readTorrents([hash])
     if (!there) {
       const answer = await qbit.post<unknown>('/torrents/add', {
-        urls: cleanMagnet(link.trim(), hash), category: CATEGORY[r.media_type], autoTMM: 'true',
+        urls: cleanMagnet(link.trim(), hash), category: CATEGORY[r.media_type],
         // LazyLibrarian only takes folders, so a single file gets one of its own
-        ...(isBook(r.media_type) && { contentLayout: 'Subfolder' }),
+        ...(isBook(r.media_type) ? { ...ownFolder(hash), contentLayout: 'Subfolder' } : { autoTMM: 'true' }),
       })
       if (answer === 'Fails.') throw new HttpError('qBittorrent refused the magnet link', 200)
     }
@@ -119,6 +119,7 @@ export const startUpload = (admin: Account, id: number, file: { name: string; si
   let u = uploadOf(id)
   if (u && (u.name !== name || u.size !== size)) throw new Refused(`Another file is being uploaded to this Request: ${u.name}. Cancel that first.`, 409)
   if (isBook(r.media_type)) {
+    if ((r.scope === 'title' ? booksOf(id)[0] : booksOf(id).find((b) => b.id === bookId))?.narrator) throw new Refused('A book with a chosen narrator takes a magnet link only: uploads are filed by LazyLibrarian, which knows no narrators.')
     const accepted = await acceptedBooks(r.media_type)
     if (!accepted.includes(extension(name))) throw new Refused(`LazyLibrarian is only set to file ${accepted.join(', ')}.`)
   }

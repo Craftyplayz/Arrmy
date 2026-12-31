@@ -82,6 +82,7 @@ services:
       - ${DATA_DIR:?}/uploads:/data/uploads # the one folder of the media drive it writes to; the other apps see it through their /data
     ports:
       - ${ARRMY_PORT:-7654}:3000
+    networks: [default, filer]
     depends_on: *after-init
 
   gluetun:
@@ -197,6 +198,23 @@ services:
       - ${DATA_DIR:?}:/data
     ports:
       - ${LAZYLIBRARIAN_PORT:-7659}:5299
+    depends_on: *after-init
+
+  # Files Editions, which Arrmy may not: it hard-links audio files from torrents/books into a new folder of media/audiobooks and
+  # can do nothing else (scripts/filer). Publishes nothing, and only Arrmy can reach it.
+  filer:
+    image: ghcr.io/craftyplayz/arrmy:rebuild
+    logging: *logging
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    command: [node, scripts/filer/server.mjs]
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    volumes:
+      - ${DATA_DIR:?}:/data # the whole drive in one mount: a hard link cannot go from one mount to another
+    networks: [filer]
     depends_on: *after-init
 
   # Reads ebooks. It only ever reads them.
@@ -501,6 +519,9 @@ services:
 networks:
   # Alloy to Loki, with no way out
   logs:
+    internal: true
+  # between Arrmy and the filer only, with no way out
+  filer:
     internal: true
   # between the Doctarr and docker-control only, with no way out
   docker-control:

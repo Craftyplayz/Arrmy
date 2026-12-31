@@ -1,7 +1,7 @@
 // The loop's part for books. LazyLibrarian picks, grabs, files and replaces the releases; Arrmy tells it which books,
 // asks it to search, follows what became of it, and watches for the book to show in Audiobookshelf or Kavita.
 // Nothing here deletes or moves a file or touches a torrent, and a book the library already has is never handed over:
-// LazyLibrarian overwrites a book of the same author and title.
+// LazyLibrarian overwrites a book of the same author and title. A book with a named narrator is not LazyLibrarian's: editions.ts.
 import { audiobooks, scanAudiobooks } from '../apps/audiobookshelf.ts'
 import { HttpError, redact } from '../apps/http.ts'
 import { kavita } from '../apps/kavita.ts'
@@ -12,6 +12,8 @@ import { db } from '../db.ts'
 import { endManual, fileBook, manualStep, refusal, unmatchedAt } from '../manual/import.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
 import { isOut, type Named, notMatched, sameBook } from './bookrules.ts'
+import { isEditionOf } from './editionrules.ts'
+import { searchEdition } from './editions.ts'
 import {
   backoff, backoffRanOut, type BookMedia, ERROR_BACKOFF, GONE_AFTER, importStep, MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, PLEX_WAIT, type RequestFacts,
   SEARCH_BACKOFF,
@@ -21,17 +23,17 @@ import {
   logMoment, openStep, openStepOf, patchStep, type RequestDbRow, requestRow, shared, updateBook, updateDownload, updateRequest,
 } from './store.ts'
 
-type BookRequest = RequestDbRow & { media_type: BookMedia }
+export type BookRequest = RequestDbRow & { media_type: BookMedia }
 
 export const PLACE: Record<BookMedia, string> = { audiobook: 'Audiobookshelf', ebook: 'Kavita' }
 const TYPE: Record<BookMedia, BookType> = { audiobook: 'AudioBook', ebook: 'eBook' }
 /** LazyLibrarian gives up on a download after two hours without progress. After this long, it did not. */
 const LEFT_ALONE = 3 * 3_600_000
 
-const bookRow = (id: number) => db().prepare('SELECT * FROM request_books WHERE id = ?').get(id) as BookRow | undefined
-const downloadsFor = (b: BookRow) => downloadsOf(b.request_id).filter((d) => itemsOf(d).includes(b.id))
+export const bookRow = (id: number) => db().prepare('SELECT * FROM request_books WHERE id = ?').get(id) as BookRow | undefined
+export const downloadsFor = (b: BookRow) => downloadsOf(b.request_id).filter((d) => itemsOf(d).includes(b.id))
 /** Which book a line is about, when its Request has several. */
-const of = (r: RequestDbRow, b: BookRow) => (r.scope === 'title' ? '' : `: ${b.title}`)
+export const of = (r: RequestDbRow, b: BookRow) => (r.scope === 'title' ? '' : `: ${b.title}`)
 export const bookOf = (d: Download) => {
   const r = requestRow(d.request_id), b = bookRow(itemsOf(d)[0]!)
   return r && b ? of(r, b) : ''
@@ -39,11 +41,11 @@ export const bookOf = (d: Download) => {
 
 // --- What the apps say
 
-/** Whether Audiobookshelf or Kavita has a book. filed: LazyLibrarian just filed it, so the folder's name counts too. */
-async function shelf(type: BookMedia): Promise<(book: Named, filed?: boolean) => Promise<boolean>> {
+/** Whether Audiobookshelf or Kavita has a book; with a named narrator, that very Edition. filed: LazyLibrarian just filed it, so the folder's name counts too. */
+export async function shelf(type: BookMedia): Promise<(book: Named & { narrator?: string | null }, filed?: boolean) => Promise<boolean>> {
   if (type === 'ebook') return kavitaHas
   const all = await audiobooks()
-  return async (book, filed) => all.some((a) => sameBook(a, book) || (filed && sameBook({ title: a.folder.split('/').at(-1)!, author: a.folder }, book)))
+  return async (book, filed) => book.narrator ? all.some((a) => isEditionOf(a, book, book.narrator!)) : all.some((a) => sameBook(a, book) || (filed && sameBook({ title: a.folder.split('/').at(-1)!, author: a.folder }, book)))
 }
 
 type LLBook = Named & { id: string; status: string }
@@ -75,14 +77,14 @@ const FAILED = ['Failed', 'Aborted']
 
 // --- Problems: one per kind and Request, open as long as one of its books has it
 
-function problem(r: BookRequest, b: BookRow, kind: string, summary: string, detail: unknown) {
+export function problem(r: BookRequest, b: BookRow, kind: string, summary: string, detail: unknown) {
   if (r.available_at !== null) return
   if (bookRow(b.id)?.problem !== kind) solved(b.id, 'It has another Problem now')
   updateBook(b.id, { problem: kind })
   openProblem(kind, summary, { book: b.title, author: b.author, ...(detail as object) }, r.id)
 }
 
-function solved(bookId: number, how: string, kind?: string) {
+export function solved(bookId: number, how: string, kind?: string) {
   const b = bookRow(bookId)
   if (!b?.problem || (kind && b.problem !== kind)) return
   updateBook(bookId, { problem: null })
@@ -106,7 +108,7 @@ function bookAvailable(r: BookRequest, b: BookRow) {
 }
 
 /** The Request is Available once every book that is out is. */
-function settle(id: number) {
+export function settle(id: number) {
   const r = requestRow(id), now = Date.now()
   const out = booksOf(id).filter((b) => b.available_at !== null || isOut(b.releases_on, now))
   if (!r || r.available_at !== null || !out.length || out.some((b) => b.available_at === null)) return
@@ -130,7 +132,7 @@ export const markOwned = (id: number) => lock(id, async () => {
 
 export async function reconcileBooks(): Promise<void> {
   const rows = db().prepare(`SELECT id, media_type FROM requests r WHERE removing = 0
-    AND EXISTS (SELECT 1 FROM request_books WHERE request_id = r.id AND added = 1 AND available_at IS NULL)`).all() as { id: number; media_type: BookMedia }[]
+    AND EXISTS (SELECT 1 FROM request_books WHERE request_id = r.id AND narrator IS NULL AND added = 1 AND available_at IS NULL)`).all() as { id: number; media_type: BookMedia }[]
   for (const type of ['audiobook', 'ebook'] as const) {
     const mine = rows.filter((r) => r.media_type === type)
     if (!mine.length) continue
@@ -141,8 +143,8 @@ export async function reconcileBooks(): Promise<void> {
       await attempt(`request ${id}`, () => lock(id, async () => {
         const r = requestRow(id) as BookRequest | undefined
         if (!r || r.removing) return
-        for (const { id: bookId, added, available_at } of booksOf(id)) {
-          if (!added || available_at !== null) continue
+        for (const { id: bookId, narrator, added, available_at } of booksOf(id)) {
+          if (narrator || !added || available_at !== null) continue
           await follow(r, bookRow(bookId)!, books, grabs)
           const b = bookRow(bookId)!
           if (b.phase === 'imported') await show(r, b, await (read ??= shelf(type)))
@@ -220,7 +222,7 @@ async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]
   updateBook(b.id, { phase: covered ? 'covered' : 'missing' })
 }
 
-function died(r: BookRequest, b: BookRow, d: Download, reason: string) {
+export function died(r: BookRequest, b: BookRow, d: Download, reason: string) {
   const now = Date.now()
   updateDownload(d.id, { state: 'dead', reason, ended_at: now })
   endDownloadStep(d, now)
@@ -247,7 +249,7 @@ async function filing(r: BookRequest, b: BookRow, d: Download): Promise<void> {
 }
 
 /** Filed: asks for a scan and waits for the book to show. */
-async function show(r: BookRequest, b: BookRow, shown: Awaited<ReturnType<typeof shelf>>): Promise<void> {
+export async function show(r: BookRequest, b: BookRow, shown: Awaited<ReturnType<typeof shelf>>): Promise<void> {
   const place = PLACE[r.media_type], now = Date.now(), due = now - (b.shown_tried_at ?? 0) >= PLEX_WAIT
   const from = downloadsFor(b).findLast((d) => d.state === 'imported')?.id
   const step = openStepOf(r.id, 'library', from) ?? openStep(r.id, 'library', `Waiting for it to show in ${place}${of(r, b)}`, {}, from)
@@ -284,7 +286,7 @@ export async function bookSearches(): Promise<void> {
   }
 }
 
-function searchFailed(id: number, error: unknown) {
+export function searchFailed(id: number, error: unknown) {
   const b = bookRow(id), r = b && (requestRow(b.request_id) as BookRequest | undefined)
   if (!r) return
   const failed = b.failed_searches + 1
@@ -293,7 +295,8 @@ function searchFailed(id: number, error: unknown) {
 }
 
 async function searchBook(id: number): Promise<void> {
-  const requestId = bookRow(id)!.request_id
+  const { request_id: requestId, narrator } = bookRow(id)!
+  if (narrator) return searchEdition(id)
   let entry: string | undefined, before = new Set<string>()
   try {
     entry = await lock(requestId, async () => {
@@ -337,14 +340,19 @@ async function searchBook(id: number): Promise<void> {
     solved(id, 'The search works again', 'search-failing')
     checkSoon()
     if (downloadsFor(b).some(isLive)) return updateBook(id, { phase: 'covered', searched_at: now, empty_searches: 0, failed_searches: 0 })
-    const empties = b.empty_searches + 1
-    updateBook(id, { searched_at: now, failed_searches: 0, empty_searches: empties, next_search_at: now + backoff(SEARCH_BACKOFF, empties)! })
-    const tried = downloadsFor(b).filter((d) => !d.manual && ['dead', 'refused'].includes(d.state))
-    if (tried.length) {
-      problem(r, b, 'out-of-releases', `Every release of ${b.title} that LazyLibrarian accepts was tried and none worked`,
-        { tried: tried.map((d) => ({ release: d.title, indexer: d.indexer, why: d.reason })) })
-    } else if (backoffRanOut(empties)) problem(r, b, 'nothing-found', `No search has found an acceptable release of ${b.title}`, { searches: empties })
+    cameUpEmpty(r, b, now, 'that LazyLibrarian accepts')
   })
+}
+
+/** A search that found nothing (more). which: the releases that count. */
+export function cameUpEmpty(r: BookRequest, b: BookRow, now: number, which: string) {
+  const empties = b.empty_searches + 1
+  updateBook(b.id, { searched_at: now, failed_searches: 0, empty_searches: empties, next_search_at: now + backoff(SEARCH_BACKOFF, empties)! })
+  const tried = downloadsFor(b).filter((d) => !d.manual && ['dead', 'refused'].includes(d.state))
+  if (tried.length) {
+    problem(r, b, 'out-of-releases', `Every release of ${b.title} ${which} was tried and none worked`,
+      { tried: tried.map((d) => ({ release: d.title, indexer: d.indexer, why: d.reason })) })
+  } else if (backoffRanOut(empties)) problem(r, b, 'nothing-found', `No search has found an acceptable release of ${b.title}${b.narrator ? ` ${which}` : ''}`, { searches: empties })
 }
 
 const OWNED = 'The library already has this book, and importing would overwrite it'
@@ -359,25 +367,26 @@ async function entryFor(type: BookMedia, b: BookRow): Promise<LLBook> {
   return added
 }
 
-/** Before a file of the Admin: LazyLibrarian knows the book, and nobody has it yet. Call it inside lock(). */
+/** Before a file of the Admin: LazyLibrarian knows the book, unless it is an Edition, and nobody has it yet. Call it inside lock(). */
 export async function takeBook(r: RequestDbRow, b: BookRow): Promise<void> {
   const type = r.media_type as BookMedia
-  if (b.available_at !== null || await (await shelf(type))(b) || has(await entryFor(type, b))) throw new Error(`${OWNED}.`)
+  if (b.available_at !== null || await (await shelf(type))(b) || (!b.narrator && has(await entryFor(type, b)))) throw new Error(`${OWNED}.`)
   updateBook(b.id, { added: 1 })
+}
+
+export function inLibrary(r: BookRequest, b: BookRow) {
+  bookAvailable(r, b)
+  logMoment(r.id, 'import', `Already in the library${of(r, b)}`)
+  settle(r.id)
 }
 
 /** Makes sure LazyLibrarian wants the book. Nothing when there is nothing to search: the library has it, or it is on its way. */
 async function handOver(r: BookRequest, b: BookRow): Promise<{ id: string; before: Set<string> } | void> {
-  const inLibrary = () => {
-    bookAvailable(r, b)
-    logMoment(r.id, 'import', `Already in the library${of(r, b)}`)
-    settle(r.id)
-  }
-  if (await (await shelf(r.media_type))(b)) return inLibrary()
+  if (await (await shelf(r.media_type))(b)) return inLibrary(r, b)
   const entry = await entryFor(r.media_type, b)
   if (has(entry)) {
     // filed, but not shown yet. An ebook Arrmy never asked for counts as it is.
-    if (r.media_type === 'ebook' && !b.added) return inLibrary()
+    if (r.media_type === 'ebook' && !b.added) return inLibrary(r, b)
     updateBook(b.id, { added: 1, phase: 'imported', next_search_at: null })
     return checkSoon()
   }
@@ -400,7 +409,7 @@ export function bookFacts(r: RequestDbRow): RequestFacts {
   return waiting[0] && r.available_at === null ? waiting[0] : r
 }
 
-export type BookState = { title: string; author: string | null; year: number | null; position: number | null; state: string }
+export type BookState = { title: string; author: string | null; narrator: string | null; year: number | null; position: number | null; state: string }
 
 /** Each book of a Request and where it stands. Safe for a Requester. */
 export function bookStates(requestId: number): BookState[] {
@@ -412,7 +421,7 @@ export function bookStates(requestId: number): BookState[] {
       : b.phase === 'imported' ? `Waiting for ${PLACE[r!.media_type as BookMedia]}`
       : active ? `Downloading ${Math.floor(active.progress * 100)}%`
       : b.empty_searches || b.failed_searches ? 'Not found yet, searched again later' : 'Waiting to be searched'
-    return { title: b.title, author: b.author, year: b.year, position: b.position, state }
+    return { title: b.title, author: b.author, narrator: b.narrator, year: b.year, position: b.position, state }
   })
 }
 
@@ -424,8 +433,8 @@ export const searchBooksNow = (requestId: number) => {
 /** LazyLibrarian stops looking for the Request's books, unless another Request wants them. Files, downloads and torrents stay. */
 export async function forgetBooks(r: RequestDbRow): Promise<void> {
   const type = r.media_type as BookMedia
-  const elsewhere = db().prepare('SELECT 1 FROM request_books b JOIN requests r ON r.id = b.request_id WHERE b.work_id = ? AND r.media_type = ? AND r.id <> ? AND r.removing = 0')
-  const mine = booksOf(r.id).filter((b) => b.added && !elsewhere.get(b.work_id, type, r.id))
+  const elsewhere = db().prepare('SELECT 1 FROM request_books b JOIN requests r ON r.id = b.request_id WHERE b.work_id = ? AND b.narrator IS NULL AND r.media_type = ? AND r.id <> ? AND r.removing = 0')
+  const mine = booksOf(r.id).filter((b) => b.added && !b.narrator && !elsewhere.get(b.work_id, type, r.id))
   if (!mine.length) return
   const books = await readBooks(type)
   for (const b of mine) {
