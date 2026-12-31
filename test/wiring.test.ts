@@ -80,6 +80,7 @@ function fakeRadarr() {
     '/config/mediamanagement': { id: 1, copyUsingHardlinks: false, downloadPropersAndRepacks: 'preferAndUpgrade' },
     '/config/naming': { id: 1, renameMovies: false },
     '/config/indexer': { id: 1, maximumSize: 0 },
+    '/config/downloadclient': { id: 1, enableCompletedDownloadHandling: true, autoRedownloadFailed: true, autoRedownloadFailedFromInteractiveSearch: true },
   }
   const lists: Record<string, any[]> = {
     '/rootfolder': [], '/customformat': [], '/qualityprofile': [], '/downloadclient': [], '/notification': [],
@@ -135,6 +136,7 @@ test('Radarr: folders, profile, clients, webhook and login are set once', async 
   assert.deepEqual([single['/config/host'].username, single['/config/host'].password, single['/config/host'].passwordConfirmation], ['admin', 'pw', 'pw'])
   assert.equal(single['/config/mediamanagement'].copyUsingHardlinks, true)
   assert.equal(single['/config/mediamanagement'].downloadPropersAndRepacks, 'doNotPrefer')
+  assert.deepEqual(single['/config/downloadclient'], { id: 1, enableCompletedDownloadHandling: true, autoRedownloadFailed: false, autoRedownloadFailedFromInteractiveSearch: false })
   assert.deepEqual(lists['/rootfolder']!.map((r) => r.path), ['/data/media/movies'])
   assert.equal(lists['/qualitydefinition']![0].maxSize, null)
   assert.equal(lists['/customformat']!.length, 7)

@@ -38,6 +38,9 @@ export const CATEGORY = { movie: 'movies', tv: 'tv' }
 /** The wait after the nth in a row (from 1). */
 export const backoff = (waits: number[], n: number) => waits[Math.min(Math.max(n, 1), waits.length) - 1]
 
+/** Whether this many empty searches in a row are the whole backoff, the search after its last wait included. */
+export const backoffRanOut = (emptySearches: number) => emptySearches > SEARCH_BACKOFF.length
+
 // --- Releases
 
 export type Release = {

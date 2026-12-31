@@ -383,6 +383,31 @@ test('not released yet, then nothing acceptable, searched again on a backoff', a
   assert.equal(listProblems().length, 0)
 })
 
+test('nothing acceptable in the whole backoff: one Problem, still searched daily, closed when a download moves', async () => {
+  await begin()
+  world.offered = ['BAD-1', 'BAD-2']
+  const { id } = await film()
+  await now()
+  for (const minutes of [15, 60, 360]) {
+    mock.timers.tick(minutes * 60_000)
+    await now()
+  }
+  assert.deepEqual([steps(id, 'search').length, listProblems().length], [4, 0])
+  for (let day = 0; day < 2; day++) {
+    mock.timers.tick(24 * 60 * 60_000)
+    await now()
+    assert.deepEqual(listProblems().map((p) => [p.kind, (p.detail as any).lastSearch]), [['nothing-found', { found: 2, turnedDown: 'Unknown quality (2)' }]])
+  }
+  assert.equal(steps(id, 'search').length, 6)
+  world.offered = ['A']
+  mock.timers.tick(24 * 60 * 60_000)
+  await now()
+  assert.equal(listProblems().length, 1)
+  Object.assign(world.torrent('A'), { state: 'downloading', has_metadata: true, progress: 0.1, downloaded: 100 })
+  await pass(1)
+  assert.equal(listProblems().length, 0)
+})
+
 test('an import the app cannot do is retried, then a Problem, which closes when it goes in', async () => {
   await begin()
   world.offered = ['A']

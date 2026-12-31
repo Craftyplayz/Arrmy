@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, commonestReasons, deadReason, type DownloadFacts, importStep, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
+  backoff, backoffRanOut, commonestReasons, deadReason, type DownloadFacts, importStep, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
   SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
 } from '../src/lib/requests/rules.ts'
 
@@ -90,6 +90,7 @@ test('status and percent, by size over all torrents', () => {
 
 test('backoff and import retries', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 50].map((n) => backoff(SEARCH_BACKOFF, n) / MIN), [15, 15, 60, 360, 1440, 1440])
+  assert.deepEqual([1, 4, 5, 6].map(backoffRanOut), [false, false, true, true], 'the search after the 24 hours is the fifth')
   const d = { finished_at: 0, import_tries: 0, import_tried_at: null }
   assert.equal(importStep({ ...d, finished_at: null }, true, 99 * MIN), 'wait')
   assert.equal(importStep(d, false, 9 * MIN), 'wait')

@@ -15,7 +15,7 @@ import {
   readMedia, readQueue, readReleases, readTorrents, refreshQueue, sendRelease,
 } from './media.ts'
 import {
-  backoff, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, type Item, markTried,
+  backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, type Item, markTried,
   MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch,
 } from './rules.ts'
 import {
@@ -468,13 +468,17 @@ async function grabBest(id: number, season: number | null, releases: Release[]):
   }
   if (!needed.size) return 'grabbed'
   if (refusals.length >= MAX_REFUSALS) return refusals.at(-1)! // more likely the app or qBittorrent than every release
-  // nothing acceptable is left for what is still needed: a Problem if releases were tried for it, otherwise it waits
+  // Nothing acceptable is left for what is still needed: a Problem at once if releases were tried for it, otherwise
+  // only when the whole backoff found nothing. Only released titles are ever searched.
   const tried = downloadsOf(id).filter((d) => ['dead', 'refused'].includes(d.state) && d.ended_at && itemsOf(d).some((i) => needed.has(i)))
-  if (tried.length && r.available_at === null) {
-    openProblem('out-of-releases', `Every acceptable release of ${r.title}${season === null ? '' : ` season ${season}`} was tried and none worked`, {
-      tried: tried.map((d) => ({ release: d.title, indexer: d.indexer, quality: d.quality, why: d.reason })),
-      lastSearch: { found: releases.length, turnedDown: commonestReasons(releases, 5) },
-    }, id)
+  if (r.available_at !== null) return 'empty'
+  const what = `${r.title}${season === null ? '' : ` season ${season}`}`
+  const lastSearch = { found: releases.length, turnedDown: commonestReasons(releases, 5) }
+  if (tried.length) {
+    openProblem('out-of-releases', `Every acceptable release of ${what} was tried and none worked`,
+      { tried: tried.map((d) => ({ release: d.title, indexer: d.indexer, quality: d.quality, why: d.reason })), lastSearch }, id)
+  } else if (backoffRanOut(r.empty_searches + 1)) {
+    openProblem('nothing-found', `No search has found an acceptable release of ${what}`, { searches: r.empty_searches + 1, lastSearch }, id)
   }
   return 'empty'
 }

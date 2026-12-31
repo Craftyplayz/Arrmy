@@ -112,6 +112,8 @@ export async function mediaArr(app: App): Promise<void> {
   // propers must not count: with one quality group a 720p PROPER would replace a 1080p
   await patch(app, '/config/mediamanagement', { copyUsingHardlinks: true, downloadPropersAndRepacks: 'doNotPrefer' })
   await patch(app, '/config/naming', NAMING[app])
+  // Arrmy swaps failed downloads itself: the app searching too could grab twice
+  await patch(app, '/config/downloadclient', { autoRedownloadFailed: false, autoRedownloadFailedFromInteractiveSearch: false })
   const path = `/data/media/${media === 'movie' ? 'movies' : 'tv'}`
   const roots = await api.get<{ path: string }[]>('/rootfolder')
   if (!roots.some((r) => r.path.replace(/\/$/, '') === path)) await api.post('/rootfolder', { path })
