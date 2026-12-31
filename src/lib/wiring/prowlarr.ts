@@ -62,8 +62,10 @@ export async function indexers(): Promise<void> {
         await api.post('/indexer', { ...indexer, fields, enable: true, appProfileId, tags, priority: 25 })
         count++
       } catch (error) {
-        // 400 is Prowlarr saying the test failed; anything else is Prowlarr's own trouble
-        if (!(error instanceof HttpError) || error.status !== 400) throw error
+        // 400 is Prowlarr saying the test failed, and a test that hangs past our timeout failed too: one slow site must
+        // not hold up the rest every 30 seconds. Anything else is Prowlarr's own trouble.
+        const failedTest = (error instanceof HttpError && error.status === 400) || /timeout/i.test((error as Error).message)
+        if (!failedTest) throw error
         stamp(`indexer.failed.${indexer.definitionName}`)
       }
     }
