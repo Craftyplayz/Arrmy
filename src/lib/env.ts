@@ -25,6 +25,8 @@ export const env = {
   get DISCORD_PUBLIC_KEY() { return opt('DISCORD_PUBLIC_KEY') },
   get DISCORD_GUILD_ID() { return opt('DISCORD_GUILD_ID') },
   get DISCORD_ADMIN_ID() { return opt('DISCORD_ADMIN_ID') },
+  get DISCORD_API() { return or('DISCORD_API', 'https://discord.com/api/v10') },
+  get DOCTARR_TOKEN() { return opt('DOCTARR_TOKEN') },
   get RADARR_URL() { return or('RADARR_URL', 'http://radarr:7878') },
   get SONARR_URL() { return or('SONARR_URL', 'http://sonarr:8989') },
   get PROWLARR_URL() { return or('PROWLARR_URL', 'http://prowlarr:9696') },
@@ -33,5 +35,7 @@ export const env = {
   get QBIT_URL() { return or('QBIT_URL', 'http://gluetun:8080') },
   get GLUETUN_URL() { return or('GLUETUN_URL', 'http://gluetun:8000') },
   get PLEX_URL() { return or('PLEX_URL', 'http://plex:32400') },
+  /** The Plex server owner's token. Without it Arrmy cannot see what Plex shows. */
+  get PLEX_TOKEN() { return opt('PLEX_TOKEN') },
   get ABS_URL() { return or('ABS_URL', 'http://audiobookshelf:80') },
 }

@@ -53,10 +53,12 @@ services:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       OPENSUBTITLES_USERNAME: ${OPENSUBTITLES_USERNAME:-}
       OPENSUBTITLES_PASSWORD: ${OPENSUBTITLES_PASSWORD:-}
+      PLEX_TOKEN: ${PLEX_TOKEN:-}
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       DISCORD_PUBLIC_KEY: ${DISCORD_PUBLIC_KEY:-}
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       DISCORD_ADMIN_ID: ${DISCORD_ADMIN_ID:-}
+      DOCTARR_TOKEN: ${DOCTARR_TOKEN:-}
     volumes:
       - ${CONFIG_DIR:?}/arrmy:/config
       - ${DATA_DIR:?}:/data
@@ -202,7 +204,70 @@ services:
     ports:
       - ${ABS_PORT:-13378}:80
 
-  # The Doctarr's services go here.
+  # Investigates Problems with Claude Code, which can run only `get` and `fix` (scripts/doctarr). Publishes nothing and
+  # is called by nobody: it asks Arrmy for work. It gets the settings folders below and nothing else of the box; Plex's
+  # and Audiobookshelf's are left out on purpose.
+  doctarr:
+    image: ghcr.io/craftyplayz/arrmy:rebuild
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    command: [node, scripts/doctarr/server.mjs]
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      DOCTARR_TOKEN: ${DOCTARR_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      DOCKER_HOST: tcp://docker-proxy:2375
+      RADARR_API_KEY: ${RADARR_API_KEY}
+      SONARR_API_KEY: ${SONARR_API_KEY}
+      PROWLARR_API_KEY: ${PROWLARR_API_KEY}
+      BAZARR_API_KEY: ${BAZARR_API_KEY}
+      SABNZBD_API_KEY: ${SABNZBD_API_KEY}
+      GLUETUN_API_KEY: ${GLUETUN_API_KEY}
+      QBIT_PASSWORD: ${QBIT_PASSWORD}
+    volumes:
+      - ${CONFIG_DIR:?}/radarr:/stack/radarr
+      - ${CONFIG_DIR:?}/sonarr:/stack/sonarr
+      - ${CONFIG_DIR:?}/prowlarr:/stack/prowlarr
+      - ${CONFIG_DIR:?}/qbittorrent:/stack/qbittorrent
+      - ${CONFIG_DIR:?}/bazarr:/stack/bazarr
+      - ${CONFIG_DIR:?}/sabnzbd:/stack/sabnzbd
+      - ${CONFIG_DIR:?}/gluetun:/stack/gluetun
+      - ${BACKUP_DIR:?}:/backups:ro
+      - doctarr-state:/state # its conversations, and which image to roll back to
+    networks: [default, docker-control]
+    depends_on:
+      <<: *after-init
+      docker-proxy:
+        condition: service_started
+
+  # The Docker socket is root on the box. Only the Doctarr reaches this proxy, and only these calls pass, on these
+  # containers: not the Doctarr, not this proxy, nothing outside the stack. Patterns are anchored by the proxy.
+  # Creating a container cannot be limited to a name here; scripts/doctarr/docker.mjs builds that call from the container's
+  # own settings, and -allowbindmountfrom keeps any created container out of the rest of the box's files.
+  docker-proxy:
+    image: ghcr.io/wollomatic/socket-proxy:1.14.0
+    restart: unless-stopped
+    user: "0:0" # the socket's owner; without any capability it can do nothing else with that
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    mem_limit: 64M
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=doctarr
+      - -allowbindmountfrom=${CONFIG_DIR:?},${DATA_DIR:?},${BACKUP_DIR:?}
+      - -allowGET=/containers/json
+      - -allowGET=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1(-old)?/json
+      - -allowGET=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1/logs
+      - -allowPOST=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1(-old)?/(start|stop|restart|rename)
+      - -allowPOST=/containers/create
+      - -allowDELETE=/containers/arrmy-(arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|bazarr|sabnzbd|plex|audiobookshelf|backup|cloudflared)-1(-old)?
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker-control]
 
   # Copies every app's settings at start and nightly at 04:00 (UTC), keeping BACKUP_KEEP_DAYS days.
   # Plex's cache, artwork and logs are skipped: large, and Plex re-downloads them.
@@ -245,3 +310,11 @@ services:
       <<: *after-init
       arrmy:
         condition: service_started
+
+networks:
+  # between the Doctarr and docker-proxy only, with no way out
+  docker-control:
+    internal: true
+
+volumes:
+  doctarr-state:

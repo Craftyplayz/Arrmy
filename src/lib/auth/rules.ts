@@ -97,7 +97,7 @@ export function httpsUrl(headers: Pick<Headers, 'get'>, pathAndQuery: string): s
 
 /** Paths open without signing in. The /api ones check a token or signature themselves. */
 export const isPublicPath = (path: string) =>
-  /^\/(sign-in|api\/health|api\/discord|api\/hooks|api\/device|_next)(\/|$)/.test(path) || /^\/[^/]+\.[a-z0-9]+$/i.test(path)
+  /^\/(sign-in|api\/health|api\/discord|api\/hooks|api\/device|api\/doctarr|_next)(\/|$)/.test(path) || /^\/[^/]+\.[a-z0-9]+$/i.test(path)
 
 /**
  * Whether a state-changing request came from our own pages. SameSite=Lax is not enough: the other apps on the same
