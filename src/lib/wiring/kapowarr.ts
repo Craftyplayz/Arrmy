@@ -16,6 +16,10 @@ const SETTINGS = {
   file_naming_vai: '{series_name} ({year}) Volume {issue_number}',
   convert: true,
   format_preference: ['cbz'],
+  // through the VPN's proxy: GetComics and its file hosts never see the home address
+  proxy_type: 'http',
+  proxy_host: 'gluetun',
+  proxy_port: 8888,
 }
 // Kapowarr insists on all of them, in order of preference. The torrent one goes unused: it has no torrent client.
 const SERVICES = ['Mega', 'MediaFire', 'WeTransfer', 'Pixeldrain', 'GetComics', 'GetComics (torrent)']
