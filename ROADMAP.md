@@ -61,7 +61,21 @@ Stage 4 so far, seen on the server on 2026-12-31:
 - Audiobooks reorganised into `Author/Title` and `Author/Series/Title`: 89 of 104 moved, each the same Audiobookshelf item afterwards, every user's progress, bookmarks and sessions unchanged. Left alone: Dune and its five sequels (Audiobookshelf made a second Dune entry when its folder was renamed away and back; the first is now marked missing and keeps its progress row), two copies each of the three Hunger Games books, three His Dark Materials files. The old-path to new-path list is kept outside the repository.
 - Podcast Requests: Audiobookshelf is subscribed to the podcast, fetches the newest 3 episodes and every new one after; seen on the server with one test podcast (one new podcast in Audiobookshelf, nothing else changed).
 - Editions: built and deployed, not yet seen end to end (AudioBook Bay was down).
-- Not yet: an audiobook arriving in Audiobookshelf through a Request (the first copy was dead, the second is slow), a quick swap of a dead book download (LazyLibrarian takes about two hours), reorganising the existing ebooks.
+- Later the same day: the last 15 audiobooks were moved too (104 of 104; the stale Dune entry removed, two Hunger Games recordings kept apart as `Title` and `Title {Tatiana Maslany}`), an audiobook arrived in Audiobookshelf through a Request, and the Admin had the "Books" library taken out of Audiobookshelf (ebooks are read in Kavita).
+- Not yet: Editions end to end (AudioBook Bay's own search answers "Not Found" to every query), a quick swap of a dead book download (LazyLibrarian takes about two hours), reorganising the existing ebooks.
+
+Stage 5, seen on the server on 2026-12-31:
+
+- Lidarr runs, wired like Radarr and Sonarr: lossless first, albums and EPs, nothing monitored until requested, files as `media/music/Artist/Album (Year)/`.
+- A music Request (one chosen album) was found, downloaded and filed as 10 FLAC tracks, Available 3 min 29 s after the click. Remove deleted its tracks, its torrent and the artist's entry in Lidarr, and nothing else.
+- Not yet: music in Plex (the Admin makes a Music library on `media/music`), a magnet or upload box for music, the Doctarr asking to delete a music torrent.
+
+Stage 6 so far, seen on the server on 2026-12-31:
+
+- Kapowarr and Mangarr (KiranTheRam/mangarr) are both maintained. Comics wait for a ComicVine API key from the Admin.
+- Mangarr runs inside the VPN's network, because it ignores proxy settings. Other containers have no names in there, so it reaches qBittorrent at its own address and searches Nyaa itself, without Prowlarr.
+- A manga Request added the series, its first chapters were filed as `media/comics/manga/Series/Series - Ch. 0154.cbz`, and Kavita's Manga library showed the series by itself. Remove leaves the files.
+- Weak point: through the VPN several manga sites answer 403 and Nyaa answers 429, so only 4 of 244 chapters of the test series arrived. Ways on: give Mangarr Prowlarr's address by IP, or add Suwayomi as a source.
 
 Where each kind of media is kept, decided by the Admin on 2026-12-31:
 
