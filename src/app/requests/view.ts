@@ -71,7 +71,7 @@ export const STUCK_FOR_REQUESTER = 'This Request is Stuck. Please notify the Adm
 
 /** What anyone signed in may see of a Request. Built field by field, so nothing new can slip through. Why it is Stuck is the Admin's alone. */
 export const safeRequest = (r: RequestRow): RequestRow => ({
-  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, author: r.author, narrator: r.narrator, books: r.books, albums: r.albums, status: r.status, percent: r.percent,
+  id: r.id, mediaType: r.mediaType, title: r.title, year: r.year, poster: r.poster, seasons: r.seasons, follows: r.follows, author: r.author, narrator: r.narrator, books: r.books, albums: r.albums, status: r.status, percent: r.percent,
   chapters: r.chapters, requestedBy: r.requestedBy, requestedAt: r.requestedAt, availableAt: r.availableAt, stuckReason: r.stuckReason && STUCK_FOR_REQUESTER, waiting: r.waiting,
 })
 

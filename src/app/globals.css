@@ -450,11 +450,11 @@ td.wrap { min-width: 160px; }
 .menu-h p { margin-top: 2px; color: var(--soft); }
 .picks { list-style: none; border: 1px solid #2b2b30; border-radius: var(--r-sm); overflow: hidden; }
 .picks li + li { border-top: 1px solid #2b2b30; }
-.picks li:first-child { background: var(--raise); }
+.picks .every { background: var(--raise); }
 .picks label, .picks p { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; min-height: 56px; padding: 8px 14px; cursor: pointer; }
 .picks p { cursor: default; padding-left: 72px; }
 .picks span { color: var(--soft); font-size: 14.5px; }
-.picks li:not(:first-child) span { margin-left: auto; }
+.picks li:not(.every) span { margin-left: auto; }
 .menu .go { width: 100%; margin-top: 18px; }
 input.switch { appearance: none; flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; background: #4a4a51; cursor: pointer; transition: background .15s; }
 input.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }

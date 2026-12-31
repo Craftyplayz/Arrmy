@@ -46,9 +46,10 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         <LiveStatus initial={requestFor(admin)(request)} steps={steps.map(({ kind, startedAt }) => ({ kind, startedAt }))} />
       </TitleHead>
 
+      {request.follows && <p className="note">New seasons are added by themselves, once their first episode has aired.</p>}
       {request.mediaType === 'tv' && (found
         ? seasonChoices(found.seasons!, request.seasons).open.length > 0
-          && <RequestForm mediaType="tv" id={externalId} title={request.title} seasons={found.seasons} requested={request.seasons} />
+          && <RequestForm mediaType="tv" id={externalId} title={request.title} seasons={found.seasons} requested={request.seasons} follows={request.follows} />
         : <p className="note">The seasons cannot be listed right now. Try again in a few minutes.</p>)}
 
       {music && (

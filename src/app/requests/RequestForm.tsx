@@ -96,7 +96,9 @@ export function AlbumForm({ id, name, albums, requested, asked }: {
 }
 
 /** A movie's or book's Request button, or a show's seasons: all of them for a new Request, the rest for one that exists. */
-export function RequestForm({ mediaType, id, title, seasons, requested, term }: {
+export function RequestForm({ mediaType, id, title, seasons, requested, term, follows }: {
+  /** Of a show with a Request: new seasons are added to it by themselves. */
+  follows?: boolean
   mediaType: MediaType; id: number; title: string; seasons: number[] | null; requested: number[] | null
   /** Of a podcast or manga: the search that found it, to look it up again. */
   term?: string
@@ -110,7 +112,7 @@ export function RequestForm({ mediaType, id, title, seasons, requested, term }: 
         <ActionForm button="btn go" action={requestAction} submit={requested ? 'Add seasons' : 'Request'}>
           <input type="hidden" name="mediaType" value={mediaType} />
           <input type="hidden" name="id" value={id} />
-          <Seasons open={choices.open} requested={choices.requested} all={!requested} />
+          <Seasons open={choices.open} requested={choices.requested} all={!requested} follows={follows} />
         </ActionForm>
       </SeasonsMenu>
     </div>
