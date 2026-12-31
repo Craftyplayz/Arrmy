@@ -24,7 +24,7 @@ export default async function AccountPage() {
               <p className="in">Linked {at(device.created_at)}. {device.seen_at ? <>Last sync {at(device.seen_at)}.</> : 'It has not synced yet.'}</p>
               <ActionForm action={sendAction} submit={on ? 'Turn off' : 'Turn on'}>
                 <h3>Send my Requests to this device: {on ? 'on' : 'off'}</h3>
-                <p className="in">Ebooks and manga you requested, once they are Available.</p>
+                <p className="in">Ebooks, comics and manga you requested, once they are Available.</p>
                 {!!skipped && <p className="in">{skipped} of your ebooks {skipped === 1 ? 'has' : 'have'} no EPUB file and {skipped === 1 ? 'is' : 'are'} not sent.</p>}
                 <input type="hidden" name="on" value={on ? 'no' : 'yes'} />
               </ActionForm>
@@ -36,7 +36,7 @@ export default async function AccountPage() {
           )}
           <section aria-labelledby="link">
             <h2 id="link">Link a device</h2>
-            <p className="in">A Kindle with KOReader and the Arrmy plugin can fetch the ebooks and manga you request.{device && ` Linking another one replaces ${device.name}.`}</p>
+            <p className="in">A Kindle with KOReader and the Arrmy plugin can fetch the ebooks, comics and manga you request.{device && ` Linking another one replaces ${device.name}.`}</p>
             <ActionForm action={codeAction} submit="Show a code" />
           </section>
         </div>
