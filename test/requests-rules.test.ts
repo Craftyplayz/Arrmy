@@ -24,6 +24,8 @@ test('search results of every source as one list: the closest title first, then 
   const music = [{ title: 'Avengers' }]
   assert.deepEqual(ranked('avengers', [movies, books, music]).map((t) => t.title), ['Avengers', 'The Avengers', 'Avengers: Doomsday', 'Avengers: Endgame', 'Avenging angel', 'Carrie'])
   assert.deepEqual(ranked('king steph', [movies, books])[0], books[1])
+  // a well-known title passes a closer one nobody knows
+  assert.deepEqual(ranked('avengers', [[{ title: 'The Avengers', popularity: 2 }, { title: 'Avengers: Endgame', popularity: 300 }]])[0]!.title, 'Avengers: Endgame')
   // nothing typed is in any title: the sources in turn, as each gave them
   assert.deepEqual(ranked('lotr', [movies, books]).map((t) => t.title), ['Avengers: Doomsday', 'Avenging angel', 'The Avengers', 'Carrie', 'Avengers: Endgame'])
 })

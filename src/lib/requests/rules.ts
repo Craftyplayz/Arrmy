@@ -10,15 +10,16 @@ export type Scope = 'title' | 'series' | 'author'
 export type RequestStatus = 'requested' | 'downloading' | 'available'
 
 /**
- * Search results of every source as one list, the likeliest first: how much of the title was typed, less 0.03 for each place down its source's own list.
- * A match by the author's name alone counts as 0.3. What holds not every typed word comes last, the sources in turn. lists: one per source, the likelier source first.
+ * Search results of every source as one list, the likeliest first: how much of the title was typed, less 0.03 for each place down its source's own list,
+ * plus up to 1 for TMDB's popularity, which is long-tailed: 3 counts 0.24, 30 counts 0.6, 300 and over counts 1.
+ * A match by the author's name alone counts as 0.3. What holds not every typed word comes last. lists: one per source, the likelier source first.
  */
-export function ranked<T extends { title: string; author?: string | null }>(term: string, lists: T[][]): T[] {
+export function ranked<T extends { title: string; author?: string | null; popularity?: number }>(term: string, lists: T[][]): T[] {
   const typed = plain(term)
   const holds = (text: string) => typed.split(' ').every((w) => ` ${words(text)}`.includes(` ${w}`))
   const score = (t: T, place: number) => {
     const close = holds(t.title) ? Math.min(1, typed.length / plain(t.title).length) : holds(`${t.title} ${t.author ?? ''}`) ? 0.3 : null
-    return close === null ? -1 - place : close - 0.03 * place
+    return (close ?? -10) - 0.03 * place + Math.min(1, Math.log10(1 + (t.popularity ?? 0)) / 2.5)
   }
   const all = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, place) => lists.flatMap((l) => (l[place] ? [{ t: l[place], score: score(l[place], place) }] : []))).flat()
   return all.sort((a, b) => b.score - a.score).map((x) => x.t)

@@ -54,6 +54,10 @@ async function items(of: Kind, results: any[] = []): Promise<Item[]> {
 export const trending = async (type: Kind) => items(type, (await get(`/trending/${type}/week`)).results)
 export const upcoming = async (type: Kind) => items(type, (await get(type === 'movie' ? '/movie/upcoming' : '/tv/on_the_air')).results)
 
+/** TMDB's popularity of the shows a search finds, by TMDB id: Sonarr's lookup gives none, Radarr's does. */
+export const tvPopularity = async (term: string): Promise<Map<number, number>> =>
+  new Map(((await get('/search/tv', { query: term })).results ?? []).map((x: any) => [x.id, x.popularity]))
+
 export const genres = async (type: Kind): Promise<{ id: number; name: string }[]> => (await get(`/genre/${type}/list`)).genres
 
 /** Undefined for a genre TMDB does not list. */

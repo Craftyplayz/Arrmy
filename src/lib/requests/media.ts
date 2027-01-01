@@ -32,6 +32,8 @@ export type Title = {
   tmdbId: number | null; tvdbId: number | null; seasons: number[] | null
   /** Of a book: OpenLibrary's number. Of a podcast iTunes', of a manga MangaUpdates', of a comic ComicVine's. */
   workId?: number; author?: string | null
+  /** Of a movie or show in a search: TMDB's popularity, when known. */
+  popularity?: number
   /** Of music: the artist's MusicBrainz id, and the album's when the result is one album. */
   mbid?: string; albumMbid?: string
   // for the title page; each is missing when the app does not give it
@@ -41,7 +43,7 @@ export type Title = {
 const toTitle = (mediaType: MediaType, x: any): Title => ({
   mediaType, title: x.title, year: x.year || null, overview: x.overview ?? '',
   poster: x.remotePoster ?? x.images?.find((i: any) => i.coverType === 'poster')?.remoteUrl ?? null,
-  tmdbId: x.tmdbId || null, tvdbId: x.tvdbId || null,
+  tmdbId: x.tmdbId || null, tvdbId: x.tvdbId || null, popularity: typeof x.popularity === 'number' ? x.popularity : undefined,
   backdrop: x.images?.find((i: any) => i.coverType === 'fanart')?.remoteUrl ?? null,
   rating: (mediaType === 'movie' ? x.ratings?.tmdb?.value : x.ratings?.value) || null, runtime: x.runtime || null,
   genres: Array.isArray(x.genres) ? x.genres.slice(0, 3) : [],

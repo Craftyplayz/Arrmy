@@ -25,6 +25,7 @@ import { hasHistory } from './history.ts'
 import { checkSoon, grab, ready, remove, searchFor } from './loop.ts'
 import { findManga, mangaOf, removeSeries, searchManga } from './manga.ts'
 import { isMangaId, type MangaInfo } from './mangarules.ts'
+import { hasKey, tvPopularity } from '../tmdb.ts'
 import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, readQueue, readTorrents, type Title } from './media.ts'
 import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
@@ -80,6 +81,13 @@ const bookTitle = (mediaType: BookMedia, w: Pick<Work, 'workId' | 'title' | 'aut
   backdrop: null, rating: null, runtime: null, genres: [], trailer: null,
 })
 
+/** Shows with TMDB's popularity, matched by TMDB id. Without TMDB's answer they have none. */
+async function lookupShows(term: string): Promise<Title[]> {
+  const none = new Map<number, number>()
+  const [found, popular] = await Promise.all([lookup('tv', term), hasKey() ? tvPopularity(term).catch(() => none) : none])
+  return found.map((t) => ({ ...t, popularity: popular.get(t.tmdbId ?? 0) }))
+}
+
 /** Every Media Type's results as one list, the likeliest first. A source that is down only drops its own. */
 async function find(term: string, type: MediaType | 'all', all: MediaType[]): Promise<Title[]> {
   const text = term.trim().slice(0, 200)
@@ -87,11 +95,12 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
   const types = type === 'all' ? all : [type]
   // one question for audiobooks and ebooks: OpenLibrary's works are both
   const works = types.some(isBook) ? searchWorks(text).then(notSpinoffs) : Promise.resolve([])
-  const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, type === 'all' ? 10 : 30).map((w) => bookTitle(t, w)))
-    : t === 'podcast' ? findPodcasts(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(podcastTitle))
-    : t === 'manga' ? findManga(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(mangaTitle))
-    : t === 'comic' ? findComics(text).then((list) => list.slice(0, type === 'all' ? 10 : 30).map(comicTitle))
-    : t === 'music' ? findMusic(text).then((list) => list.slice(0, type === 'all' ? 10 : 30))
+  const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, 30).map((w) => bookTitle(t, w)))
+    : t === 'podcast' ? findPodcasts(text).then((list) => list.slice(0, 30).map(podcastTitle))
+    : t === 'manga' ? findManga(text).then((list) => list.slice(0, 30).map(mangaTitle))
+    : t === 'comic' ? findComics(text).then((list) => list.slice(0, 30).map(comicTitle))
+    : t === 'music' ? findMusic(text).then((list) => list.slice(0, 30))
+    : t === 'tv' ? lookupShows(text)
     : lookup(t, text)).catch((error) => {
     console.error(`[requests] ${(error as Error).message}`)
     return []
@@ -119,7 +128,7 @@ function withRequest(title: Title): SearchResult {
 }
 
 export const search = async (term: string, type: MediaType | 'all'): Promise<SearchResult[]> =>
-  (await find(term, type, ['movie', 'tv', 'audiobook', 'ebook', 'podcast', 'music', 'manga'])).map(withRequest) // comics on their own tab only: ComicVine counts every question
+  (await find(term, type, ['movie', 'tv'])).map(withRequest) // 'all' is the Movies & TV tab, the one a search opens on
 
 /** One title by its id in the app, for its own page. term: a podcast or manga is only found by searching again for what found it. */
 export async function titleFor(mediaType: MediaType, id: number, term = ''): Promise<SearchResult | undefined> {
