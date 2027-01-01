@@ -1,9 +1,9 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireAccount } from '../../../../lib/auth/session.ts'
 import { byGenre, byStudio, hasKey, tagged } from '../../../../lib/tmdb.ts'
 import { positiveId } from '../../../requests/view.ts'
 import { Cards, logged, NoKey, NotNow } from '../../Cards.tsx'
+import { Endless } from '../../Endless.tsx'
 
 export const metadata = { title: 'Discover · Arrmy' }
 
@@ -23,8 +23,7 @@ export default async function Genre({ params, searchParams }: {
       {!hasKey() ? <NoKey admin={account.role === 'admin'} /> : !found ? <NotNow /> : (
         <>
           {found.page > 1 && <p className="said">Page {found.page}</p>}
-          <ul className="grid"><Cards items={tagged(found.items)} eager={6} /></ul>
-          {found.more && <p className="note"><Link className="btn" href={`/discover/${type}/${genre}?page=${found.page + 1}`}>More</Link></p>}
+          <Endless key={found.page} type={type} genre={genre} page={found.page} more={found.more}><Cards items={tagged(found.items)} eager={6} /></Endless>
         </>
       )}
     </main>
