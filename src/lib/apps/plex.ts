@@ -51,6 +51,7 @@ export async function plexScan(type: Kind): Promise<void> {
 // plex.tv, as the server owner. Not documented: these are the calls python-plexapi's createExistingUser makes.
 const plexTv = (path: string, init: RequestInit = {}) => http('plex.tv', env.PLEXTV_URL + path, {
   ...init,
+  redirect: 'error', // these answer directly; a redirect would carry the owner's token to another site
   headers: { 'X-Plex-Token': env.PLEX_TOKEN ?? '', 'X-Plex-Client-Identifier': 'arrmy', 'X-Plex-Product': 'Arrmy', ...init.headers },
 })
 
@@ -60,7 +61,10 @@ export async function inviteToPlexHome(email: string): Promise<void> {
   const identity = await body<any>(await http('plex', `${env.PLEX_URL}/identity`, { headers: { Accept: 'application/json' } }))
   const server = identity?.MediaContainer?.machineIdentifier
   if (!server) throw new Error('Plex did not say which server it is.')
-  await plexTv(`/api/home/users?invitedEmail=${encodeURIComponent(email)}`, { method: 'POST' })
+  const message = (error: unknown) => error instanceof Error ? error.message : String(error)
+  // a retry after a failed share meets an email already invited, which plex.tv may refuse: the share is still tried
+  let homeFailed: string | undefined
+  await plexTv(`/api/home/users?invitedEmail=${encodeURIComponent(email)}`, { method: 'POST' }).catch((error) => { homeFailed = message(error) })
   try {
     // plex.tv answers this one in XML only; its library ids are not the server's section keys
     const xml = await (await plexTv(`/api/servers/${encodeURIComponent(server)}`)).text()
@@ -76,6 +80,7 @@ export async function inviteToPlexHome(email: string): Promise<void> {
       }),
     })
   } catch (error) {
-    throw new Error(`the Plex Home invite went, but the libraries were not shared: ${error instanceof Error ? error.message : error}`)
+    throw new Error(homeFailed ? `the Plex Home invite failed: ${homeFailed}`
+      : `the Plex Home invite went, but the libraries were not shared: ${message(error)}`)
   }
 }

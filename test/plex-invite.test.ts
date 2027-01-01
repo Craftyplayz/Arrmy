@@ -68,6 +68,20 @@ test('a share that fails after the invite says so, is kept for the Admin page, a
   assert.equal(plexInviteSays(account.id), 'invite sent to sam@example.com; they accept it on plex.tv')
 })
 
+test('a retry still shares the libraries when plex.tv refuses the repeated Home invite', async () => {
+  const account = await sam()
+  failing = 'invitedEmail'
+  assert.equal(await invitePlex('Boss', account, 'sam@example.com'), 'Plex: invite sent to sam@example.com.')
+  assert.ok(calls.some((c) => c.path === 'POST /api/servers/machine-1/shared_servers'))
+})
+
+test('a Home invite and a share that both fail report the Home invite, and the audit log keeps no reason', async () => {
+  const account = await sam()
+  failing = '/api/'
+  assert.match(await invitePlex('Boss', account, 'sam@example.com'), /^Plex: failed: the Plex Home invite failed: plex\.tv POST \/api\/home\/users: 400/)
+  assert.deepEqual(JSON.parse(auditLog()[0].detail!), { username: 'sam', failed: true })
+})
+
 test('without PLEX_TOKEN nothing is sent', async () => {
   const account = await sam()
   process.env.PLEX_TOKEN = ''

@@ -19,7 +19,8 @@ export async function invitePlex(actor: string, account: { id: number; username:
   // SELECT: writes nothing when the account was deleted meanwhile
   db().prepare(`INSERT INTO plex_invites SELECT id, ?, ? FROM accounts WHERE id = ?
     ON CONFLICT DO UPDATE SET email = excluded.email, reason = excluded.reason`).run(email, reason, account.id)
-  audit(actor, 'Plex invite', { username: account.username, ...(reason ? { reason } : { sent: true }) })
+  // not the reason: plex.tv can quote the email, and the audit log outlives the account
+  audit(actor, 'Plex invite', { username: account.username, ...(reason ? { failed: true } : { sent: true }) })
   return reason ? `Plex: failed: ${reason}` : `Plex: invite sent to ${email}.`
 }
 

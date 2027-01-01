@@ -58,7 +58,7 @@ export const env = {
   get FILER_URL() { return or('FILER_URL', 'http://filer:7999') },
   get PLEX_URL() { return or('PLEX_URL', 'http://plex:32400') },
   /** The Plex server owner's token. Without it Arrmy cannot see what Plex shows. */
-  get PLEX_TOKEN() { return opt('PLEX_TOKEN') },
+  get PLEX_TOKEN() { return opt('PLEX_TOKEN')?.trim() || undefined },
   get PLEXTV_URL() { return or('PLEXTV_URL', 'https://plex.tv') },
   get ABS_URL() { return or('ABS_URL', 'http://audiobookshelf:80') },
   /** An admin's API key. Without it Arrmy cannot tell which audiobooks exist, so none is downloaded. */
