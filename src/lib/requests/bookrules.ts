@@ -10,11 +10,14 @@ export const plain = (title: string) => words(title).replace(/^(the|an?) (?=.)/,
 function forms(title: string) {
   const bare = title.replace(/\(.*?\)|\[.*?\]/g, ' ')
   const [first = '', ...rest] = bare.split(/[:;]| [-–—] /)
-  return { whole: plain(bare) || plain(title), first: plain(first), rest: rest.map(plain), after: rest.join(' ') }
+  return { whole: plain(bare) || plain(title), first: plain(first), rest: rest.map(plain), parts: rest }
 }
 
 // What follows a title without making it another book: "A Novel", "Mistborn, Book 1", "Unabridged"
 const FILLER = /^\s*an? |\b(unabridged|book|volume|vol|series|saga|trilogy|novel|edition)\b|\d/i
+
+/** Each part after the title says nothing. "04: Up the Faraway Tree" names another book: the title before it was its series. */
+const onlyFiller = (parts: string[], name?: string) => parts.length > 0 && parts.every((p) => FILLER.test(p) || (!!name && words(p).split(' ').includes(name)))
 
 export const surname = (author: string | null) => (author ? words(author).split(' ').filter((w) => !/^(jr|sr|ii|iii)$/.test(w)).pop() : undefined)
 
@@ -25,15 +28,24 @@ export const surname = (author: string | null) => (author ? words(author).split(
 export function sameBook(have: Named, book: Named): boolean {
   const a = forms(have.title), b = forms(book.title), name = surname(book.author)
   if (!a.whole || !b.whole) return false
-  const extra = (after: string) => FILLER.test(after) || (!!name && words(after).split(' ').includes(name))
-  const title = a.whole === b.whole || a.rest.includes(b.whole) || (a.first === b.whole && extra(a.after)) || (b.first === a.whole && extra(b.after))
+  const title = a.whole === b.whole || a.rest.includes(b.whole) || (a.first === b.whole && onlyFiller(a.parts, name)) || (b.first === a.whole && onlyFiller(b.parts, name))
   return title && (!have.author || !name || words(have.author).split(' ').includes(name))
 }
 
 /** The titles a release or file of this book may go by. What follows the colon only goes when it says nothing: "Mistborn: The Final Empire" is not "Mistborn". */
 export function titlesOf({ title }: Named): string[] {
-  const { whole, first, after } = forms(title)
-  return [whole, ...(after && FILLER.test(after) ? [first] : [])].filter(Boolean)
+  const { whole, first, parts } = forms(title)
+  return [whole, ...(onlyFiller(parts) ? [first] : [])].filter(Boolean)
+}
+
+/**
+ * The book a release is named after, out of a Request's books: the longest of their titles in its name. LazyLibrarian matches
+ * loosely, and takes "Secret seven #15Fun for the Secret Seven" for The Secret Seven.
+ */
+export function namedIn<T extends Named>(release: string, books: T[]): T | undefined {
+  const name = ` ${words(release.replace(/(\d)(?=\p{L})/gu, '$1 '))} `
+  return books.map((book) => ({ book, title: plain(book.title) })).filter(({ title }) => title && name.includes(` ${title} `))
+    .sort((a, b) => b.title.length - a.title.length)[0]?.book
 }
 
 // --- OpenLibrary's lists

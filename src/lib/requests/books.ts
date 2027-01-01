@@ -2,7 +2,7 @@
 // asks it to search, follows what became of it, and watches for the book to show in Audiobookshelf or Kavita.
 // Nothing here deletes or moves a file or touches a torrent, and a book the library already has is never handed over:
 // LazyLibrarian overwrites a book of the same author and title. A book with a named narrator is not LazyLibrarian's: editions.ts.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { audiobooks, scanAudiobooks } from '../apps/audiobookshelf.ts'
 import { HttpError, redact } from '../apps/http.ts'
@@ -18,7 +18,7 @@ import { acceptedBooks, endManual, fileBook, manualStep, refusal, unmatchedAt } 
 import { safeName } from '../manual/rules.ts'
 import { clearUpload } from '../manual/uploads.ts'
 import { openProblem, resolveProblemsOf } from '../problems.ts'
-import { isOut, type Named, notMatched, sameBook } from './bookrules.ts'
+import { isOut, type Named, namedIn, notMatched, sameBook } from './bookrules.ts'
 import { isEditionOf } from './editionrules.ts'
 import { searchEdition } from './editions.ts'
 import {
@@ -69,13 +69,13 @@ function entryOf(books: LLBook[], b: BookRow): LLBook | undefined {
 const has = (entry: LLBook) => ['Open', 'Have'].includes(entry.status)
 
 /** A line of its history. Its NZBurl is left out: it can hold an indexer's key. */
-type Grab = { key: string; bookId: string; status: string; title: string; indexer: string; size: number; hash: string | null; reason: string }
+type Grab = { key: string; bookId: string; status: string; title: string; indexer: string; size: number; hash: string | null; reason: string; at: number }
 const readGrabs = async (type: BookMedia): Promise<Grab[]> =>
   (await lazylibrarian.getHistory()).filter((h) => h.AuxInfo === TYPE[type]).map((h) => {
     const title = String(h.NZBtitle ?? ''), indexer = String(h.NZBprov ?? '')
     const hash = /^(torrent|magnet|torznab)$/i.test(String(h.NZBmode)) && h.DownloadID ? String(h.DownloadID).toUpperCase() : null
     return {
-      key: hash ?? `${indexer}|${title}`, bookId: String(h.BookID), status: String(h.Status), title, indexer, hash,
+      key: hash ?? `${indexer}|${title}`, bookId: String(h.BookID), status: String(h.Status), title, indexer, hash, at: Date.parse(String(h.NZBdate)) || 0,
       size: Math.round((Number(h.NZBsize) || 0) * 1e6), reason: redact(String(h.DLResult || 'LazyLibrarian reports that it failed')).slice(0, 300),
     }
   })
@@ -177,10 +177,40 @@ function adopt(r: BookRequest, b: BookRow, grabs: Grab[]) {
   }
 }
 
+/**
+ * What LazyLibrarian filed last for a book, when its name says it is another book of the Request: its history names the file.
+ * Over once that file is replaced or gone, which its size tells.
+ * shortcut: only a filed file is followed, so an audiobook's folder is not; compare its tags when one is filed wrongly.
+ */
+async function wrongBook(r: BookRequest, b: BookRow, grabs: Grab[]): Promise<{ grab: Grab; other: BookRow; size: number } | undefined> {
+  const grab = grabs.filter((g) => ['Processed', 'Seeding'].includes(g.status)).sort((x, y) => y.at - x.at)[0]
+  const other = grab && namedIn(grab.title, booksOf(r.id))
+  if (!other || other.id === b.id) return
+  const file = await stat(/*turbopackIgnore: true*/ grab.reason).catch(() => null), size = file?.isFile() ? file.size : null
+  const seen = db().prepare("SELECT json_extract(detail, '$.size') AS size FROM problems WHERE kind = 'wrong-book' AND request_id = ? AND json_extract(detail, '$.release') = ? ORDER BY id LIMIT 1")
+    .get(r.id, grab.title) as { size: number } | undefined
+  return size !== null && (!seen || seen.size === size) ? { grab, other, size } : undefined
+}
+
 async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]): Promise<void> {
   const now = Date.now(), entry = entryOf(books, b), mine = grabs.filter((g) => g.bookId === entry?.id)
   adopt(r, b, mine)
   const live = downloadsFor(b).filter(isLive)
+  const wrong = entry && has(entry) && await wrongBook(r, b, mine)
+  if (wrong) {
+    const reason = `LazyLibrarian filed it as ${b.title}, but it is ${wrong.other.title}`
+    for (const d of live.filter((x) => x.guid === wrong.grab.key)) {
+      updateDownload(d.id, { state: 'dead', reason, ended_at: now })
+      endDownloadStep(d, now)
+      closeStep(r.id, 'import', {}, d.id)
+      logMoment(r.id, 'swap', `The wrong book was filed${of(r, b)}`, { release: d.title, indexer: d.indexer, reason })
+    }
+    // covered: not searched, and not Available by the file's name, while the wrong file is there
+    updateBook(b.id, { phase: 'covered' })
+    return problem(r, b, 'wrong-book', `${wrong.other.title} was filed as ${b.title}`, {
+      release: wrong.grab.title, indexer: wrong.grab.indexer, file: wrong.grab.reason, size: wrong.size, fix: 'Rename the file after the book it is, or replace it with the right one.',
+    })
+  }
   if (entry && has(entry)) {
     for (const d of live) {
       if (d.manual) {

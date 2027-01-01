@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { requestInput } from '../src/app/requests/view.ts'
-import { sameBook, wellKnown, type Work, worthAsking } from '../src/lib/requests/bookrules.ts'
+import { namedIn, sameBook, titlesOf, wellKnown, type Work, worthAsking } from '../src/lib/requests/bookrules.ts'
 
 test('the same book under another spelling, and other books of the same name', () => {
   const same = (have: string, title: string, author: string | null = 'Frank Herbert') => sameBook({ title: have, author }, { title, author: 'Frank Herbert' })
@@ -14,6 +14,21 @@ test('the same book under another spelling, and other books of the same name', (
   assert.ok(same('Dune', 'Dune', null))
   assert.ok(sameBook({ title: "Harry Potter and the Philosopher’s Stone", author: 'J.K. Rowling' }, { title: "Harry Potter and the Philosopher's Stone", author: 'J. K. Rowling' }))
   assert.ok(sameBook({ title: 'Mistborn: The Final Empire', author: 'Brandon Sanderson' }, { title: 'Final Empire', author: 'Brandon Sanderson' }))
+})
+
+test('a title before another book\'s title is its series, and a release is named after the longest title in it', () => {
+  const blyton = (title: string) => ({ title, author: 'Enid Blyton' })
+  assert.ok(!sameBook(blyton('The Magic Faraway Tree: 04: Up the Faraway Tree'), blyton('The magic Faraway Tree')))
+  assert.ok(sameBook(blyton('The Magic Faraway Tree: 04: Up the Faraway Tree'), blyton('Up the Faraway Tree')))
+  assert.ok(sameBook(blyton('The Magic Faraway Tree: Book 2: Enid Blyton'), blyton('The magic Faraway Tree')))
+  assert.deepEqual(titlesOf(blyton('The Magic Faraway Tree: 04: Up the Faraway Tree')), ['magic faraway tree 04 up the faraway tree'])
+  assert.deepEqual(titlesOf(blyton('Dune: A Novel')), ['dune a novel', 'dune'])
+
+  const seven = ['The Secret Seven', 'Secret Seven Adventure', 'Fun for the Secret Seven'].map(blyton)
+  assert.equal(namedIn('Enid Blyton Secret seven #15Fun for the Secret Seven.epub', seven), seven[2])
+  assert.equal(namedIn('Enid Blyton - The Secret Seven (Book 1) [epub]', seven), seven[0])
+  assert.equal(namedIn('Blyton, Enid - Secret Seven 02 - Secret Seven Adventure', seven), seven[1])
+  assert.equal(namedIn('Enid Blyton 15 books', seven), undefined)
 })
 
 test("an author's own books, without sets, parts, anthologies, doubles and mistakes", () => {

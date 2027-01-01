@@ -29,7 +29,8 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     imp_autoadd_bookonly: '1', // despite its name, this is what stops an .opf being written beside every book
     blocklist_timer: '60', // seconds a source is skipped after an error; the default is an hour
     // Kavita reads no mobi or azw3, so Preprocess turns them into epub before filing. epub comes first: one_format keeps it.
-    ebook_type: 'epub, pdf, azw3, mobi',
+    // No pdf: a device is only sent an epub, and a refused pdf leaves the search open for an epub or a free site's.
+    ebook_type: 'epub, azw3, mobi',
     // an ebook search with nothing in its category falls back to a search in every category, where an audio release
     // can match the title (a Pirate Bay "Tape Play"). A single word matches a whole word of the title, a phrase anywhere.
     reject_words: 'audiobook, audiobooks, audio, mp3, m4b, m4a, flac, aac, unabridged, abridged, narrated, read by, tape play, cassette, radio play, radio drama, audio drama, full cast, dramatised, dramatized',
@@ -49,7 +50,7 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     audiobook_dest_folder: '$Author/{$SerName/}$Title',
     audiobook_dest_file: '', // any value makes it rename the audio files in the book's folder after an import
     del_completed: '0',
-    one_format: '1', // of a download with epub, mobi and pdf files of one book: only the first kind in ebook_type (epub) is kept
+    one_format: '1', // of a download with epub and mobi files of one book: only the first kind in ebook_type (epub) is kept
   },
   Postprocess: { del_downloadfailed: '0' }, // LazyLibrarian spells this section with a small p
   TORRENT: { tor_downloader_qbittorrent: '1', keep_seeding: '1' },

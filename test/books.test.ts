@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -342,6 +342,27 @@ test('LazyLibrarian fails a download: another is searched, and a Problem opens w
   await bookSearches()
   assert.deepEqual(open(), ['out-of-releases'])
   assert.deepEqual(world.qbitPosts.filter((p) => p.includes('delete')), [])
+})
+
+test('a release named after another book of the Request, filed as this one, is a Problem until the file is replaced', async () => {
+  const { id } = await createRequest(mum, { mediaType: 'ebook', scope: 'author', id: 7 })
+  world.finds = [{ NZBtitle: 'Jane Austen Emma #2Persuasion.epub' }]
+  await bookSearches()
+  const file = join(dir, 'Emma.epub')
+  writeFileSync(file, 'PK persuasion')
+  world.books[0].Status = 'Open'
+  Object.assign(world.history[0], { Status: 'Processed', DLResult: file })
+  world.kavita = ['Emma']
+  await round()
+  await round()
+  assert.deepEqual(open(), ['wrong-book'])
+  assert.equal(listProblems()[0]!.summary, 'Persuasion was filed as Emma')
+  assert.notEqual(bookStates(id)[0]!.state, 'Available', 'though Kavita shows a file of its name')
+  assert.deepEqual(downloadsOf(id).map((d) => d.state), ['dead'])
+  writeFileSync(file, 'PK the real emma')
+  await round()
+  await round()
+  assert.deepEqual([open(), bookStates(id)[0]!.state], [[], 'Available'])
 })
 
 test('a dead book torrent is never removed by Arrmy; what LazyLibrarian leaves becomes a Problem', async () => {
