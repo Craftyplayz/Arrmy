@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin C, Rail - Arrmy</title>
+<link rel="stylesheet" href="../../src/app/globals.css">
+<link rel="stylesheet" href="panels.css">
+</head>
+<body data-page="admin" data-variant="c">
+<main id="content" tabindex="-1" class="compact">
+<div class="page">
+<h1>Admin</h1>
+<div class="railed">
+<nav class="rail" aria-label="Admin sections"><a href="#needs" aria-current="true">Needs you <b>2</b></a><a href="#accounts">Accounts <b>4</b></a><a href="#apps">Apps <b class="danger-word">1 down</b></a><a href="#disks">Disk space <b>65%</b></a><a href="#doctarr">Doctarr <b>3 of 10</b></a><a href="#logs">Logs</a></nav>
+<div>
+<section class="needs" id="needs" aria-labelledby="needs-h"><h2 id="needs-h">Needs you <span class="count">2</span></h2><p class="alert" role="alert" style="margin-bottom:12px">Few releases from LimeTorrents finish: 9 of 31. Consider switching it off in Prowlarr.</p><div data-part="cases"></div></section>
+<section id="accounts"><h2>Accounts</h2><div data-part="peopleCards"></div><div data-part="newRequester" style="margin-top:12px"></div></section>
+<section id="apps"><h2>Connected apps</h2><div class="split"><div data-part="apps"></div><div><div data-part="indexers"></div><p class="in" style="margin-top:14px">The Wiring: 12 steps done, 31 Dec 2026, 04:00.</p><p class="in" style="margin-top:10px"><a href="#">Open Grafana</a> &nbsp; <a href="#">Open Tautulli</a></p></div></div></section>
+<section id="disks"><h2>Disk space</h2><div style="max-width:560px" data-part="disks"></div><div data-part="couldGo" style="margin-top:10px"></div></section>
+<section id="doctarr"><h2>Doctarr</h2><p class="in">3 of 10 investigations used in the last 24 hours. Looking at Problem 42 now.</p><details><summary>8 runs</summary><p class="in">Run list, as today.</p></details><details><summary>20 resolved Problems</summary><p class="in">List, as today.</p></details></section>
+<section id="logs"><h2>Logs</h2><div data-part="audit"></div><details><summary>Settings changes: 5</summary><p class="in">Table, as today.</p></details></section>
+</div>
+</div>
+</div>
+</main>
+<script src="panels.js"></script>
+</body>
+</html>

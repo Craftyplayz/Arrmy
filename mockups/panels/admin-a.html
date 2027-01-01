@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin A, Tabs - Arrmy</title>
+<link rel="stylesheet" href="../../src/app/globals.css">
+<link rel="stylesheet" href="panels.css">
+</head>
+<body data-page="admin" data-variant="a">
+<main id="content" tabindex="-1" class="compact">
+<div class="page">
+<h1>Admin</h1>
+<nav class="chips tabs" aria-label="Admin sections"><a href="#needs">Needs you <b>2</b></a><a href="#accounts">Accounts <b>4</b></a><a href="#apps">Apps <b>1 down</b></a><a href="#storage">Storage</a><a href="#logs">Logs</a></nav>
+
+<div id="needs" data-tab>
+<section class="needs" aria-labelledby="needs-h"><h2 id="needs-h">Needs you <span class="count">2</span></h2><p class="alert" role="alert">Few releases from LimeTorrents finish: 9 of 31. Consider switching it off in Prowlarr.</p><div data-part="cases"></div></section>
+<section><h2>Being looked at</h2><p class="in">The Doctarr is looking at Problem 42 now: "Subtitles are out of step" on Andor. 3 of 10 investigations used in the last 24 hours.</p></section>
+</div>
+
+<div id="accounts" data-tab>
+<section><div class="sec-h"><h2>Accounts</h2></div><div data-part="peopleRows"></div></section>
+<div data-part="newRequester"></div>
+</div>
+
+<div id="apps" data-tab>
+<div class="split">
+<section><h2>Connected apps: 14 of 15 up</h2><div data-part="apps"></div></section>
+<div>
+<section><h2>Indexers</h2><div data-part="indexers"></div></section>
+<section style="margin-top:28px"><h2>The Wiring</h2><p class="in">12 steps done, 31 Dec 2026, 04:00.</p><p class="in" style="margin-top:10px"><a href="#">Open Grafana</a> for graphs and every container's logs. <a href="#">Open Tautulli</a> for who watched what in Plex.</p></section>
+</div>
+</div>
+</div>
+
+<div id="storage" data-tab>
+<section style="max-width:560px"><h2 style="margin-bottom:12px">Disk space</h2><div data-part="disks"></div></section>
+<section><h2>Could go</h2><div data-part="couldGo"></div></section>
+<p class="in"><a href="#">Audiobooks missing a cover or chapters</a></p>
+</div>
+
+<div id="logs" data-tab>
+<section><h2>Audit log</h2><p class="in" style="margin-bottom:8px">The newest 100 sign-ins and actions.</p><div data-part="audit"></div></section>
+<section><h2>Doctarr runs</h2><details><summary>8 runs</summary><p class="in">Run list, as today.</p></details></section>
+<section><h2>Settings changes</h2><details><summary>5 changes in the connected apps</summary><p class="in">Table, as today.</p></details></section>
+<section><h2>Resolved Problems</h2><details><summary>20 resolved</summary><p class="in">List, as today.</p></details></section>
+</div>
+</div>
+</main>
+<script src="panels.js"></script>
+</body>
+</html>

@@ -35,6 +35,8 @@ const APPS: Record<string, { name: string; host?: [string, string?] }> = {
 }
 
 const AUDIT_SHOWN = 100
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+const used = (disk: { free: number; total: number }) => Math.round((1 - disk.free / disk.total) * 100)
 
 export default async function Admin() {
   await requireAdmin()
@@ -45,16 +47,39 @@ export default async function Admin() {
   const open = problems.filter((p) => p.status !== 'resolved'), resolved = problems.filter((p) => p.status === 'resolved').slice(0, 20)
   const wiring = wiringStatus(), budget = doctarrBudget(), runs = doctarrRuns()
   const needsAdmin = open.filter((p) => p.status === 'needs-admin'), watched = open.filter((p) => p.status !== 'needs-admin')
-  const down = apps.filter((a) => !a.up).length, wiringFailed = wiring.filter((step) => !step.ok).length
+  const down = apps.filter((a) => !a.up), wiringFailed = wiring.filter((step) => !step.ok).length
   const needs = needsAdmin.length + requests.length
+  const media = disks.find((d) => d.name === 'data')
   return (
     <main id="content" tabIndex={-1} className="compact">
       <div className="page">
         <h1>Admin</h1>
-        <div className="cols">
-          <div className="main-col">
-            <section className="needs" aria-labelledby="needs">
-              <h2 id="needs">Needs you {needs > 0 && <span className="count">{needs}</span>}</h2>
+        {/* the four figures the Admin looks for first; each leads to its part of the page */}
+        <div className="stats">
+          <a className="stat" href="#needs">
+            <b>{needs}</b>{needs === 1 ? 'Needs you' : 'Need you'}
+            <small>{needs ? [needsAdmin.length && count(needsAdmin.length, 'Problem'), requests.length && count(requests.length, 'Stuck Request')].filter(Boolean).join(', ') : 'Nothing needs you'}</small>
+          </a>
+          <a className="stat" href="#apps">
+            <b>{apps.length - down.length} <i>of {apps.length}</i></b>Apps up
+            {down.length > 0 && <small className="bad">{down.map((a) => APPS[a.app]?.name ?? a.app).join(', ')} down</small>}
+          </a>
+          {media && (
+            <a className="stat" href="#disks">
+              <b>{used(media)} <i>%</i></b>Media disk used
+              <progress max={100} value={used(media)} aria-label="Media disk used" />
+            </a>
+          )}
+          <a className="stat" href="#doctarr">
+            <b>{budget.today} <i>of {budget.dailyLimit}</i></b>Doctarr investigations in 24 hours
+            <small>{budget.running === null ? 'Nothing is being looked at' : `Looking at Problem ${budget.running} now`}</small>
+          </a>
+        </div>
+
+        <div className="dash">
+          <div>
+            <section className="needs" id="needs" aria-labelledby="needs-h">
+              <h2 id="needs-h">Needs you {needs > 0 && <span className="count">{needs}</span>}</h2>
               {[...notices, ...disks.filter((d) => d.soon).map((d) => d.says), ...indexers.filter((i) => i.poor).map((i) => `Few releases from ${i.indexer} finish: ${i.finished} of ${i.grabbed}. Consider switching it off in Prowlarr.`)].map((notice) => <p key={notice} className="alert" role="alert">{notice}</p>)}
               <Cases problems={needsAdmin} />
               {requests.map(({ request, reason }) => (
@@ -78,60 +103,25 @@ export default async function Admin() {
               </section>
             )}
 
-            {couldGo.length > 0 && (
-              <section aria-labelledby="could-go">
-                <h2 id="could-go">Could go</h2>
-                <details>
-                  <summary>{couldGo.length} {couldGo.length === 1 ? 'title' : 'titles'} not played for 6 months, using {size(couldGo.reduce((sum, t) => sum + t.bytes, 0))}</summary>
-                  <ul className="lines">
-                    {couldGo.map((t) => (
-                      <li key={t.id}>
-                        <b><Link href={`/requests/${t.id}`}>{t.title}{t.year ? ` (${t.year})` : ''}</Link></b> {size(t.bytes)}, {t.lastWatched ? <>last played <time dateTime={new Date(t.lastWatched).toISOString()}>{when(new Date(t.lastWatched).toISOString())}</time></> : 'never played'}
-                        <Remove id={t.id} title={t.title} mediaType={t.mediaType} />
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              </section>
-            )}
-
-            <section aria-labelledby="doctarr">
-              <h2 id="doctarr">Doctarr runs</h2>
-              <p className="in">
-                {budget.today} of {budget.dailyLimit} investigations used in the last 24 hours.
-                {budget.running === null ? ' Nothing is being looked at.' : ` Looking at Problem ${budget.running} now.`}
-              </p>
-              {runs.length > 0 && <details><summary>{runs.length} {runs.length === 1 ? 'run' : 'runs'}</summary><Runs runs={runs} /></details>}
-            </section>
-
-            {resolved.length > 0 && (
-              <section aria-labelledby="resolved">
-                <h2 id="resolved">Resolved Problems</h2>
-                <details><summary>{resolved.length} resolved</summary><Resolved problems={resolved} /></details>
-              </section>
-            )}
+            <AccountsPanel />
           </div>
 
-          <div className="side">
-            <section aria-labelledby="apps">
-              <h2 id="apps">Connected apps</h2>
-              <details open={down > 0}>
-                <summary>{apps.length - down} of {apps.length} up</summary>
-                <ul className="apps">
-                  {apps.map(({ app, up, version, error }) => {
-                    const { name, host } = APPS[app] ?? { name: app }
-                    const url = host && publicUrl(...host)
-                    return (
-                      <li key={app} className={up ? undefined : 'down'}>
-                        {url ? <a href={url}>{name}</a> : <span className="n">{name}</span>}
-                        <span className="v">{version}</span>
-                        <span>{up ? 'Up' : 'Down'}</span>
-                        {!up && <span className="why">{error}</span>}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </details>
+          <div>
+            <section className="panel" id="apps" aria-labelledby="apps-h">
+              <h2 id="apps-h">Connected apps</h2>
+              <ul className="dots">
+                {/* an app that is down comes first, on a line of its own with its error */}
+                {[...down, ...apps.filter((a) => a.up)].map(({ app, up, version, error }) => {
+                  const { name, host } = APPS[app] ?? { name: app }
+                  const url = host && publicUrl(...host)
+                  return (
+                    <li key={app} className={up ? undefined : 'down'}>
+                      {url ? <a href={url}>{name}</a> : <b>{name}</b>}
+                      {up ? <span className="v">{version}</span> : <>Down<span className="why">{error}</span></>}
+                    </li>
+                  )
+                })}
+              </ul>
               {publicUrl('grafana') && (
                 <p className="in"><a href={publicUrl('grafana')!}>Open Grafana</a> for graphs and every container's logs. <a href={publicUrl('tautulli')!}>Open Tautulli</a> for who watched what in Plex.</p>
               )}
@@ -160,39 +150,68 @@ export default async function Admin() {
               ) : <p className="muted">The Wiring has not run yet.</p>}
             </section>
 
-            {disks.length > 0 && (
-              <section aria-labelledby="disks">
-                <h2 id="disks">Disk space</h2>
-                {disks.map((d) => <p key={d.name} className="in">{d.says}</p>)}
+            {(disks.length > 0 || couldGo.length > 0) && (
+              <section className="panel" id="disks" aria-labelledby="disks-h">
+                <h2 id="disks-h">Disk space</h2>
+                {disks.map((d) => (
+                  <div key={d.name} className="disk">
+                    <progress max={100} value={used(d)} aria-label={`${d.name === 'data' ? 'Media' : 'Settings'} disk used`} />
+                    <p className="in">{d.says}</p>
+                  </div>
+                ))}
+                {couldGo.length > 0 && (
+                  <details>
+                    <summary>Could go: {count(couldGo.length, 'title')} not played for 6 months, using {size(couldGo.reduce((sum, t) => sum + t.bytes, 0))}</summary>
+                    <ul className="lines">
+                      {couldGo.map((t) => (
+                        <li key={t.id}>
+                          <b><Link href={`/requests/${t.id}`}>{t.title}{t.year ? ` (${t.year})` : ''}</Link></b> {size(t.bytes)}, {t.lastWatched ? <>last played <time dateTime={new Date(t.lastWatched).toISOString()}>{when(new Date(t.lastWatched).toISOString())}</time></> : 'never played'}
+                          <Remove id={t.id} title={t.title} mediaType={t.mediaType} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </section>
+            )}
+          </div>
+
+          <div className="full">
+            <section id="doctarr" aria-labelledby="doctarr-h">
+              <h2 id="doctarr-h">Doctarr runs</h2>
+              {runs.length > 0 ? <details><summary>{count(runs.length, 'run')}</summary><Runs runs={runs} /></details> : <p className="muted">The Doctarr has not run yet.</p>}
+            </section>
+
+            {resolved.length > 0 && (
+              <section aria-labelledby="resolved">
+                <h2 id="resolved">Resolved Problems</h2>
+                <details><summary>{resolved.length} resolved</summary><Resolved problems={resolved} /></details>
               </section>
             )}
 
+            <SettingsLog />
+
+            <section aria-labelledby="audit">
+              <h2 id="audit">Audit log</h2>
+              <details>
+                <summary>The newest {AUDIT_SHOWN} sign-ins and actions</summary>
+                <div className="scroll" tabIndex={0} role="region" aria-label="Audit log">
+                  <table>
+                    <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Detail</th></tr></thead>
+                    <tbody>
+                      {auditLog(AUDIT_SHOWN).map((entry, i) => (
+                        <tr key={i}>
+                          <td><time dateTime={entry.at}>{when(entry.at)}</time></td><td>{entry.actor}</td><td>{entry.action}</td><td className="wrap">{entry.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </section>
+
             <p className="in"><Link href="/admin/audiobooks">Audiobooks missing a cover or chapters</Link></p>
-
           </div>
-
-          <div className="full"><details className="people-fold"><summary>Accounts</summary><AccountsPanel /></details></div>
-
-          <div className="full"><SettingsLog /></div>
-
-          <section className="full" aria-labelledby="audit">
-            <h2 id="audit">Audit log</h2>
-            <details>
-              <summary>The newest {AUDIT_SHOWN} sign-ins and actions</summary>
-              <div className="scroll" tabIndex={0} role="region" aria-label="Audit log">
-                <table>
-                  <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Detail</th></tr></thead>
-                  <tbody>
-                    {auditLog(AUDIT_SHOWN).map((entry, i) => (
-                      <tr key={i}>
-                        <td><time dateTime={entry.at}>{when(entry.at)}</time></td><td>{entry.actor}</td><td>{entry.action}</td><td className="wrap">{entry.detail}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          </section>
         </div>
       </div>
     </main>

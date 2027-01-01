@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Account A, Profile and cards - Arrmy</title>
+<link rel="stylesheet" href="../../src/app/globals.css">
+<link rel="stylesheet" href="panels.css">
+</head>
+<body data-page="account" data-variant="a">
+<main id="content" tabindex="-1">
+<div class="acct">
+<header class="who"><span class="avatar" aria-hidden="true">S</span><div><h1>sam</h1><p>Requester</p></div></header>
+
+<a class="year" href="#"><span><b>212</b>hours watched</span><span><b>64</b>films</span><span><b>18</b>shows</span><em>Your year: 2026</em></a>
+
+<div class="cards">
+<section class="card"><h2>Kindle <span class="flag on">Linked</span></h2>
+<p>Linked 3 Nov 2026. Last sync 2 hours ago.</p>
+<label class="set">Send my Requests to this device<input class="switch" type="checkbox" checked></label>
+<small>Ebooks, comics and manga you requested, once they are Available. 2 of your ebooks have no EPUB file and are not sent.</small>
+<hr>
+<div class="acts"><button class="btn sm">Link another device</button><button class="btn sm quiet">Unlink</button></div>
+</section>
+
+<section class="card"><h2>Calendar <span class="flag on">On</span></h2>
+<p>Upcoming movies and shows in your own calendar app. Anyone with the link can see them.</p>
+<small>Your link was made 12 Nov 2026. A new one stops the old one.</small>
+<hr>
+<div class="acts"><button class="btn sm">Make a new link</button><button class="btn sm quiet">Delete the link</button></div>
+</section>
+
+<section class="card"><h2>Watchlists</h2>
+<p>Movies and shows you add to a linked watchlist are requested in your name.</p>
+<hr>
+<div class="set" style="cursor:auto"><span>Trakt <span class="flag on">Linked</span><small>sam-watches. Last read 5 minutes ago, 12 titles requested.</small></span><button class="btn sm quiet">Unlink</button></div>
+<hr>
+<div class="set" style="cursor:auto"><span>Plex watchlist <span class="flag off">Not linked</span><small>Needs the RSS link from Plex, and a Plex Pass.</small></span><button class="btn sm">Link</button></div>
+</section>
+</div>
+</div>
+</main>
+<script src="panels.js"></script>
+</body>
+</html>

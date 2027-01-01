@@ -120,12 +120,22 @@ One look. Colour themes and a light mode are out of scope.
 
 ### Admin
 
-- Compact. Two columns from 900px (the wide one on the left, 340px on the right); one column on a phone.
+- Compact. The reference is `mockups/panels/admin-b.html`.
+- **On top, four figures**, each a link to its part of the page: how many things need the Admin, apps up, the media disk as a percentage with a bar, and the Doctarr's investigations in 24 hours. Two across on a phone, four from 900px.
+- **Then two columns from 900px** (the wide one on the left, 360px on the right); one column on a phone.
 - **Left, first: "Needs you"** with a count. Open Problems that need the Admin and Stuck Requests together, worst first, each a rounded panel with its poster, an outlined flag ("Needs the Admin" or "Stuck"), the Doctarr's answer or the Stuck reason, and its buttons.
-- **Left, below:** Doctarr runs (the budget line stays visible, the run list is folded) and resolved Problems (folded).
-- **Right:** Connected apps as a compact list: a dot and the word Up or Down, the name as a link where the app is published, the version muted. A Down app shows its error under it. The Wiring is folded under the list. Accounts are folded, with the "New Requester" form.
-- **Full width at the bottom:** the Audit log, folded; its table scrolls inside its own box.
-- Connected apps and the Wiring open by themselves when something is down or failed.
+- **Left, below: Accounts** as a table, one row each. A row's "Manage" button and "New Requester" open their forms over the page; nothing about an account is folded away.
+- **Right:** two panels. Connected apps as dots in two columns, the name as a link where the app is published and its version under it; an app that is Down comes first on a line of its own with its error. Indexers and the Wiring are folded under them; the Wiring opens by itself when a step failed. Disk space shows each disk as a bar with its sentence, and "Could go" folded under it.
+- **Full width at the bottom, all folded:** Doctarr runs, resolved Problems, Settings changes and the Audit log; a table scrolls inside its own box.
+- Bars in Admin areas are white, not amber.
+
+### Account
+
+- A Requester's page: comfortable sizes, amber focus. The reference is `mockups/panels/account-a.html`.
+- The username in large type beside a round initial, with the role under it.
+- One wide link to "Your year" showing hours watched, films and shows of this year; without plays it is only the link.
+- Then a card each for the linked device, the Calendar and Watchlists, side by side where they fit. A card's name carries an outlined label with its state in a word: Linked, Not linked, On, Off.
+- An action that takes something away (Unlink, Delete the link) is plain red text, not a button shape.
 
 ### Sign in
 

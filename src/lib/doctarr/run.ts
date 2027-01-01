@@ -153,11 +153,11 @@ export async function disks(): Promise<Disk[]> {
 }
 
 /** Each disk in words for the Admin page; soon: it is full within two weeks at the rate it fills. */
-export async function diskForecast(now = Date.now()): Promise<{ name: Disk['name']; says: string; soon: boolean }[]> {
+export async function diskForecast(now = Date.now()): Promise<{ name: Disk['name']; says: string; soon: boolean; free: number; total: number }[]> {
   return (await disks()).map((d) => {
     const left = daysLeft(diskSamples(d.name), now)
     const rate = left === undefined ? 'Too few days of readings to say when it is full.' : left === null ? 'It is not filling up.' : `Full in about ${left} ${left === 1 ? 'day' : 'days'} at the rate of the last two weeks.`
-    return { name: d.name, says: `The ${d.name === 'data' ? 'media' : 'settings'} disk has ${size(d.free)} free of ${size(d.total)}. ${rate}`, soon: typeof left === 'number' && left < FULL_SOON }
+    return { name: d.name, free: d.free, total: d.total, says: `The ${d.name === 'data' ? 'media' : 'settings'} disk has ${size(d.free)} free of ${size(d.total)}. ${rate}`, soon: typeof left === 'number' && left < FULL_SOON }
   })
 }
 

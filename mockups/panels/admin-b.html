@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin B, Dashboard - Arrmy</title>
+<link rel="stylesheet" href="../../src/app/globals.css">
+<link rel="stylesheet" href="panels.css">
+</head>
+<body data-page="admin" data-variant="b">
+<main id="content" tabindex="-1" class="compact">
+<div class="page">
+<h1>Admin</h1>
+<div class="stats">
+<a class="stat" href="#needs"><b>2</b>Need you<small>1 Problem, 1 Stuck Request</small></a>
+<a class="stat" href="#apps"><b>14 <i>of 15</i></b>Apps up<small class="danger-word">SABnzbd is down</small></a>
+<a class="stat" href="#disks"><b>65 <i>%</i></b>Media disk used<progress max="100" value="65" aria-label="Media disk used"></progress></a>
+<a class="stat" href="#logs"><b>3 <i>of 10</i></b>Doctarr investigations<small>Looking at Problem 42 now</small></a>
+</div>
+
+<div class="dash">
+<div>
+<section class="needs" id="needs" aria-labelledby="needs-h"><h2 id="needs-h">Needs you <span class="count">2</span></h2><div data-part="cases"></div></section>
+<section id="accounts"><div class="sec-h"><h2>Accounts</h2><div data-part="newRequester"></div></div><div data-part="peopleTable"></div></section>
+</div>
+<div>
+<section class="panel" id="apps"><h2>Connected apps</h2><div data-part="dots"></div><p class="in" style="margin-top:10px"><a href="#">Grafana</a> &nbsp; <a href="#">Tautulli</a> &nbsp; The Wiring: 12 steps done</p></section>
+<section class="panel" id="disks"><h2>Disk space</h2><div data-part="disks"></div><div data-part="couldGo" style="margin-top:10px"></div></section>
+</div>
+<section class="full" id="logs"><h2>Logs</h2>
+<details><summary>Audit log: the newest 100 sign-ins and actions</summary><div data-part="audit"></div></details>
+<details><summary>Doctarr runs: 8</summary><p class="in">Run list, as today.</p></details>
+<details><summary>Settings changes: 5</summary><p class="in">Table, as today.</p></details>
+<details><summary>Resolved Problems: 20</summary><p class="in">List, as today.</p></details>
+<details><summary>Indexers: 3 used, 1 poor</summary><div data-part="indexers"></div></details>
+</section>
+</div>
+</div>
+</main>
+<script src="panels.js"></script>
+</body>
+</html>
