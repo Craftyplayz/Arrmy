@@ -117,8 +117,8 @@ const absPlay = (s: Listening, names: Map<string, string>): Play => ({
   title: (s.mediaType === 'podcast' ? s.mediaMetadata?.title : s.displayTitle) || s.displayTitle || 'Untitled',
   by: s.displayAuthor || null, narrators: s.mediaMetadata?.narrators ?? [], genres: (s.mediaMetadata?.genres ?? []).filter((g) => !/^(audiobooks?|podcasts?)$/i.test(g)), // those two say nothing
   cover: picture('abs', s.libraryItemId), at: s.startedAt,
-  // one stretch belongs to one day; a few from before 2020 claim thousands of hours
-  seconds: Math.min(Math.max(s.timeListening ?? 0, 0), 24 * 60 * 60), device: s.deviceInfo?.clientName || null,
+  // counted in full, as Audiobookshelf's own total counts it, however long one stretch claims to be
+  seconds: Math.max(s.timeListening ?? 0, 0), device: s.deviceInfo?.clientName || null,
 })
 
 const kindlePlays = (nook: NookSummary): Play[] => Object.entries(nook.days).map(([day, seconds]) => ({

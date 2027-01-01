@@ -58,13 +58,14 @@ export async function listeningNow(timeout = 5000): Promise<(Listening & { usern
   return openSessions.map((s) => ({ ...s, username: usersOnline.find((u) => u.id === s.userId)?.username ?? 'Someone' }))
 }
 
-/** Every stretch of listening that started at or after this moment, newest first. Admin key. */
+/** Every stretch of listening that started at or after this moment. Admin key. */
 export async function listeningSince(since: number): Promise<Listening[]> {
   const all: Listening[] = []
   for (let page = 0; ; page++) {
     const { sessions = [], numPages = 0 } = await call<{ sessions?: Listening[]; numPages?: number }>(`/sessions?itemsPerPage=500&page=${page}&sort=startedAt&desc=1`)
     all.push(...sessions.filter((s) => s.startedAt >= since))
-    if (page + 1 >= numPages || !sessions.length || sessions.at(-1)!.startedAt < since) return all
+    // every page: Audiobookshelf does not keep to the order asked for
+    if (page + 1 >= numPages || !sessions.length) return all
   }
 }
 
