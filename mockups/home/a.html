@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home A, Shelves - Arrmy</title>
+<link rel="stylesheet" href="../../src/app/globals.css">
+<link rel="stylesheet" href="home.css">
+</head>
+<body>
+<main id="content" tabindex="-1">
+<h1 class="sr">Search</h1>
+<div class="tight">
+<form class="find" role="search"><label class="sr" for="q">Search for a title</label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" type="search" placeholder="Movie or TV show" autocomplete="off"></form>
+<nav class="chips" aria-label="Media Type"><a href="#" aria-current="page">Movies &amp; TV</a><a href="#">Movies</a><a href="#">TV</a><a href="#">Audiobooks</a><a href="#">Ebooks</a><a href="#">Podcasts</a><a href="#">Music</a><a href="#">Manga</a><a href="#">Comics</a></nav>
+</div>
+
+<section class="shelf"><div class="shelf-h"><h2>Recent Requests</h2><a href="#">All Requests</a></div><ul class="strip wide" data-row="requests" data-as="wide"></ul></section>
+<section class="shelf"><h2>Popular</h2><ul class="strip" data-row="popular"></ul></section>
+<section class="shelf"><h2>Upcoming</h2><ul class="strip" data-row="upcoming"></ul></section>
+<section class="shelf"><div class="shelf-h"><h2>Movies</h2><a href="#">All movies</a></div><ul class="strip" data-row="movies"></ul></section>
+<section class="shelf"><h2>Movies by genre</h2><ul class="strip tiles" data-row="genres" data-as="tile"></ul></section>
+<section class="shelf"><h2>Studios</h2><ul class="strip tiles" data-row="studios" data-as="tile"></ul></section>
+<section class="shelf"><div class="shelf-h"><h2>TV shows</h2><a href="#">All shows</a></div><ul class="strip" data-row="shows"></ul></section>
+<section class="shelf"><h2>Shows by genre</h2><ul class="strip tiles" data-row="showGenres" data-as="tile"></ul></section>
+</main>
+<script src="home.js"></script>
+</body>
+</html>

@@ -60,13 +60,42 @@ export const tvPopularity = async (term: string): Promise<Map<number, number>> =
 
 export const genres = async (type: Kind): Promise<{ id: number; name: string }[]> => (await get(`/genre/${type}/list`)).genres
 
+export const popular = async (type: Kind) => items(type, (await get(`/${type}/popular`)).results)
+
+/** The studios the main page offers, by TMDB's company id. */
+export const STUDIOS: [id: number, name: string][] = [
+  [2, 'Disney'], [3, 'Pixar'], [420, 'Marvel Studios'], [174, 'Warner Bros.'], [33, 'Universal'], [4, 'Paramount'],
+  [5, 'Columbia'], [127928, '20th Century Studios'], [41077, 'A24'], [10342, 'Studio Ghibli'], [521, 'DreamWorks'], [1632, 'Lionsgate'],
+]
+
+async function listed(type: Kind, name: string, query: Record<string, string>, page: number) {
+  const at = whole(page) && page <= LAST_PAGE ? page : 1
+  const found = await get(`/discover/${type}`, { ...query, page: String(at) })
+  return { name, page: at, more: at < Math.min(found.total_pages, LAST_PAGE), items: await items(type, found.results) }
+}
+
 /** Undefined for a genre TMDB does not list. */
 export async function byGenre(type: Kind, genre: number, page: number) {
   const known = (await genres(type)).find((g) => g.id === genre)
-  if (!known) return
-  const at = whole(page) && page <= LAST_PAGE ? page : 1
-  const found = await get(`/discover/${type}`, { with_genres: String(known.id), page: String(at) })
-  return { name: known.name, page: at, more: at < Math.min(found.total_pages, LAST_PAGE), items: await items(type, found.results) }
+  return known && listed(type, known.name, { with_genres: String(known.id) }, page)
+}
+
+/** A studio's movies. Undefined for a studio that is not in STUDIOS. */
+export async function byStudio(studio: number, page: number) {
+  const known = STUDIOS.find(([id]) => id === studio)
+  return known && listed('movie', known[1], { with_companies: String(studio) }, page)
+}
+
+/** Every genre with a picture from one of its best known titles, no picture twice. A genre TMDB gives no picture for has none. */
+export async function genreTiles(type: Kind): Promise<{ id: number; name: string; picture: string | null }[]> {
+  const list = await genres(type)
+  const found = await Promise.all(list.map((g) => get(`/discover/${type}`, { with_genres: String(g.id), page: '1' }).catch(() => null)))
+  const used = new Set<string>()
+  return list.map((g, i) => {
+    const picture = (found[i]?.results ?? []).map((x: any) => image('w780', x?.backdrop_path)).find((p: string | null) => p && !used.has(p)) ?? null
+    if (picture) used.add(picture)
+    return { id: g.id, name: g.name, picture }
+  })
 }
 
 const person = (p: any, role: unknown): Person => ({ id: whole(p?.id) ? p.id : null, name: String(p?.name ?? ''), role: String(role ?? ''), photo: image('w185', p?.profile_path) })

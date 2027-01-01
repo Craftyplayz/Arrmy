@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { requireAccount } from '../lib/auth/session.ts'
-import { findGroups, search, type SearchResult } from '../lib/requests/index.ts'
-import { hasKey, type Item, tagged, trending, upcoming } from '../lib/tmdb.ts'
-import { logged, Shelf } from './discover/Cards.tsx'
+import { shown } from '../lib/img.ts'
+import { findGroups, listRequests, search, type SearchResult } from '../lib/requests/index.ts'
+import { genreTiles, hasKey, type Kind, popular, STUDIOS, tagged, trending, upcoming } from '../lib/tmdb.ts'
+import { logged, Shelf, Tiles } from './discover/Cards.tsx'
+import { Row } from './discover/Row.tsx'
 import { Poster } from './Poster.tsx'
-import { isBookType, MEDIA_TYPES, searchType, STATUS, titleId } from './requests/view.ts'
+import { isBookType, MEDIA_TYPES, requestFor, searchType, STATUS, titleId, titleLine } from './requests/view.ts'
 import { SearchField } from './search/SearchField.tsx'
 
 export const metadata = { title: 'Search · Arrmy' }
@@ -46,6 +48,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
           {wholeAuthor && groups.authors.map((a) => <Link key={`a${a.id}`} href={`/title/${type}/${a.id}?scope=author`}>Everything by {a.name}</Link>)}
         </nav>
       )}
+      {!q && <Recent admin={account.role === 'admin'} />}
       {!q && hasKey() && <Shelves />}
       {results && (results.length ? (
         <>
@@ -59,19 +62,53 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
   )
 }
 
-/** Before anything is typed: movies and shows nobody has requested yet. Without TMDB's answer there are none. */
+/** Before anything is typed: the newest Requests, each with its status. */
+function Recent({ admin }: { admin: boolean }) {
+  const requests = listRequests().slice(0, 12).map(requestFor(admin))
+  if (!requests.length) return null
+  return (
+    <Row name="Recent Requests" list="strip wide" more={<Link href="/requests">All Requests</Link>}>
+      {requests.map((r) => (
+        <li key={r.id}>
+          <Link className="req" href={`/requests/${r.id}`}>
+            {r.poster ? <img src={shown(r.poster)!} alt="" /> : <span />}
+            <span>
+              <b>{r.title}</b>
+              <small>{titleLine(r)}</small>
+              <small>Requested by {r.requestedBy}</small>
+              <span className={`is st-${r.status}`}>{STATUS[r.status]}{r.percent !== null && ` ${r.percent}%`}</span>
+              {r.percent !== null && <progress max={100} value={r.percent} aria-label={`Downloading ${r.title}`}>{r.percent}%</progress>}
+              {r.stuckReason && <span className="is stuck">Stuck</span>}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </Row>
+  )
+}
+
+/** Under them, from TMDB: what is popular and upcoming that nobody has requested yet, then movies, shows, genres and studios. A row TMDB cannot give is left out. */
 async function Shelves() {
+  const or = <T,>(ask: Promise<T[]>) => ask.catch((error): T[] => logged(error) ?? [])
   // movies and shows in turn, so neither fills the start of the row
   const mixed = async (ask: typeof trending) => {
-    const [movies, shows] = await Promise.all((['movie', 'tv'] as const).map((type) => ask(type).catch((error): Item[] => logged(error) ?? [])))
+    const [movies, shows] = await Promise.all((['movie', 'tv'] as const).map((type) => or(ask(type))))
     const turns = Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]]).flat().filter(Boolean)
     return tagged(turns).filter((t) => !t.request)
   }
-  const [popular, soon] = await Promise.all([mixed(trending), mixed(upcoming)])
+  const [liked, soon, movies, shows, movieGenres, showGenres] = await Promise.all([
+    mixed(trending), mixed(upcoming), or(popular('movie')), or(popular('tv')), or(genreTiles('movie')), or(genreTiles('tv')),
+  ])
+  const tiles = (type: Kind, list: typeof movieGenres) => list.map((g) => ({ href: `/discover/${type}/${g.id}`, name: g.name, picture: g.picture }))
   return (
     <>
-      <Shelf name="Popular" items={popular} eager={6} />
+      <Shelf name="Popular" items={liked} eager={6} />
       <Shelf name="Upcoming" items={soon} />
+      <Shelf name="Movies" items={tagged(movies)} />
+      <Tiles name="Movies by genre" tiles={tiles('movie', movieGenres)} />
+      {movies.length > 0 && <Tiles name="Studios" tiles={STUDIOS.map(([id, name]) => ({ href: `/discover/studio/${id}`, name }))} />}
+      <Shelf name="TV shows" items={tagged(shows)} />
+      <Tiles name="Shows by genre" tiles={tiles('tv', showGenres)} />
     </>
   )
 }

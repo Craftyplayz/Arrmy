@@ -84,7 +84,8 @@ One look. Colour themes and a light mode are out of scope.
 
 - The search field over a full-bleed backdrop of one featured title, with its name in very large type.
 - Media Type chips under the field in one row that scrolls sideways inside its own strip: All, Movies, TV today, and one chip per Media Type as later stages arrive.
-- Then "Popular" and "Upcoming": sideways shelves with scroll-snap, showing only titles nobody has requested. Upcoming shows the month.
+- Then sideways rows with scroll-snap: "Recent Requests" as wide cards with their status, "Popular" and "Upcoming" (only titles nobody has requested), "Movies", "Movies by genre", "Studios", "TV shows" and "Shows by genre". Genres are wide picture tiles, studios wide tiles with the name in type.
+- From 900px a row has no scroll bar: two arrows beside its name move it a screenful, and the one with nowhere to go is dimmed. A phone swipes and shows no arrows.
 
 ### Search results
 

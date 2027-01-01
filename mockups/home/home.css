@@ -1,0 +1,63 @@
+/* Only what the three home mockups add; everything else is the live src/app/globals.css. */
+.shelf-h { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 var(--edge) 12px; }
+.shelf .shelf-h h2 { padding: 0; }
+.shelf-h a { flex: none; display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-size: 15px; font-weight: 600; text-decoration: none; }
+.shelf-h a:hover { color: var(--text); text-decoration: underline; }
+.shelf .chips { padding-top: 0; }
+.which { padding: 40px var(--edge) 24px; color: var(--muted); font-size: 14px; }
+.which a { display: inline-block; padding: 10px 8px; }
+
+/* A: genre and studio tiles, wide Request cards */
+.strip.tiles > li { flex: 0 0 200px; }
+.tile { position: relative; display: flex; align-items: flex-end; height: 104px; padding: 12px 14px; overflow: hidden; border-radius: var(--r); background: var(--raise); font-size: 19px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; text-decoration: none; }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .15s; }
+.tile:has(img)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(10 10 11 / .25), rgb(10 10 11 / .88)); }
+.tile span { position: relative; z-index: 1; }
+.tile:hover img { opacity: .82; }
+.tile.name { align-items: center; justify-content: center; text-align: center; background: var(--raise); }
+.tile.name:hover { background: var(--raise-2); }
+.strip.wide > li { flex: 0 0 290px; }
+.req { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: center; padding: 10px; border-radius: var(--r); background: var(--raise); text-decoration: none; transition: background-color .15s; }
+.req:hover { background: var(--raise-2); }
+.req img { width: 72px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-sm); }
+.req b { display: block; font-size: 17px; font-weight: 750; line-height: 1.2; }
+.req small { display: block; margin-top: 3px; font-size: 13.5px; color: var(--muted); }
+.req .is { display: block; margin-top: 8px; font-size: 14.5px; font-weight: 700; }
+.req progress { margin-top: 6px; }
+
+/* B: one featured title behind the search field */
+.home { padding-top: 56px; }
+.home .scene { height: 460px; }
+.feature { display: block; max-width: 720px; padding: 70px var(--edge) 10px; text-decoration: none; }
+.feature h2 { font-size: clamp(44px, 11vw, 96px); font-weight: 800; letter-spacing: -.045em; line-height: .98; }
+.feature p { margin-top: 8px; font-weight: 600; color: var(--soft); }
+.feature .plot { display: none; }
+
+/* C: shelves on the left, a rail of Requests and lists on the right */
+.rail { padding: 26px var(--edge) 0; display: grid; gap: 32px; align-content: start; }
+.rail h2 { font-size: 20px; font-weight: 750; padding-bottom: 8px; }
+.rail .more { display: inline-flex; align-items: center; min-height: 44px; color: var(--soft); font-weight: 600; font-size: 15px; }
+.mini a { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 0; text-decoration: none; }
+.mini img { width: 52px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; }
+.mini b { display: block; font-size: 16px; font-weight: 700; line-height: 1.25; }
+.mini small { display: block; font-size: 13.5px; color: var(--muted); }
+.mini .is { font-size: 14px; font-weight: 700; }
+.list { columns: 2; column-gap: 16px; }
+.list a { display: flex; align-items: center; min-height: 40px; color: var(--soft); text-decoration: none; break-inside: avoid; }
+.list a:hover { color: var(--text); text-decoration: underline; }
+.st-downloading { color: var(--amber); }
+
+@media (min-width: 900px) {
+  .strip.tiles > li { flex-basis: 250px; }
+  .tile { height: 128px; font-size: 24px; padding: 14px 18px; }
+  .strip.wide > li { flex-basis: 340px; }
+  .req { grid-template-columns: 84px minmax(0, 1fr); }
+  .req img { width: 84px; }
+  .home { padding-top: 68px; }
+  .home .scene { height: 640px; }
+  .home .find { max-width: 760px; }
+  .feature { padding-top: 130px; }
+  .feature .plot { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; font-size: 18px; color: var(--text); }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+  .rail { padding: 34px var(--edge) 0 12px; position: sticky; top: 0; }
+}

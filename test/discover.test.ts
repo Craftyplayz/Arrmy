@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import manifest from '../src/app/manifest.ts'
 import { isPublicPath } from '../src/lib/auth/rules.ts'
 import { db } from '../src/lib/db.ts'
-import { byGenre, collection, credits, details, hasKey, requestedWords, tagged, trending } from '../src/lib/tmdb.ts'
+import { byGenre, byStudio, collection, credits, details, genreTiles, hasKey, requestedWords, STUDIOS, tagged, trending } from '../src/lib/tmdb.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-discover-'))
 process.env.ARRMY_DB = join(dir, 'arrmy.db')
@@ -24,6 +24,8 @@ const answers: Record<string, unknown> = {
   '/tv/1/external_ids': { tvdb_id: 55 },
   '/tv/2/external_ids': { tvdb_id: null },
   '/genre/movie/list': { genres: [{ id: 28, name: 'Action' }] },
+  '/genre/tv/list': { genres: [{ id: 1, name: 'Drama' }, { id: 2, name: 'Crime' }, { id: 3, name: 'Kids' }] },
+  '/discover/tv': { results: [{ id: 1, backdrop_path: '/b.jpg' }, { id: 2, backdrop_path: '/c.jpg' }] },
   '/discover/movie': { total_pages: 900, results: [] },
   '/movie/605': { belongs_to_collection: { id: 10, name: 'Saga' } },
   '/movie/606': { belongs_to_collection: null },
@@ -81,6 +83,15 @@ test('a genre must be on the list, and pages stop at 50', async () => {
   assert.equal((await byGenre('movie', 28, 51))!.page, 1)
   assert.equal((await byGenre('movie', 28, 50))!.more, false)
   assert.equal((await byGenre('movie', 28, 2))!.more, true)
+})
+
+test('a studio must be on the list, and each genre gets a picture no other has', async () => {
+  const before = asked.length
+  assert.equal(await byStudio(999999, 1), undefined)
+  assert.equal(asked.length, before)
+  const [id, name] = STUDIOS[0]
+  assert.deepEqual([(await byStudio(id, 2))!.name, asked.at(-1)!.searchParams.get('with_companies')], [name, String(id)])
+  assert.deepEqual((await genreTiles('tv')).map((g) => g.picture), ['https://image.tmdb.org/t/p/w780/b.jpg', 'https://image.tmdb.org/t/p/w780/c.jpg', null])
 })
 
 test('a bad id asks nothing', async () => {

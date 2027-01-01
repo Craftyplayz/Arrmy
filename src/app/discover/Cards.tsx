@@ -1,5 +1,7 @@
 import Link from 'next/link'
+import { shown } from '../../lib/img.ts'
 import type { Tagged } from '../../lib/tmdb.ts'
+import { Row } from './Row.tsx'
 import { Poster } from '../Poster.tsx'
 import { MEDIA_TYPES, STATUS } from '../requests/view.ts'
 
@@ -17,11 +19,18 @@ export const Cards = ({ items, eager = 0 }: { items: Tagged[]; eager?: number })
   ))
 
 export const Shelf = ({ name, items, eager }: { name: string; items: Tagged[]; eager?: number }) =>
-  items.length > 0 && (
-    <section className="shelf">
-      <h2>{name}</h2>
-      <ul className="strip"><Cards items={items} eager={eager} /></ul>
-    </section>
+  items.length > 0 && <Row name={name}><Cards items={items} eager={eager} /></Row>
+
+/** A row of wide tiles, each a link by its name: over its picture when it has one. */
+export const Tiles = ({ name, tiles }: { name: string; tiles: { href: string; name: string; picture?: string | null }[] }) =>
+  tiles.length > 0 && (
+    <Row name={name} list="strip tiles">
+      {tiles.map((t) => (
+        <li key={t.href}>
+          <Link className="tile" href={t.href}>{t.picture && <img src={shown(t.picture)!} alt="" loading="lazy" />}<span>{t.name}</span></Link>
+        </li>
+      ))}
+    </Row>
   )
 
 export const NoKey = ({ admin }: { admin: boolean }) =>
