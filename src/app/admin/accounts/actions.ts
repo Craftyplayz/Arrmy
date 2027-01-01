@@ -46,7 +46,7 @@ export async function deleteAction(_previous: string | undefined, form: FormData
 
 export async function playsAsAction(_previous: string | undefined, form: FormData) {
   const admin = await requireAdmin()
-  const problem = setPlaysAs(admin.username, Number(form.get('id')), text(form, 'name'))
+  const problem = await setPlaysAs(admin.username, Number(form.get('id')), text(form, 'name'))
   refresh()
   return problem
 }

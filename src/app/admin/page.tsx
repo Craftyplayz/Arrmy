@@ -169,8 +169,9 @@ export default async function Admin() {
 
             <p className="in"><Link href="/admin/audiobooks">Audiobooks missing a cover or chapters</Link></p>
 
-            <details className="people-fold"><summary>Accounts</summary><AccountsPanel /></details>
           </div>
+
+          <div className="full"><details className="people-fold"><summary>Accounts</summary><AccountsPanel /></details></div>
 
           <div className="full"><SettingsLog /></div>
 

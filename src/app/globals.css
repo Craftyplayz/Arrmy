@@ -427,7 +427,6 @@ code { font: 12px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywher
 /* The Accounts panel keeps its own plain markup; it is styled from outside */
 .people-fold > summary { font-size: 17px; font-weight: 700; }
 .people-fold section > h2 { display: none; }
-.people-fold li { padding: 6px 0; border-top: 1px solid var(--line); }
 .people-fold h3 { margin-top: 16px; }
 .people-fold label { display: block; margin: 10px 0 4px; font-weight: 600; }
 .people-fold input:not([type=checkbox]):not([type=hidden]) { display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-sm); background: #17171a; }
@@ -502,3 +501,16 @@ input.switch:checked::after { transform: translateX(18px); background: var(--on-
   .req > :first-child { width: 84px; }
 }
 @media (prefers-reduced-motion: no-preference) { .shelf-h + .strip { scroll-behavior: smooth; } }
+/* one card per account */
+.accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); align-items: start; gap: 10px; margin-top: 8px; }
+.accounts > li { min-width: 0; padding: 16px; border-radius: var(--r); background: #151518; }
+.account-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.people-fold .account-head h3 { margin: 0; font-size: 20px; font-weight: 750; overflow-wrap: anywhere; }
+.account-head .flag { color: var(--muted); }
+.plays-as { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.plays-as label { flex: 1; min-width: 160px; }
+.plays-as select { display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: var(--r-sm); background: #17171a; color: var(--text); font: inherit; }
+.plays-as .btn { height: 44px; }
+.plays-as .alert { flex-basis: 100%; }
+.accounts .kv { margin-top: 12px; }
+.accounts summary.delete { color: var(--danger); }

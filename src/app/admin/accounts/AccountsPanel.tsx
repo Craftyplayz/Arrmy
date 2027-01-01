@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { listAccounts, playNames } from '../../../lib/accounts.ts'
 import { requireAdmin } from '../../../lib/auth/session.ts'
 import { sharedAccounts } from '../../../lib/shared-accounts/index.ts'
@@ -7,33 +8,33 @@ import { createAction, deleteAction, playsAsAction, plexInviteAction, resetActio
 
 export async function AccountsPanel() {
   await requireAdmin()
-  const { names, chosen } = playNames()
+  const { names, chosen } = await playNames()
   return (
     <section>
       <h2>Accounts</h2>
-      <ul>
+      <ul className="accounts">
         {listAccounts().map(({ id, username, role }) => (
           <li key={id}>
-            {username} ({role === 'admin' ? 'Admin' : 'Requester'})
-            <details>
-              <summary>Name of {username} in Plex</summary>
-              <ActionForm action={playsAsAction} submit="Save">
-                <p>Whose plays count in this account's year.</p>
-                <input type="hidden" name="id" value={id} />
-                <label>Plays as <select name="name" defaultValue={chosen.get(id) ?? ''} key={chosen.get(id) ?? ''}>
-                  <option value="">Nobody yet</option>
-                  {names.map((name) => <option key={name}>{name}</option>)}
-                </select></label>
-              </ActionForm>
-            </details>
+            <div className="account-head">
+              <h3>{username}</h3>
+              <span className="flag">{role === 'admin' ? 'Admin' : 'Requester'}</span>
+            </div>
+            <ActionForm action={playsAsAction} submit="Save" className="plays-as">
+              <input type="hidden" name="id" value={id} />
+              <label>Plays as <select name="name" defaultValue={chosen.get(id) ?? ''} key={chosen.get(id) ?? ''}>
+                <option value="">Nobody yet</option>
+                {names.map((name) => <option key={name}>{name}</option>)}
+              </select></label>
+            </ActionForm>
+            <p className="muted">Their name in Plex: whose plays count in this account's year.</p>
             {role === 'requester' && (
               <>
-                <ul>
-                  {sharedAccounts(id).map(({ app, says }) => <li key={app}>{app}: {says}</li>)}
-                  <li>Plex: {plexInviteSays(id)}</li>
-                </ul>
+                <dl className="kv">
+                  {sharedAccounts(id).map(({ app, says }) => <Fragment key={app}><dt>{app}</dt><dd>{says}</dd></Fragment>)}
+                  <dt>Plex invite</dt><dd>{plexInviteSays(id)}</dd>
+                </dl>
                 <details>
-                  <summary>Send {username} a Plex invite</summary>
+                  <summary aria-label={`Plex invite for ${username}`}>Plex invite</summary>
                   <ActionForm action={plexInviteAction} submit="Send Plex invite">
                     <p>Invites this email into your Plex Home, with every library. They accept it on plex.tv with a Plex password of their own.</p>
                     <input type="hidden" name="id" value={id} />
@@ -41,7 +42,7 @@ export async function AccountsPanel() {
                   </ActionForm>
                 </details>
                 <details>
-                  <summary>Reset password for {username}</summary>
+                  <summary aria-label={`Reset password for ${username}`}>Reset password</summary>
                   <ActionForm action={resetAction} submit="Reset password">
                     <p>Also sets it in Audiobookshelf and Kavita where Arrmy made the account, and makes the ones not made yet. An account that already existed there is left alone.</p>
                     <input type="hidden" name="id" value={id} />
@@ -49,8 +50,8 @@ export async function AccountsPanel() {
                   </ActionForm>
                 </details>
                 <details>
-                  <summary>Delete {username}</summary>
-                  <ActionForm action={deleteAction} submit="Delete this account">
+                  <summary className="delete" aria-label={`Delete ${username}`}>Delete</summary>
+                  <ActionForm action={deleteAction} submit="Delete this account" button="btn danger">
                     <p>Also removes the Audiobookshelf and Kavita accounts Arrmy made. One that already existed there stays, and so does their place in your Plex Home.</p>
                     <input type="hidden" name="id" value={id} />
                   </ActionForm>

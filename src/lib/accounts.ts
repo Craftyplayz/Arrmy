@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { tautulliUsers } from './apps/tautulli.ts'
 import { audit } from './audit.ts'
 import { hashPassword, verifyPassword } from './auth/password.ts'
 import {
@@ -96,19 +97,22 @@ export function deleteRequester(actor: string, id: number): string | undefined {
   audit(actor, 'Account deleted', { username })
 }
 
-/** The names Tautulli has recorded, and the one chosen for each account. */
-export function playNames(): { names: string[]; chosen: Map<number, string> } {
-  const names = db().prepare('SELECT DISTINCT who FROM plays ORDER BY who').all().map((r) => r.who as string)
+/** The names to choose from (recorded plays, Tautulli's users, those already chosen), and the one chosen for each account. */
+export async function playNames(): Promise<{ names: string[]; chosen: Map<number, string> }> {
+  const users = !env.TAUTULLI_API_KEY ? [] : await tautulliUsers().catch((error: Error) => { console.error(`[accounts] ${error.message}`); return [] })
+  const recorded = db().prepare('SELECT DISTINCT who FROM plays').all().map((r) => r.who as string)
   const rows = db().prepare('SELECT id, plays_as FROM accounts WHERE plays_as IS NOT NULL').all()
-  return { names, chosen: new Map(rows.map((r) => [r.id as number, r.plays_as as string])) }
+  const chosen = new Map(rows.map((r) => [r.id as number, r.plays_as as string]))
+  // a chosen name stays listed, or saving while Tautulli is down would clear it
+  return { names: [...new Set([...recorded, ...users, ...chosen.values()])].sort((a, b) => a.localeCompare(b)), chosen }
 }
 
 /** '' means none, and then no plays are shown. One name belongs to one account, so nobody is shown another's plays. */
-export function setPlaysAs(actor: string, id: number, name: string): string | undefined {
+export async function setPlaysAs(actor: string, id: number, name: string): Promise<string | undefined> {
   const account = listAccounts().find((a) => a.id === id)
   if (!account) return 'That account no longer exists.'
-  const { names, chosen } = playNames()
-  if (name && !names.includes(name)) return 'Plex has no plays under that name.'
+  const { names, chosen } = await playNames()
+  if (name && !names.includes(name)) return 'Plex has nobody under that name.'
   const other = name && listAccounts().find((a) => a.id !== id && chosen.get(a.id) === name)
   if (other) return `That name is already chosen for ${other.username}.`
   db().prepare('UPDATE accounts SET plays_as = ? WHERE id = ?').run(name || null, id)

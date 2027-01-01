@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { setPlaysAs } from '../src/lib/accounts.ts'
+import { playNames, setPlaysAs } from '../src/lib/accounts.ts'
 import { db } from '../src/lib/db.ts'
 import { listenedIn, watchedIn } from '../src/lib/year.ts'
 import { finishedBooks, listenedSeconds, previousYear, yearOf } from '../src/lib/yearrules.ts'
@@ -13,9 +13,11 @@ import { finishedBooks, listenedSeconds, previousYear, yearOf } from '../src/lib
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-year-'))
 const asked: string[] = []
 let up = true
+let users: object[] = []
 const server = createServer((req, res) => {
   asked.push(`${req.method} ${req.url}`)
   res.statusCode = up ? 200 : 500
+  if (req.url!.startsWith('/api/v2?cmd=get_users')) return res.end(JSON.stringify({ response: { result: 'success', data: users } }))
   res.end(JSON.stringify(req.url === '/api/users' ? { users: [{ id: 'u-kim', username: 'Kim' }] }
     : req.url!.endsWith('/listening-stats') ? { days: { '2026-03-01': 3600, '2025-12-31': 60 } }
       : { mediaProgress: [{ mediaItemType: 'book', isFinished: true, duration: 100, finishedAt: new Date(2026, 5, 1).getTime() }] }))
@@ -86,13 +88,33 @@ test('listening is read from the Audiobookshelf user of the account, and a dead 
   assert.match(await listenedIn(lee, 2026) as string, /not answering/)
 })
 
-test('the Admin picks a Plex name only from the recorded ones, and one name for one account', () => {
+test('the Admin picks a Plex name only from those listed, and one name for one account', async () => {
   const pat = account('pat'), max = account('max')
-  assert.match(setPlaysAs('boss', pat.id, 'Nobody')!, /no plays/)
+  assert.match((await setPlaysAs('boss', pat.id, 'Nobody'))!, /nobody under/)
   play('Pat P', 'movie', 9, new Date(2026, 2, 1))
-  assert.equal(setPlaysAs('boss', pat.id, 'Pat P'), undefined)
-  assert.match(setPlaysAs('boss', max.id, 'Pat P')!, /already chosen for pat/)
+  assert.equal(await setPlaysAs('boss', pat.id, 'Pat P'), undefined)
+  assert.match((await setPlaysAs('boss', max.id, 'Pat P'))!, /already chosen for pat/)
   assert.equal(watchedIn(pat, 2026)!.plays, 1)
-  setPlaysAs('boss', pat.id, '')
+  await setPlaysAs('boss', pat.id, '')
   assert.equal(watchedIn(pat, 2026), null)
+})
+
+test("Tautulli's active users can be chosen before they have watched anything; without Tautulli only recorded names", async () => {
+  const abe = account('abe')
+  users = [
+    { friendly_name: 'New Nia', username: 'nia9', is_active: 1 }, { friendly_name: '', username: 'noname', is_active: 1 },
+    { friendly_name: 'Pat P', username: 'pat', is_active: 1 }, { friendly_name: 'Local', username: 'Local', is_active: 1 },
+    { friendly_name: 'Gone Gus', username: 'gus', is_active: 0 },
+  ]
+  Object.assign(process.env, { TAUTULLI_URL: process.env.ABS_URL, TAUTULLI_API_KEY: 'k1' })
+  up = true
+  const { names } = await playNames()
+  assert.deepEqual(['New Nia', 'noname', 'Pat P', 'Local', 'Gone Gus'].map((n) => names.filter((x) => x === n).length), [1, 1, 1, 0, 0])
+  assert.match(await setPlaysAs('boss', abe.id, 'Gone Gus') ?? '', /nobody under/)
+  assert.equal(await setPlaysAs('boss', abe.id, 'New Nia'), undefined)
+  up = false
+  const down = (await playNames()).names
+  assert.ok(down.includes('Pat P') && down.includes('New Nia')) // recorded, and already chosen
+  assert.ok(!down.includes('noname'))
+  assert.match(await setPlaysAs('boss', abe.id, 'noname') ?? '', /nobody under/)
 })
