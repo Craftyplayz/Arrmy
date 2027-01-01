@@ -45,6 +45,9 @@ done
 # keep the stack's variables: a redeploy without them would clear them
 BODY="$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e '
   const stack = JSON.parse(require("fs").readFileSync(0, "utf8"))
+  // STACK_ENV_ADD="NAME=value" adds or replaces one stack variable: the redeploy call is the only way that keeps them all
+  const [name, ...value] = (process.env.STACK_ENV_ADD ?? "").split("=")
+  if (name) stack.Env = [...(stack.Env ?? []).filter((e) => e.name !== name), { name, value: value.join("=") }]
   console.log(JSON.stringify({ env: stack.Env ?? [], prune: false, pullImage: false, repositoryReferenceName: process.argv[1], repositoryAuthentication: false }))
 ' "$REF")"
 # shortcut: Portainer's git redeploy force-recreates every container (seconds of downtime each, nothing pulled);
