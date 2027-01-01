@@ -15,6 +15,7 @@ const Time = ({ at }: { at: string }) => <time dateTime={at}>{when(at)}</time>
 
 function ReportedBy({ detail }: { detail: unknown }) {
   const { by, season, episode } = detail as { by: number; season?: number; episode?: number }
+  if (by === undefined) return <p>Noticed by Arrmy.</p>
   return <p>Reported by {listAccounts().find((a) => a.id === by)?.username ?? 'a deleted account'}.{season !== undefined && ` Season ${season}, episode ${episode}.`}</p>
 }
 

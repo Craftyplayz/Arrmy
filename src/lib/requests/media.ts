@@ -117,7 +117,11 @@ export async function ensureAdded(r: RequestDbRow): Promise<boolean> {
 export const readShows = () => arr('sonarr').get<{ id: number; tvdbId: number; seasons: { seasonNumber: number }[] }[]>('/series')
 export const readEpisodes = (showId: number) => arr('sonarr').get<any[]>(`/episode?seriesId=${showId}`)
 
-export type Media = { appId: number; items: Item[]; movieFile?: string; albums?: Album[]; unlisted?: number }
+/** early: a film still in cinemas. lengths: minutes the film runs and its file runs, where both are known. */
+export type Media = { appId: number; items: Item[]; movieFile?: string; albums?: Album[]; unlisted?: number; early?: boolean; lengths?: { film: number; file: number } }
+
+/** Radarr's "2:29:13" in minutes. */
+const minutes = (runTime?: string) => Math.round((runTime ?? '').split(':').reduce((sum, n) => sum * 60 + Number(n), 0) / 60) || 0
 
 /** Null when the app doesn't have it, or is still loading its episodes. */
 export async function readMedia(r: RequestDbRow): Promise<Media | null> {
@@ -126,10 +130,13 @@ export async function readMedia(r: RequestDbRow): Promise<Media | null> {
   if (!found) return null
   if (r.media_type === 'movie') {
     const dates = [found.digitalRelease, found.physicalRelease].filter(Boolean).sort()
+    // Radarr waits for the home release; good copies often come earlier, so Arrmy searches from the day it is in cinemas
+    const early = !found.isAvailable && found.status === 'inCinemas'
     return {
-      appId: found.id, movieFile: found.movieFile?.path,
+      appId: found.id, movieFile: found.movieFile?.path, early,
+      lengths: { film: found.runtime || 0, file: minutes(found.movieFile?.mediaInfo?.runTime) },
       items: [{
-        id: found.id, season: null, number: null, aired: found.isAvailable, airsOn: dates[0] ?? found.releaseDate ?? null,
+        id: found.id, season: null, number: null, aired: found.isAvailable || early, airsOn: dates[0] ?? found.releaseDate ?? null,
         hasFile: !!found.hasFile, fileId: found.movieFile?.id ?? null,
       }],
     }

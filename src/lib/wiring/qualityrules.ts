@@ -35,6 +35,9 @@ const REFUSED_SCORE = -10000
 // "with Extras" bring the episodes too. Never the first word: the show Extras.
 const ONLY_EXTRAS = '(?<=.)(?<!(\\+|&|\\band|\\bwith|\\bplus|\\bincl(uding|\\.)?)[ ._-]*)\\b(extras|bonus[ ._-]features?|special[ ._-]features?|featurettes?)\\b(?![ ._-]*incl)'
 
+// Cinema recordings that Radarr reads as something better, by the words their uploaders use and the betting sites stamped on them.
+const CINEMA_RECORDING = '\\b(HQ[ ._-]?(HD)?[ ._-]?(Rip|Clean|Line|TC|TS|CAM)|(Clean|Line|Mic|Cam)[ ._-]?Aud(io)?|Pre[ ._-]?DVD(Rip)?|PDVD(Rip)?|New[ ._-]?Source|1XBET|4RABET|PariMatch|MelBet)\\b'
+
 export function customFormats(media: Media): Format[] {
   const movie = media === 'movie'
   return [
@@ -51,6 +54,7 @@ export function customFormats(media: Media): Format[] {
     format('480p', movie ? 100 : 200, resolution(360, 480, 540, 576)),
     format('2160p', movie ? 300 : 100, resolution(2160)),
     format('Only extras', REFUSED_SCORE, [condition('Only extras', 'ReleaseTitleSpecification', ONLY_EXTRAS)]),
+    ...(movie ? [format('Cinema recording', REFUSED_SCORE, [condition('Cinema recording', 'ReleaseTitleSpecification', CINEMA_RECORDING)])] : []),
   ]
 }
 

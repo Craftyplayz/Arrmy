@@ -26,7 +26,7 @@ import {
 } from './media.ts'
 import {
   backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, isBook, isSpecial, type Item, markTried,
-  MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, newSeasons, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch, limitReached,
+  MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, newSeasons, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch, limitReached, wrongLength,
 } from './rules.ts'
 import {
   addSeasons, albumsOf, attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
@@ -307,10 +307,17 @@ async function look(id: number): Promise<Seen | null> {
   if (later.length) [phase, releasesOn] = ['unreleased', later.flatMap((i) => i.airsOn ?? []).sort()[0] ?? null]
   // nor is it Available while Lidarr lacks one of them; there is nothing to search for it
   if (media.unlisted && (phase === 'imported' || !media.items.length)) phase = 'covered'
+  // a date beside 'missing' is how the Stuck list knows the film is still in cinemas
+  if (media.early && phase === 'missing') releasesOn = media.items[0]?.airsOn ?? ''
   updateRequest(id, { phase, releases_on: releasesOn })
   if (r.available_at !== null && phase !== 'missing') updateRequest(id, { next_search_at: null })
   if (phase === 'imported' && r.phase !== 'imported' && !db().prepare("SELECT 1 FROM request_steps WHERE request_id = ? AND kind = 'import' AND started_at >= ?").get(id, r.asked_at)) {
     logMoment(id, 'import', 'Already in the library')
+  }
+  // as a Report, so nothing is deleted before the Admin's click: another cut can be this far off too
+  const { film, file } = media.lengths ?? { film: 0, file: 0 }
+  if (phase === 'imported' && r.phase !== 'imported' && wrongLength(film, file)) {
+    openProblem('reported:wrong', `The file of ${r.title} runs ${file} minutes, but the film runs ${film}: it may be another film`, { film, file }, id)
   }
   return { media, phase, uncovered }
 }
@@ -587,6 +594,8 @@ async function grabBest(id: number, season: number | null, releases: Release[]):
   // only when the whole backoff found nothing. Only released titles are ever searched.
   const tried = downloadsOf(id).filter((d) => !d.manual && ['dead', 'refused'].includes(d.state) && d.ended_at && itemsOf(d).some((i) => needed.has(i)))
   if (r.available_at !== null) return 'empty'
+  // in cinemas, good copies are rare and nobody can hurry them: searched daily without a Problem
+  if (seen.media.early) return 'empty'
   const what = `${r.title}${season === null ? '' : ` ${partOf(r, season)}`}`
   const lastSearch = { found: releases.length, turnedDown: commonestReasons(releases, 5) }
   if (tried.length) {

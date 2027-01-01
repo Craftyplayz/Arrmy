@@ -71,6 +71,8 @@ class World {
   plex: string[] | null = null
   scans = 0
   released = true
+  filmStatus = 'released'
+  runTime = ''
   /** Runs instead of answering POST /release. */
   onGrab: (() => Refuse | void) | null = null
   tv: boolean
@@ -89,7 +91,7 @@ class World {
     if (path === '/qualityprofile') return [{ id: 1, name: 'Any' }, { id: 9, name: 'Arrmy' }]
     if (path === '/movie/lookup/tmdb') return this.title()
     if (path === `${base}/lookup`) return [this.title()]
-    if (path === base && method === 'GET') return this.library.map((x) => ({ ...x, isAvailable: this.released, digitalRelease: '2027-04-01T00:00:00Z' }))
+    if (path === base && method === 'GET') return this.library.map((x) => ({ ...x, isAvailable: this.released, status: this.filmStatus, runtime: 150, digitalRelease: '2027-04-01T00:00:00Z' }))
     if (path === base) return this.library.push({ ...data, id: 7 }), { ...data, id: 7 }
     if (path.startsWith(`${base}/`) && method === 'PUT') return (this.library[0] = data)
     if (path.startsWith(`${base}/`) && method === 'DELETE') return this.deletes.push(path + '?' + query), (this.library = []), {}
@@ -149,7 +151,7 @@ class World {
       this.history.push({ movieId: this.tv ? undefined : item, episodeId: this.tv ? item : undefined, eventType: 'downloadFolderImported', date: new Date().toISOString(),
         downloadId: this.hash(name).toUpperCase(), sourceTitle: name, data: { importedPath: `/media/${item}.mkv` }, quality: { quality: { name: 'WEBDL-1080p' } }, languages: [{ id: 1, name: 'English' }] })
       if (this.tv) this.episodes.find((e) => e.id === item).hasFile = true
-      else Object.assign(this.library[0], { hasFile: true, movieFile: { id: 1, path: `/media/${item}.mkv` } })
+      else Object.assign(this.library[0], { hasFile: true, movieFile: { id: 1, path: `/media/${item}.mkv`, mediaInfo: { runTime: this.runTime } } })
     }
   }
 
@@ -383,6 +385,28 @@ test('not released yet, then nothing acceptable, searched again on a backoff', a
   assert.equal(steps(id, 'search').length, 2, 'at once and after 15 minutes; the third comes an hour later')
   assert.match((await stuck()).requests[0].reason, /^Nothing acceptable found, last searched \d+ minutes ago: Unknown quality \(1\)$/)
   assert.equal(listProblems().length, 0)
+})
+
+test('a film still in cinemas is searched; nothing acceptable is no Problem; a file of another length is', async () => {
+  await begin()
+  Object.assign(world, { released: false, filmStatus: 'inCinemas', offered: ['BAD-1'], runTime: '1:32:10' })
+  const { id } = await film()
+  await now()
+  for (const minutes of [15, 60, 360, 1440, 1440]) {
+    mock.timers.tick(minutes * 60_000)
+    await now()
+  }
+  assert.deepEqual([steps(id, 'search').length, listProblems().length, getRequest(id)!.waiting], [6, 0, null])
+  assert.match(getRequest(id)!.stuckReason!, /^Still in cinemas, no good copy yet, last searched/)
+  world.offered = ['A']
+  mock.timers.tick(24 * 60 * 60_000)
+  await now()
+  assert.deepEqual(world.grabs, ['A'])
+  world.finish('A')
+  await pass(1)
+  world.import('A')
+  await now()
+  assert.deepEqual(listProblems().map((p) => [p.kind, p.summary]), [['reported:wrong', 'The file of Film runs 92 minutes, but the film runs 150: it may be another film']])
 })
 
 test('nothing acceptable in the whole backoff: one Problem, still searched daily, closed when a download moves', async () => {

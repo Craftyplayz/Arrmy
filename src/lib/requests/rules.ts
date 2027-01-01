@@ -126,6 +126,9 @@ export function phaseOf(items: Item[], covered: Set<number>, emptySearches = 0):
   return { phase: !missing.length ? 'imported' : uncovered.length ? 'missing' : 'covered', uncovered, releasesOn: null }
 }
 
+/** Whether a file is too far from the film's length (both in minutes) to be that film: fakes carry the names of films in cinemas. Other cuts differ by less than a fifth. */
+export const wrongLength = (film: number, file: number) => film > 0 && file > 0 && Math.abs(file - film) > film / 5
+
 /** The regular seasons with an episode out that a Request lacks. One that is only announced waits: there is nothing to search for yet. */
 export const newSeasons = (episodes: { seasonNumber: number; airDateUtc?: string }[], had: number[], now: number): number[] =>
   [...new Set(episodes.filter((e) => e.airDateUtc && Date.parse(e.airDateUtc) <= now).map((e) => e.seasonNumber))]
@@ -259,7 +262,9 @@ export function stuckReason(r: RequestFacts, downloads: DownloadFacts[], problem
   if (r.failed_searches) return `The search failed ${r.failed_searches === 1 ? 'once' : `${r.failed_searches} times`}, trying again`
   if (!r.empty_searches || r.searched_at === null || (r.next_search_at ?? 0) <= now) return 'Searching'
   const why = detailed && r.search_note ? `: ${r.search_note}` : ''
-  return `Nothing acceptable found, last searched ${agoText(now - r.searched_at)}${why}`
+  // releases_on beside 'missing': a film searched before its home release
+  const what = r.phase === 'missing' && r.releases_on !== null ? 'Still in cinemas, no good copy yet' : 'Nothing acceptable found'
+  return `${what}, last searched ${agoText(now - r.searched_at)}${why}`
 }
 
 /** What a Request that waits for its release date shows in place of a Stuck reason. */

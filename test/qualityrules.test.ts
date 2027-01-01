@@ -116,3 +116,14 @@ test('bonus material on its own scores below the minimum of 0; packs that bring 
     'Extras S01 1080p BluRay x264', 'Extras.S02E03.720p.HDTV.x264',
   ]) assert.ok(score('tv', rel(title)) > 0, title)
 })
+
+test('cinema recordings under a better name score below 0 for movies; ordinary names do not', () => {
+  for (const title of [
+    'Avengers Doomsday (2026) HQ HDRip  720p  x264  [Tam   Tel   Hin   Eng]  HQ Clean  1 8GB', 'Film 2026 1080p HDRip Line Audio x264',
+    'Film.2026.1080p.WEBRip.1XBET', 'Film 2026 720p PreDVDRip x264', 'Film 2026 1080p HDRip New Source',
+  ]) assert.ok(score('movie', rel(title)) < 0, title)
+  for (const title of [
+    'Avengers Doomsday 2026 1080p DCPRIP x264-DKS', 'Avengers Doomsday 2026 iNTERNAL 1080p 10bit HDRip 2CH x265 HEVC-ASP',
+    'Avengers.Endgame.2019.1080p.BluRay.DDP5.1.x265.10bit-GalaxyRG265', 'Cam 2018 1080p NF WEB-DL DDP5.1 x264', 'The Thin Red Line 1998 1080p BluRay DTS x264',
+  ]) assert.ok(score('movie', rel(title)) > 0, title)
+})

@@ -142,6 +142,7 @@ test('the reasons on the Stuck list', () => {
   const empty = { empty_searches: 1, searched_at: 0, next_search_at: now + 1, search_note: 'Not English (3)' }
   assert.equal(say(empty), 'Nothing acceptable found, last searched 1 hour ago: Not English (3)')
   assert.equal(say(empty, [], undefined, false), 'Nothing acceptable found, last searched 1 hour ago')
+  assert.equal(say({ ...empty, releases_on: '2027-04-01T00:00:00Z' }, [], undefined, false), 'Still in cinemas, no good copy yet, last searched 1 hour ago')
   assert.equal(say({}, [download({ has_metadata: 0 })]), null, 'still inside the 5 minutes for a file list')
   assert.equal(say({}, [download({ has_metadata: 0, idle_ms: 5 * MIN })]), 'Fetching file list')
   const stalled = download({ idle_ms: 12 * MIN, progress: 0.4, moved_at: 48 * MIN })
