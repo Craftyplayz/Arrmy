@@ -78,7 +78,7 @@ Requesters never see the machinery. The Admin sees all of it, in a quieter grey 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/admin-desktop.png" alt="The Admin page: Needs you panels with the Doctarr answer, and every connected app up">
+      <img src="docs/screenshots/admin-desktop.png" alt="The Admin page: two Stuck Requests under Needs you, and all 15 connected apps up">
       <p align="center"><b>The Admin page</b><br>What needs you, every connected app and its version, the Doctarr's runs, accounts and the audit log.</p>
     </td>
     <td width="50%" valign="top">
