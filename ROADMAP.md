@@ -140,11 +140,22 @@ Limits: podcasts, manga and comics get no link. A link's id is read once; after 
 | Covers and chapters | `audiobooks()`, which must keep the item id | For an audiobook that came through a Request and has no cover or no chapters: Audiobookshelf's own match and chapter lookup, for those two fields alone. Never the title, author or narrator, which Arrmy sets for an Edition. First a list of what it would change on the Admin page, then one button a book. | 8 |
 | The year | `plays`; `shared_accounts.app_user_id`, else the username | The Admin links an account to its name in Plex on the Accounts panel (`plays.who` is free text today). Audiobookshelf's listening statistics per user, read only. Page `/account/year`: hours watched, films, shows, hours listened, books finished. Each account sees its own. | 12 |
 
-Covers and chapters is a new write to Audiobookshelf, which the code treats as protected: it waits for the Admin's yes, and is tried on a restored backup before the real library.
+Covers and chapters is a new write to Audiobookshelf. When it was planned the code treated Audiobookshelf as protected, and the write was to be tried on a restored backup first. On 2027-01-01 the Admin said Audiobookshelf is no longer protected, now that its move is done, so no such trial is needed. Each write still waits for the Admin's click for that one book.
 
-State (2027-01-01): both built. Unit: which chapters are taken (the same runtime within 15 seconds or 1 %, in order, none before the start), that only a cover or chapters are posted to a stand-in Audiobookshelf, a cover address not in a fresh search refused, the year's edges, that a username alone shows nobody's plays or listening, the Admin's choice of a Plex name. Not yet live, no page seen in a browser, and the cover and chapter buttons were not tried on a restored backup: that comes before the first click on the real library.
+State (2027-01-01): both built. Unit: which chapters are taken (the same runtime within 15 seconds or 1 %, in order, none before the start), that only a cover or chapters are posted to a stand-in Audiobookshelf, a cover address not in a fresh search refused, the year's edges, that a username alone shows nobody's plays or listening, the Admin's choice of a Plex name. Live since 2027-01-01: the migrations ran, both pages answer, and Tautulli's rows carry `play_duration`. Not yet seen: the cover and chapter buttons on a real book, since no audiobook lacked either.
 
 Limits: watching is counted only after the Admin chose the account's name in Plex on the Accounts panel, listening only for the Audiobookshelf user Arrmy made for the account (the Admin's own by its exact name). Hours watched come from Tautulli's `play_duration`, read for all stored plays on the first sync after the release; if Tautulli gives none, they stay 0. Chapters need an ASIN on the Audiobookshelf item and are asked of Audible's US store only. Setting chapters makes Audiobookshelf rewrite the item's metadata file. No list of most watched shows: `plays` holds no titles.
+
+## Stage 13: planned (2027-01-01)
+
+| Piece | Reuses | New | Hours |
+|---|---|---|---|
+| Time left on a download | The answer of qBittorrent's `torrents/info`, which the requests loop reads every 5 seconds and keeps `progress` from | Keep `eta` and `dlspeed` with each download. The Request page and the list say "about 25 minutes left" beside the percentage; qBittorrent's "no estimate" value reads as "no estimate yet". No new call to qBittorrent. | 3 |
+| qBittorrent in the metrics | `/api/metrics`, which Prometheus reads already | Gauges: download speed, upload speed, torrents downloading, torrents stalled, bytes still to come, and the download limit that is set. Counts only, as the rest: never a release name. A Grafana panel for them. | 2 |
+
+No separate exporter container: it would hold qBittorrent's password and put release names into Prometheus.
+
+The download limit is 2 MB/s while the line is 40 Mbps. After the Admin's move the line is about 300 Mbps and the limit goes or rises a lot, so nothing here assumes a speed: the time left is qBittorrent's own, and the limit is a gauge to read the speed graph against. To check before the move: whether any wait before a download counts as stuck assumes the slow line.
 
 ## Out of scope
 

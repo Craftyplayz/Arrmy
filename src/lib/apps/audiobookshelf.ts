@@ -1,4 +1,4 @@
-// Audiobookshelf is protected. Everything Arrmy may do with its library is here: read, ask for a scan of the one
+// Everything Arrmy does with Audiobookshelf's library is here: read, ask for a scan of the one
 // library that holds the audiobooks, and, each only on the Admin's click for that one book, set an item's cover and set
 // its chapters (requests/shelf.ts). Never its title, author, narrator, series or other metadata, so never its "match".
 // (Accounts are in abs-users.ts.)
