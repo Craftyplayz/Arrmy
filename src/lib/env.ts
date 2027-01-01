@@ -60,6 +60,12 @@ export const env = {
   /** The Plex server owner's token. Without it Arrmy cannot see what Plex shows. */
   get PLEX_TOKEN() { return opt('PLEX_TOKEN')?.trim() || undefined },
   get PLEXTV_URL() { return or('PLEXTV_URL', 'https://plex.tv') },
+  /** A Trakt API app's client id. Without it no Trakt watchlist can be linked. */
+  get TRAKT_CLIENT_ID() { return opt('TRAKT_CLIENT_ID')?.trim() || undefined },
+  get TRAKT_URL() { return or('TRAKT_URL', 'https://api.trakt.tv') },
+  /** Both are sent secrets or name one: never passed in docker-compose, so they cannot be repointed. */
+  get PLEX_DISCOVER_URL() { return or('PLEX_DISCOVER_URL', 'https://discover.provider.plex.tv') },
+  get PLEX_RSS_URL() { return or('PLEX_RSS_URL', 'https://rss.plex.tv') },
   get TAUTULLI_URL() { return or('TAUTULLI_URL', 'http://tautulli:8181') },
   /** Without it no watch history is read. */
   get TAUTULLI_API_KEY() { return opt('TAUTULLI_API_KEY') },

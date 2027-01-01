@@ -1,5 +1,5 @@
 // TMDB, for Discover and the movie and TV title pages. Asked from the server only, and only at one fixed host.
-import { body, http } from './apps/http.ts'
+import { body, http, HttpError } from './apps/http.ts'
 import { db } from './db.ts'
 import { env } from './env.ts'
 import { getRequest, type RequestStatus } from './requests/index.ts'
@@ -83,4 +83,23 @@ export function tagged(list: Item[]): Tagged[] {
     const request = found && getRequest(found.id)
     return { ...item, request: request ? { id: request.id, status: request.status, percent: request.percent } : null }
   })
+}
+
+/** The id a Request goes by (TMDB of a movie, TVDB of a show), from whichever ids a watchlist entry carries. Null: none can be found. */
+export async function externalId(type: Kind, ids: { tmdb?: number; tvdb?: number; imdb?: string }): Promise<number | null> {
+  const own = type === 'movie' ? ids.tmdb : ids.tvdb
+  if (own) return own
+  if (!hasKey()) return null
+  const ask = (path: string, query?: Record<string, string>) => get(path, query).catch((error) => {
+    if (error instanceof HttpError && error.status === 404) return null
+    throw error
+  })
+  let tmdbId = ids.tmdb
+  for (const [id, source] of [[ids.imdb, 'imdb_id'], [ids.tvdb, 'tvdb_id']] as const) {
+    if (!tmdbId && id) tmdbId = (await ask(`/find/${encodeURIComponent(id)}`, { external_source: source }))?.[`${type}_results`]?.[0]?.id
+  }
+  if (!whole(tmdbId)) return null
+  if (type === 'movie') return tmdbId
+  const tvdbId = (await ask(`/tv/${tmdbId}/external_ids`))?.tvdb_id
+  return whole(tvdbId) ? tvdbId : null
 }

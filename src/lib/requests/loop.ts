@@ -18,6 +18,7 @@ import { dropEdition, isEdition, reconcileEditions } from './editions.ts'
 import { mangaRound } from './manga.ts'
 import { syncHistory } from './history.ts'
 import { reconcilePodcasts } from './podcasts.ts'
+import { syncWatchlists } from './watchlists.ts'
 import {
   appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readEpisodes, readHistory,
   readMedia, readQueue, readReleases, readShows, readTorrents, refreshQueue, sendRelease,
@@ -38,6 +39,7 @@ const RECONCILE_EVERY = 30_000
 const SAMPLE_EVERY = 60_000
 const NEW_SEASONS_EVERY = 60 * 60_000
 const HISTORY_EVERY = 10 * 60_000
+const WATCHLISTS_EVERY = 60 * 60_000
 
 export function startRequests(): void {
   const state = shared()
@@ -55,6 +57,11 @@ export function startRequests(): void {
       if (Date.now() >= state.historyAt) {
         state.historyAt = Date.now() + HISTORY_EVERY
         void attempt('watch history', syncHistory)
+      }
+      // not while one runs: a list linked meanwhile asks to be read at once
+      if (!state.readingWatchlists && Date.now() >= state.watchlistsAt) {
+        state.watchlistsAt = Date.now() + WATCHLISTS_EVERY
+        void attempt('watchlists', syncWatchlists)
       }
       await new Promise<void>((ok) => void setTimeout(ok, TICK).unref())
     }

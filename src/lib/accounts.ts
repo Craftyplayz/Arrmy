@@ -37,7 +37,11 @@ export async function syncAdmin(): Promise<void> {
   }
   const samePassword = await verifyPassword(password, row.password_hash)
   if (samePassword && row.username === username) return
-  if (!samePassword) setPassword(row.id, await hashPassword(password))
+  if (!samePassword) {
+    // no hash: the environment was broken until now, which is no new password
+    if (row.password_hash) dropWatchlists(row.id)
+    setPassword(row.id, await hashPassword(password))
+  }
   db().prepare('UPDATE accounts SET username = ? WHERE id = ?').run(username, row.id)
   audit('arrmy', 'Admin account updated from the environment', { username })
 }
@@ -49,6 +53,9 @@ function setPassword(id: number, hash: string) {
   db().prepare('DELETE FROM sessions WHERE account_id = ?').run(id)
   db().prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(hash, id)
 }
+
+/** On a new password, not in setPassword: that also runs on every start while the Admin's environment is broken. */
+const dropWatchlists = (id: number) => db().prepare('DELETE FROM watchlists WHERE account_id = ?').run(id)
 
 // --- Requesters, managed by the Admin. Each returns what went wrong, or undefined.
 
@@ -77,6 +84,7 @@ export async function resetPassword(actor: string, id: number, password: string)
   const username = requesterName(id)
   if (!username) return 'That account no longer exists.'
   setPassword(id, hash)
+  dropWatchlists(id)
   audit(actor, 'Password reset', { username })
 }
 
