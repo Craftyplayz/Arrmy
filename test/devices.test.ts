@@ -11,7 +11,7 @@ import { type Account, adminReady, createRequester, deleteRequester, listAccount
 import { auditLog } from '../src/lib/audit.ts'
 import { MAX_ATTEMPTS, sign } from '../src/lib/auth/rules.ts'
 import { db } from '../src/lib/db.ts'
-import { KINDS, lookFor } from '../src/lib/devices/files.ts'
+import { ebookPlace, KINDS, lookFor } from '../src/lib/devices/files.ts'
 import { deviceOf, linkDevice, newCode, setSends, unlinkDevice, waitingCache } from '../src/lib/devices/index.ts'
 import { CODE_LIFETIME, deviceName, FILES_PER_ANSWER, MAX_WRONG_CODES, rangeStart, safeSegment } from '../src/lib/devices/rules.ts'
 
@@ -208,7 +208,7 @@ test('waiting: the account\'s own Available ebooks and manga, not yet delivered,
   request('mum', 'manga', 'Berserk', { external: 55 })
   const token = linked(mum), files = await list(token)
   assert.deepEqual(files.map(({ kind, path }) => [kind, path]), [
-    ['ebook', 'Jane Austen/Emma.epub'], ['manga', 'Berserk/Berserk - Ch. 0002.cbz'], ['manga', 'Berserk/Berserk - Ch. 0010.cbz'],
+    ['ebook', '- - Emma.epub'], ['manga', 'Berserk/Berserk - Ch. 0002.cbz'], ['manga', 'Berserk/Berserk - Ch. 0010.cbz'],
   ])
   assert.equal(files[0]!.size, 4)
   assert.equal((await lookFor(mum)).skipped, 1)
@@ -230,7 +230,18 @@ test('waiting: the account\'s own Available ebooks and manga, not yet delivered,
   assert.deepEqual(await list(token), [])
   ebook('mum', 'Frankenstein', 'Mary Shelley')
   down = true
-  assert.deepEqual((await list(token)).map((f) => f.path), ['Mary Shelley/Frankenstein.epub'])
+  assert.deepEqual((await list(token)).map((f) => f.path), ['- - Frankenstein.epub'])
+})
+
+test('a series Request\'s ebooks go to a folder of the series, numbered as a Kindle keeps them', async () => {
+  put(join(books, 'Enid Blyton', 'Five on a Hike Together.epub'))
+  const id = request('mum', 'ebook', 'The Famous Five (series)')
+  db().prepare("UPDATE requests SET scope = 'series' WHERE id = ?").run(id)
+  db().prepare("INSERT INTO request_books (request_id, work_id, title, author, position, available_at) VALUES (?, 1, 'Five on a Hike Together', 'Enid Blyton', 10, 1)").run(id)
+  assert.deepEqual((await list(linked(mum))).map((f) => f.path), ['The Famous Five/The Famous Five - 10 - Five on a Hike Together.epub'])
+  const place = (position: number | null) => ebookPlace({ title: 'T', scope: 'series', request: 'S (series)', position }).name
+  assert.deepEqual([place(1), place(11.5), place(null)], ['S - 01 - T', 'S - 11.5 - T', 'S - T'])
+  assert.deepEqual(ebookPlace({ title: 'T', scope: 'author', request: 'A', position: 3 }), { folder: '', name: '- - T' })
 })
 
 test('comics: the account\'s own Available volumes, from inside the comics folder only', async () => {
@@ -298,7 +309,7 @@ test('the answer is shared and kept for 30 seconds, until a delivery, the switch
   mock.timers.tick(30_000)
   assert.deepEqual([(await sync(token)).length, walks.mock.callCount()], [2, 2])
   await delivered(as(token), on(emma!.id))
-  assert.deepEqual([(await sync(token)).map((f) => f.path), walks.mock.callCount()], [['Jane Austen/Persuasion.epub'], 3])
+  assert.deepEqual([(await sync(token)).map((f) => f.path), walks.mock.callCount()], [['- - Persuasion.epub'], 3])
   await delivered(as(token), on(emma!.id))
   await sync(token)
   assert.equal(walks.mock.callCount(), 3)
@@ -319,7 +330,7 @@ test('a book someone adds to an author Request takes nothing from its owner, and
   assert.deepEqual((await list(token)).map((f) => f.id), [emma!.id])
   assert.equal((await file(as(token), on(emma!.id))).status, 200)
   db().prepare('UPDATE request_books SET available_at = 1 WHERE request_id = ?').run(id)
-  assert.deepEqual((await list(token)).map((f) => f.path), ['Jane Austen/Emma.epub', 'Jane Austen/Persuasion.epub'])
+  assert.deepEqual((await list(token)).map((f) => f.path), ['- - Emma.epub', '- - Persuasion.epub'])
 })
 
 test('a deleted account\'s username cannot be taken while its Requests are there', async () => {

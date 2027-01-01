@@ -15,7 +15,7 @@ import { attempt } from '../requests/store.ts'
 import { forgetWaiting, sends, waitingCache } from './index.ts'
 import { FILES_PER_ANSWER, safeSegment } from './rules.ts'
 
-/** path: below the kind's root, with forward slashes. folder and name: what the device saves it as, before they are made safe. */
+/** path: below the kind's root, with forward slashes. folder ('' for none) and name: what the device saves it as, before they are made safe. */
 type Found = { path: string; folder: string; name: string; requestId: number }
 /** missing: how many the account should have that have no file of this kind. */
 type Kind = { root: string; extension: string; find: (account: Account) => Promise<{ found: Found[]; missing?: number }> }
@@ -30,11 +30,22 @@ async function filesIn(root: string, folder: string, extension: string): Promise
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
 }
 
+/**
+ * A Kindle's own order: <Series>/<Series> - 01 - <Title>, and "- - <Title>" by itself for a book of no series. Only a series
+ * Request knows its books' series.
+ */
+export function ebookPlace(book: { title: string; scope: string; request: string; position: number | null }): { folder: string; name: string } {
+  if (book.scope !== 'series') return { folder: '', name: `- - ${book.title}` }
+  const series = book.request.replace(/ \(series\)$/, ''), [whole, part] = String(book.position ?? '').split('.')
+  const number = whole ? `${whole.padStart(2, '0')}${part ? `.${part}` : ''} - ` : ''
+  return { folder: series, name: `${series} - ${number}${book.title}` }
+}
+
 /** LazyLibrarian names an ebook <Author>/<Title>.epub. Each book counts by itself: its Request waits again whenever someone adds a book. */
 async function findEbooks(account: Account) {
-  const books = db().prepare(`SELECT b.title, b.author, b.request_id FROM request_books b JOIN requests r ON r.id = b.request_id
+  const books = db().prepare(`SELECT b.title, b.author, b.request_id, b.position, r.scope, r.title AS request FROM request_books b JOIN requests r ON r.id = b.request_id
     WHERE r.media_type = 'ebook' AND b.available_at IS NOT NULL AND ${MINE} ORDER BY r.id, b.position, b.id`)
-    .all(account.username) as { title: string; author: string | null; request_id: number }[]
+    .all(account.username) as { title: string; author: string | null; request_id: number; position: number | null; scope: string; request: string }[]
   if (!books.length) return { found: [], missing: 0 }
   const files = (await filesIn(KINDS.ebook!.root, '', '.epub')).map((path) => {
     const title = basename(path, extname(path))
@@ -46,7 +57,7 @@ async function findEbooks(account: Account) {
   const found = books.flatMap((book): Found[] => {
     const name = surname(book.author), near = name ? byWord.get(name) ?? [] : files, title = plain(book.title)
     const file = near.find((f) => f.plain === title && sameBook(f, book)) ?? near.find((f) => sameBook(f, book))
-    return file ? [{ path: file.path, folder: book.author ?? 'Unknown', name: book.title, requestId: book.request_id }] : []
+    return file ? [{ path: file.path, ...ebookPlace(book), requestId: book.request_id }] : []
   })
   return { found, missing: books.length - found.length }
 }
@@ -124,7 +135,7 @@ async function look(account: Account): Promise<Look> {
   }
 
   // counted over delivered files too, so a chapter of volume 2 never lands on one of volume 1 that is on the device already
-  const to = (f: Found & { kind: string }, mark = '') => `${safeSegment(f.folder)}/${safeSegment(f.name, mark + KINDS[f.kind]!.extension)}`
+  const to = (f: Found & { kind: string }, mark = '') => `${f.folder && `${safeSegment(f.folder)}/`}${safeSegment(f.name, mark + KINDS[f.kind]!.extension)}`
   const times = new Map<string, number>()
   for (const f of all.values()) times.set(to(f).toLowerCase(), (times.get(to(f).toLowerCase()) ?? 0) + 1)
   const place = (f: Found & { kind: string }) =>
