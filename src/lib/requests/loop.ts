@@ -225,8 +225,8 @@ async function followShows(): Promise<void> {
     if (!show?.seasons.some((s) => s.seasonNumber > 0 && !had.includes(s.seasonNumber))) continue
     await attempt(`new seasons of request ${id}`, () => lock(id, async () => {
       const episodes = await readEpisodes(show.id)
-      const r = requestRow(id) // read again: someone may have added seasons meanwhile
-      if (!r || r.removing) return
+      const r = requestRow(id) // read again: someone may have added seasons, or the Admin stopped it, meanwhile
+      if (!r || r.removing || r.follow !== 1) return
       const added = newSeasons(episodes, seasonsOf(r)!, Date.now())
       if (added.length) addSeasons(r, added, `Season${added.length === 1 ? '' : 's'} ${added.join(', ')} came out and ${added.length === 1 ? 'was' : 'were'} added`)
     }))

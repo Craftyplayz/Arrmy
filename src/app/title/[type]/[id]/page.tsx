@@ -7,6 +7,7 @@ import { artistFor, groupFor, narratorsFor, titleFor } from '../../../../lib/req
 import type { BookMedia, Scope } from '../../../../lib/requests/rules.ts'
 import { details, hasKey, tagged } from '../../../../lib/tmdb.ts'
 import { logged, Shelf } from '../../../discover/Cards.tsx'
+import { Collection } from '../../../requests/Collection.tsx'
 import { AlbumForm, BookForm, NarratorForm, RequestForm } from '../../../requests/RequestForm.tsx'
 import { isBookType, MEDIA_TYPES, mbidOf, positiveId, scopeOf, searchType } from '../../../requests/view.ts'
 import { TitleHead } from '../../../TitleHead.tsx'
@@ -108,6 +109,7 @@ export default async function TitlePage({ params, searchParams }: {
           {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
         </>
       )}
+      {type === 'movie' && <Collection movie={id} />}
       {more && more.cast.length > 0 && (
         <section className="block">
           <h2>Cast</h2>

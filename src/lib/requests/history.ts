@@ -3,6 +3,9 @@ import { tautulliGuids, tautulliHistory } from '../apps/tautulli.ts'
 import type { Account } from '../accounts.ts'
 import { db } from '../db.ts'
 import { env } from '../env.ts'
+import { readEpisodes } from './media.ts'
+import { finishedNewest } from './rules.ts'
+import { attempt, logMoment, type RequestDbRow, seasonsOf } from './store.ts'
 
 const DAY = 24 * 60 * 60_000
 
@@ -32,6 +35,26 @@ export async function syncHistory(): Promise<void> {
   // a join, so a play of a title without a Request is not rewritten (and its index entry with it) every hour
   db().prepare(`UPDATE plays SET request_id = r.id FROM requests r
     WHERE r.media_type = plays.media_type AND r.external_id = plays.external_id AND plays.request_id IS NULL AND plays.external_id > 0`).run()
+  await followFinished(newest ? newest - 2 * DAY : 0)
+}
+
+/** Turns follow on for a show whose newest requested season someone finished. Only from 0: -1 is the Admin's stop. */
+async function followFinished(since: number): Promise<void> {
+  const shows = db().prepare("SELECT * FROM requests WHERE media_type = 'tv' AND follow = 0 AND removing = 0 AND app_id IS NOT NULL").all() as RequestDbRow[]
+  for (const r of shows) {
+    const seasons = seasonsOf(r) ?? [], newest = Math.max(0, ...seasons)
+    const plays = db().prepare('SELECT season, episode, complete FROM plays WHERE request_id = ? AND season = ? AND complete = 1 AND watched_at >= ?')
+      .all(r.id, newest, since) as { season: number; episode: number; complete: number }[]
+    if (!newest || !plays.length) continue
+    // Sonarr being down must not fail the sync.
+    // shortcut: tried again only while the play is in the two days read again, and Sonarr is asked each round for a season not yet finished; remember the plays that were judged once either costs something.
+    await attempt(`following request ${r.id}`, async () => {
+      if (!finishedNewest(plays, seasons, await readEpisodes(r.app_id!), Date.now())) return
+      // the Admin may have stopped it, or be removing it, while Sonarr answered
+      const { changes } = db().prepare('UPDATE requests SET follow = 1 WHERE id = ? AND follow = 0 AND removing = 0').run(r.id)
+      if (changes) logMoment(r.id, 'requested', `Someone finished season ${newest}, so new seasons are added from now on`)
+    })
+  }
 }
 
 /** Gives plays their TMDB or TVDB id, asking Tautulli once per title. A title it names no id for is asked again for a week. */

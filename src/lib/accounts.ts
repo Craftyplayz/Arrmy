@@ -46,10 +46,11 @@ export async function syncAdmin(): Promise<void> {
   audit('arrmy', 'Admin account updated from the environment', { username })
 }
 
-/** Also signs the person out everywhere, and unlinks the device. */
+/** Also signs the person out everywhere, unlinks the device and ends the calendar address. */
 function setPassword(id: number, hash: string) {
   db().prepare('DELETE FROM devices WHERE account_id = ?').run(id)
   db().prepare('DELETE FROM device_codes WHERE account_id = ?').run(id)
+  db().prepare('DELETE FROM calendar_tokens WHERE account_id = ?').run(id)
   db().prepare('DELETE FROM sessions WHERE account_id = ?').run(id)
   db().prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(hash, id)
 }

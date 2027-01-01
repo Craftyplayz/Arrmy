@@ -60,7 +60,7 @@ export async function byGenre(type: Kind, genre: number, page: number) {
 }
 
 /** What the title page adds to what Radarr and Sonarr say. id: as in Item. */
-export async function details(type: Kind, id: number): Promise<{ cast: Person[]; trailer: string | null; similar: Item[] } | undefined> {
+export async function details(type: Kind, id: number): Promise<{ cast: Person[]; trailer: string | null; similar: Item[]; collection: number | null } | undefined> {
   if (!whole(id)) return
   const tmdbId = type === 'movie' ? id : (await get(`/find/${id}`, { external_source: 'tvdb_id' })).tv_results?.[0]?.id
   if (!whole(tmdbId)) return
@@ -72,8 +72,20 @@ export async function details(type: Kind, id: number): Promise<{ cast: Person[];
     cast: (x[credits]?.cast ?? []).slice(0, 12).map((p: any): Person => ({ name: p.name, role: p.character ?? p.roles?.[0]?.character ?? '', photo: image('w185', p.profile_path) })),
     trailer: trailer ? `https://www.youtube.com/watch?v=${trailer.key}` : null,
     similar: await items(type, x.recommendations?.results?.slice(0, 12)),
+    collection: whole(x.belongs_to_collection?.id) ? x.belongs_to_collection.id : null,
   }
 }
+
+/** A franchise of movies, oldest first. A film with no date yet is not out, so it goes last. */
+export async function collection(id: number): Promise<{ name: string; films: Item[] } | undefined> {
+  if (!whole(id)) return
+  const x = await get(`/collection/${id}`)
+  const when = (p: any) => String(p?.release_date || '9999')
+  return { name: String(x.name ?? ''), films: await items('movie', [...(x.parts ?? [])].sort((a, b) => when(a).localeCompare(when(b)))) }
+}
+
+export const requestedWords = (done: number, failed: number) =>
+  `Requested ${done} ${done === 1 ? 'film' : 'films'}.${failed ? ` ${failed} could not be requested.` : ''}`
 
 /** The same tag search results carry: the title's Request, if it has one. */
 export function tagged(list: Item[]): Tagged[] {

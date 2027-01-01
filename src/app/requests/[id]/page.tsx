@@ -9,9 +9,11 @@ import { mangaOf } from '../../../lib/requests/manga.ts'
 import { booksOf, requestRow } from '../../../lib/requests/store.ts'
 import { Cases } from '../../admin/Problems.tsx'
 import { TitleHead } from '../../TitleHead.tsx'
+import { Collection } from '../Collection.tsx'
 import { CopyLog } from '../CopyLog.tsx'
 import { LiveStatus } from '../live.tsx'
 import { Manage } from '../Manage.tsx'
+import { StopFollowing } from '../StopFollowing.tsx'
 import { ManualBox } from '../ManualBox.tsx'
 import { AlbumForm, RequestForm } from '../RequestForm.tsx'
 import { FullLog } from '../Steps.tsx'
@@ -77,6 +79,8 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         <p className="block"><Link className="btn" href={`/title/audiobook/${externalId}?narrators=choose`}>Request another narrator</Link></p>
       )}
 
+      {request.mediaType === 'movie' && <Collection movie={externalId} />}
+
       {podcast && <p className="note">New episodes arrive by themselves.</p>}
       {manga && <p className="note">New chapters arrive by themselves.</p>}
       {comic && <p className="note">New issues arrive by themselves.</p>}
@@ -123,6 +127,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
               <section style={{ marginTop: 24 }}>
                 <h3>Manage</h3>
                 <Manage id={request.id} title={request.title} mediaType={request.mediaType} />
+                {request.follows && <StopFollowing id={request.id} />}
               </section>
             </div>
             <section>

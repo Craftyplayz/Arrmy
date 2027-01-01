@@ -607,6 +607,15 @@ const NO_RELEASES = 'Audiobookshelf downloads podcast episodes itself: there are
 const MANGA_PICKED = 'Mangarr picks the releases of manga itself: there are none to choose.'
 const COMICS_PICKED = 'Kapowarr picks the releases of comics itself: there are none to choose.'
 
+/** -1, not 0: finishing a season never turns it on again, asking for it does. */
+export async function stopFollowing(admin: Account, id: number): Promise<void> {
+  const r = adminOnly(admin, id)
+  if (r.media_type !== 'tv') throw new Error('Only a show gets new seasons.')
+  updateRequest(id, { follow: -1 })
+  audit(admin.username, 'Stopped following', { request: id, title: r.title })
+  logMoment(id, 'admin', `${whoAsked(admin)} stopped new seasons from being added`)
+}
+
 /** Drops the downloads that are not moving, or all of them if every one moves. */
 export async function tryAnotherRelease(admin: Account, id: number): Promise<void> {
   const r = adminOnly(admin, id)

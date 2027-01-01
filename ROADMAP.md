@@ -117,6 +117,8 @@ Limits known beforehand: Remove deletes a Request's downloads, so an indexer's c
 | Follow after finishing | `requests.follow`, `followShows()`, `plays` | Pure `finishedNewest(plays, seasons)`: someone finished the last episode of the newest requested season. `syncHistory` then sets `follow = 1`. The Admin gets a switch to stop following on the Request page; nothing turns it off today. | 3 |
 | Upcoming | Sonarr and Radarr `/calendar`, which lists monitored titles only, and only requested titles are monitored | Page `/upcoming` in the nav: the next 30 days, by day. Then `/api/calendar/<token>.ics`, one token per account shown on the Account page, since a calendar app sends no cookie. | 6 |
 
+State (2027-01-01): all three built. Unit: a collection's films and their order, what counts as a finished season, follow turned on by a play and left alone after the Admin's stop, the day a film or episode comes out, the feed's text with a hostile title, the token made, replaced, ended and refused. A security review found nothing in the feed. Not yet live, and no page of it was seen in a browser. Sonarr's calendar call was not checked against its documentation: if it leaves the show's name out, the Upcoming page shows no TV.
+
 ### Stage 11: the Request page, for the family
 
 | Piece | Reuses | New | Hours |

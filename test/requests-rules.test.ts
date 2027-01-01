@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, importStep, indexerResults, type Item, markTried, namedFirst, percentOf, phaseOf, pickRelease, type Release,
+  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, markTried, namedFirst, percentOf, phaseOf, pickRelease, type Release,
   SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
 } from '../src/lib/requests/rules.ts'
 
@@ -161,4 +161,22 @@ test('indexer results count what says something about the release, and flag 10 g
     d('Good', 'active'), d(null, 'imported'),
   ])
   assert.deepEqual(results, [{ indexer: 'Bad', grabbed: 10, finished: 1, poor: true }, { indexer: 'Good', grabbed: 3, finished: 1, poor: false }])
+})
+
+test('a season is finished once its last listed episode has aired and was watched to the end', () => {
+  const now = Date.parse('2027-01-01'), out = '2026-01-01T00:00:00Z', later = '2027-06-01T00:00:00Z'
+  const ep = (seasonNumber: number, episodeNumber: number, airDateUtc?: string) => ({ seasonNumber, episodeNumber, airDateUtc })
+  const seen = (season: number, episode: number, complete = 1) => ({ season, episode, complete })
+  const done = [ep(1, 2, out), ep(1, 1, out), ep(0, 9, out)]
+  assert.equal(finishedNewest([seen(1, 2)], [0, 1], done, now), true)
+  assert.equal(finishedNewest([seen(1, 1), seen(1, 2, 0)], [1], done, now), false)
+  assert.equal(finishedNewest([], [1], done, now), false)
+  // specials: never the newest season, and alone they are nothing to finish
+  assert.equal(finishedNewest([seen(0, 9)], [0], done, now), false)
+  // still airing, or the last episode has no date yet
+  for (const last of [ep(1, 3, later), ep(1, 3)]) assert.equal(finishedNewest([seen(1, 2)], [1], [...done, last], now), false)
+  // the newest requested season is only announced, or not listed at all: the one before does not stand in
+  for (const episodes of [[...done, ep(2, 1, later)], done]) assert.equal(finishedNewest([seen(1, 2)], [1, 2], episodes, now), false)
+  // an older season is not the newest
+  assert.equal(finishedNewest([seen(1, 2)], [1, 2], [...done, ep(2, 1, out)], now), false)
 })

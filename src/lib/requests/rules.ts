@@ -122,6 +122,18 @@ export const newSeasons = (episodes: { seasonNumber: number; airDateUtc?: string
   [...new Set(episodes.filter((e) => e.airDateUtc && Date.parse(e.airDateUtc) <= now).map((e) => e.seasonNumber))]
     .filter((s) => s > 0 && !had.includes(s)).sort((a, b) => a - b)
 
+/**
+ * Whether someone watched to the end of the newest requested season: its last listed episode has aired and was finished.
+ * Specials never count. A season still airing, or only announced, is not finished, and no earlier season stands in for it.
+ */
+export function finishedNewest(plays: { season: number | null; episode: number | null; complete: number }[], seasons: number[],
+  episodes: { seasonNumber: number; episodeNumber: number; airDateUtc?: string }[], now: number): boolean {
+  const newest = Math.max(0, ...seasons)
+  if (!newest) return false
+  const last = episodes.filter((e) => e.seasonNumber === newest).sort((a, b) => b.episodeNumber - a.episodeNumber)[0]
+  return !!last?.airDateUtc && Date.parse(last.airDateUtc) <= now && plays.some((p) => !!p.complete && p.season === newest && p.episode === last.episodeNumber)
+}
+
 // --- Torrents
 
 /** What qBittorrent's /torrents/info says of one torrent. */

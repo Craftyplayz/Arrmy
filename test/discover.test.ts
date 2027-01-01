@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import manifest from '../src/app/manifest.ts'
 import { isPublicPath } from '../src/lib/auth/rules.ts'
 import { db } from '../src/lib/db.ts'
-import { byGenre, details, hasKey, tagged, trending } from '../src/lib/tmdb.ts'
+import { byGenre, collection, details, hasKey, requestedWords, tagged, trending } from '../src/lib/tmdb.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-discover-'))
 process.env.ARRMY_DB = join(dir, 'arrmy.db')
@@ -25,6 +25,9 @@ const answers: Record<string, unknown> = {
   '/tv/2/external_ids': { tvdb_id: null },
   '/genre/movie/list': { genres: [{ id: 28, name: 'Action' }] },
   '/discover/movie': { total_pages: 900, results: [] },
+  '/movie/605': { belongs_to_collection: { id: 10, name: 'Saga' } },
+  '/movie/606': { belongs_to_collection: null },
+  '/collection/10': { name: 'Saga', parts: [{ id: 3, title: 'Not out', release_date: '' }, { id: 2, title: 'Second', release_date: '2003-05-15' }, { id: 1, title: 'First', release_date: '1999-03-30' }] },
   '/find/55': { tv_results: [{ id: 1 }] },
   '/tv/1': {
     aggregate_credits: { cast: Array.from({ length: 20 }, (_, i) => ({ name: `P${i}`, roles: [{ character: 'Self' }] })) },
@@ -84,6 +87,20 @@ test('shows go by their TVDB id, and requested titles are tagged', async () => {
   const show = await details('tv', 55)
   assert.equal(show!.cast.length, 12)
   assert.deepEqual([show!.cast[0].role, show!.trailer], ['Self', 'https://www.youtube.com/watch?v=abcdef123'])
+})
+
+test('a movie says its collection, whose films come oldest first, the unreleased last', async () => {
+  assert.equal((await details('movie', 605))!.collection, 10)
+  assert.equal((await details('movie', 606))!.collection, null)
+  const saga = (await collection(10))!
+  assert.equal(saga.name, 'Saga')
+  assert.deepEqual(saga.films.map((f) => [f.mediaType, f.id, f.year]), [['movie', 1, 1999], ['movie', 2, 2003], ['movie', 3, null]])
+  assert.equal(await collection(0), undefined)
+})
+
+test('the answer counts what was requested and what was not', () => {
+  assert.equal(requestedWords(1, 0), 'Requested 1 film.')
+  assert.equal(requestedWords(2, 1), 'Requested 2 films. 1 could not be requested.')
 })
 
 test('the manifest and every icon open without signing in', () => {

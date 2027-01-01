@@ -1,11 +1,12 @@
 import { requireAccount } from '../../lib/auth/session.ts'
+import { calendarMadeAt } from '../../lib/calendar.ts'
 import { lookFor } from '../../lib/devices/files.ts'
 import { deviceOf, sends } from '../../lib/devices/index.ts'
 import type { Source } from '../../lib/requests/watchlistrules.ts'
 import { offered, watchlistsOf } from '../../lib/requests/watchlists.ts'
 import { when } from '../requests/view.ts'
 import { ActionForm } from '../sign-in/ActionForm.tsx'
-import { codeAction, linkWatchlistAction, sendAction, unlinkAction, unlinkWatchlistAction } from './actions.ts'
+import { calendarAction, codeAction, linkWatchlistAction, removeCalendarAction, sendAction, unlinkAction, unlinkWatchlistAction } from './actions.ts'
 
 export const metadata = { title: 'Account · Arrmy' }
 
@@ -21,6 +22,7 @@ const LISTS: Record<Source, { name: string; note: string }> = {
 export default async function AccountPage() {
   const account = await requireAccount()
   const device = deviceOf(account.id), on = sends(account.id), skipped = device ? (await lookFor(account)).skipped : null
+  const calendar = calendarMadeAt(account.id)
   const can = offered(account), linked = new Map(watchlistsOf(account).map((w) => [w.source, w]))
   return (
     <main id="content" tabIndex={-1} className="compact">
@@ -47,6 +49,12 @@ export default async function AccountPage() {
             <h2 id="link">Link a device</h2>
             <p className="in">A Kindle with KOReader and the Arrmy plugin can fetch the ebooks, comics and manga you request.{device && ` Linking another one replaces ${device.name}.`}</p>
             <ActionForm action={codeAction} submit="Show a code" />
+          </section>
+          <section aria-labelledby="calendar">
+            <h2 id="calendar">Calendar</h2>
+            <p className="in">Upcoming movies and shows in your own calendar app. Anyone with the link can see them.{!!calendar && <> Your link was made {at(calendar)}. A new one stops the old one.</>}</p>
+            <ActionForm action={calendarAction} submit="Make a calendar link" />
+            {!!calendar && <ActionForm action={removeCalendarAction} submit="Delete the link" />}
           </section>
           <section aria-labelledby="watchlists" style={GAPS}>
             <h2 id="watchlists">Watchlists</h2>
