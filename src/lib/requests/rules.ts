@@ -1,4 +1,6 @@
 // Every decision about a Request, without I/O.
+import { words } from './bookrules.ts'
+
 export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook' | 'podcast' | 'music' | 'manga' | 'comic'
 /** Filled through LazyLibrarian; movies, TV and music through Radarr, Sonarr and Lidarr. */
 export type BookMedia = 'audiobook' | 'ebook'
@@ -6,6 +8,13 @@ export const isBook = (type: unknown): type is BookMedia => type === 'audiobook'
 /** What a book Request asks for: one book, a series, or everything by an author. */
 export type Scope = 'title' | 'series' | 'author'
 export type RequestStatus = 'requested' | 'downloading' | 'available'
+
+/** Search results, those whose title or author holds every word that was typed first. Each half keeps its order. */
+export function namedFirst<T extends { title: string; author?: string | null }>(term: string, found: T[]): T[] {
+  const typed = words(term).split(' ')
+  const named = (t: T) => typed.every((w) => ` ${words(`${t.title} ${t.author ?? ''}`)}`.includes(` ${w}`))
+  return [...found.filter(named), ...found.filter((t) => !named(t))]
+}
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND

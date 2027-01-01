@@ -29,7 +29,7 @@ import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, rea
 import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
-  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, type LogStep, type MediaType, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
+  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, type LogStep, type MediaType, namedFirst, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
 import {
   addSeasons, type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
@@ -96,7 +96,7 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
     console.error(`[requests] ${(error as Error).message}`)
     return []
   })))
-  return Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat()
+  return namedFirst(text, Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat())
 }
 
 function withRequest(title: Title): SearchResult {

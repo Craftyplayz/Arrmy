@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, importStep, indexerResults, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
+  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, importStep, indexerResults, type Item, markTried, namedFirst, percentOf, phaseOf, pickRelease, type Release,
   SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
 } from '../src/lib/requests/rules.ts'
 
@@ -16,6 +16,13 @@ const torrent = (over: Partial<Torrent>): Torrent => ({
 const download = (over: Partial<DownloadFacts>): DownloadFacts => ({
   state: 'active', size: 100, progress: 0.5, has_metadata: 1, torrent_state: 'downloading', idle_ms: 0, moved_at: 0, seeders: 3, finished_at: null,
   grabbed_at: 0, protocol: 'torrent', ...over,
+})
+
+test('search results that hold every typed word come first, by title or author, each half in its order', () => {
+  const found = [{ title: 'Avenging angel' }, { title: 'Avengers: Doomsday' }, { title: 'Carrie', author: 'Stephen King' }, { title: 'The Avengers' }]
+  assert.deepEqual(namedFirst('avengers', found).map((t) => t.title), ['Avengers: Doomsday', 'The Avengers', 'Avenging angel', 'Carrie'])
+  assert.deepEqual(namedFirst('king steph', found)[0], found[2])
+  assert.deepEqual(namedFirst('lotr', found), found)
 })
 
 test("the app's first acceptable release that brings what is needed", () => {
