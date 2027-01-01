@@ -22,7 +22,7 @@ The rebuild of Arrmy, stage by stage. The brief is `REBUILD_PROMPT.md`; the old 
 |---|---|---|
 | Foundation | Empty Next.js, TypeScript and SQLite project, compose file, `init` container, image workflow, release script | Built. Unit. **Live (2026-12-31):** the reset, the compose file and `init` under real Docker, the image workflow and the release script. |
 | Sign-in and accounts | Admin from environment variables, Requester accounts made by the Admin, memory-hard password hashing, rate-limited sign-in, signed http-only cookies | Built, security review's fixes in. Unit, Local. **Live (2026-12-31):** sign-in through the Cloudflare Tunnel, the session across a redeploy, and every published address refusing a signed-out visitor. Not yet live: a Requester account, the lockout. |
-| Wiring and quality rules | Radarr, Sonarr, Prowlarr, qBittorrent, Bazarr and SABnzbd (off) connected through their APIs; the resolution and language rules | Built. Unit. **Live (2026-12-31):** every step against the real apps, 13 indexers, the upload cap, a first grab scored as the rules intend. Not yet live: Usenet (no provider), an upgrade of an existing file. |
+| Wiring and quality rules | Radarr, Sonarr, Prowlarr, qBittorrent, Bazarr and SABnzbd (off) connected through their APIs; the resolution and language rules | Built. Unit. **Live (2026-12-31):** every step against the real apps, 13 indexers, the upload cap, a first grab scored as the rules intend. Usenet stays off by the Admin's decision (2027-01-01), with no provider. Not yet live: an upgrade of an existing file. |
 | Requests | Search, request, live status, Request Log, dead and stuck releases, the Stuck list, and the Search, Requests, Request and Admin pages | Built. Unit, Local. **Live (2026-12-31):** search, a movie Request, live status, the Request Log, "Try another release", and the automatic swap of a release with no file list. Not yet live: a finished import into Plex, a TV Request, Remove, a Stuck Request. |
 | The Doctarr | Its container, the Docker socket proxy, permissions and prompt, budget, and the Discord thread with replies, the numbered release list and Go ahead | Built, both security reviews' fixes in. Unit, Local. **Live (2026-12-31):** its confinement in the built image, and a real investigation that restarted a stopped Bazarr through `docker-control`. Not yet live: the Discord thread, replies and Go ahead, a VPN region change, a Request Problem. |
 | The reset | Whole config folder backed up, the wipe list shown to the Admin, then every app reinstalled empty except Plex and Audiobookshelf | Done, Live (2026-12-31). Backup of the old config: `/home/crafty/backups/arrmy-config-2026-12-31-before-rebuild/`; the old app folders: `/home/crafty/backups/arrmy-old-2026-12-31/` |
@@ -33,7 +33,7 @@ Decided for the reset (2026-12-31): Tautulli's data is wiped; qBittorrent keeps 
 
 | Piece | State |
 |---|---|
-| Prometheus, Loki, Grafana, the log shipper and the exporters | Unit (Arrmy's metrics, the dashboards' metric names). **Live:** all six scrape targets up, 24 services' logs named in Loki, six dashboards loaded, Grafana refuses visitors without a login. Not yet live: `grafana.<domain>` in the tunnel; per-indexer and queue panels with real traffic. |
+| Prometheus, Loki, Grafana, the log shipper and the exporters | Unit (Arrmy's metrics, the dashboards' metric names). **Live:** all six scrape targets up, 24 services' logs named in Loki, six dashboards loaded, Grafana refuses visitors without a login. `grafana.<domain>` answers through the tunnel and asks for a login (2027-01-01). Not yet live: per-indexer and queue panels with real traffic. |
 | The settings-change log | Unit. On the Admin page. Live check running. |
 | Nightly backup | **Live:** archives written; a restore tried (README). |
 | Nightly updates with rollback | Unit. **Live on Tautulli:** update, rollback, the skip of a known bad image, and the refusals for Audiobookshelf and Arrmy's own containers. Not yet live: a whole night's run, a failed start put back by itself, its report in Discord. |
@@ -68,11 +68,12 @@ Stage 5, seen on the server on 2026-12-31:
 
 - Lidarr runs, wired like Radarr and Sonarr: lossless first, albums and EPs, nothing monitored until requested, files as `media/music/Artist/Album (Year)/`.
 - A music Request (one chosen album) was found, downloaded and filed as 10 FLAC tracks, Available 3 min 29 s after the click. Remove deleted its tracks, its torrent and the artist's entry in Lidarr, and nothing else.
-- Not yet: music in Plex (the Admin makes a Music library on `media/music`), a magnet or upload box for music, the Doctarr asking to delete a music torrent.
+- Plex has a Music library on `media/music` (2027-01-01).
+- Not yet: a music Request seen in Plex, a magnet or upload box for music, the Doctarr asking to delete a music torrent.
 
 Stage 6 so far, seen on the server on 2026-12-31:
 
-- Kapowarr and Mangarr (KiranTheRam/mangarr) are both maintained. Comics wait for a ComicVine API key from the Admin.
+- Kapowarr and Mangarr (KiranTheRam/mangarr) are both maintained. The ComicVine key is set (2027-01-01): Kapowarr holds it and answers a search with 50 volumes. Not yet: a comic Request.
 - Mangarr runs inside the VPN's network, because it ignores proxy settings. Other containers have no names in there, so it reaches qBittorrent at its own address and searches Nyaa itself, without Prowlarr.
 - A manga Request added the series, its first chapters were filed as `media/comics/manga/Series/Series - Ch. 0154.cbz`, and Kavita's Manga library showed the series by itself. Remove leaves the files.
 - Weak point: through the VPN several manga sites answer 403 and Nyaa answers 429, so only 4 of 244 chapters of the test series arrived. Ways on: give Mangarr Prowlarr's address by IP, or add Suwayomi as a source.
