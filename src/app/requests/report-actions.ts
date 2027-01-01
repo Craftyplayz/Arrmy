@@ -19,7 +19,7 @@ export async function reportAction(_previous: string | undefined, form: FormData
     return (error as Error).message
   }
   refresh()
-  return fresh ? 'Reported. The Admin has been told.' : 'That fault is already reported for this title.'
+  return fresh ? 'Reported. It is on the Admin\'s page now.' : 'That fault is already reported for this title.'
 }
 
 export async function resolveProblemAction(_previous: string | undefined, form: FormData): Promise<string | undefined> {

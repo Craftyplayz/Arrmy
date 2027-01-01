@@ -86,3 +86,20 @@ test('a Report is closed by the import of the release grabbed for it, or by Remo
   resolveProblemsOf(id, 'The Request was removed')
   assert.equal(open(), undefined)
 })
+
+test('for a reported fault another release is only proposed: nothing downloads before the Admin says so', async () => {
+  Object.assign(process.env, { DISCORD_BOT_TOKEN: 'b', DISCORD_PUBLIC_KEY: 'k', DISCORD_GUILD_ID: '5', DISCORD_ADMIN_ID: '6' })
+  const { proposeAsk } = await import('../src/lib/doctarr/asks.ts')
+  const { pendingAsks, saveReleases } = await import('../src/lib/doctarr/store.ts')
+  const id = add('movie', 7, 'Film 7')
+  report({ ...ann, id: 10 }, id, 'playback', null, null)
+  const problem = listProblems().find((p) => p.requestId === id)!
+  saveReleases(problem.id, [{ title: 'Film.7.1080p', size: 1024 }] as never)
+  const downloads = () => (db().prepare('SELECT count(*) AS n FROM downloads WHERE request_id = ?').get(id) as { n: number }).n
+  assert.match(await proposeAsk(problem.id, 'replace', '1'), /the Admin is asked: Replace the file of `Film 7` with the release `Film\.7\.1080p`/)
+  assert.deepEqual(pendingAsks(problem.id).map((a) => [a.action, a.target, a.name]), [['replace', '1', 'Film.7.1080p']])
+  assert.equal(downloads(), 0)
+  await assert.rejects(proposeAsk(problem.id, 'replace', '2'), /no number 2/)
+  resolveProblem(problem.id, 'x')
+  await assert.rejects(proposeAsk(problem.id, 'replace', '1'), /not an open reported fault/)
+})

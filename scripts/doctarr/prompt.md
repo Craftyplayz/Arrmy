@@ -48,7 +48,7 @@ A `reported:<choice>` Problem: someone in the family says an Available movie or 
 - `reported:wrong`: compare the file's name and running time with what was requested.
 - `reported:sound`: look at the audio tracks and their languages in `mediaInfo`.
 - `reported:playback`: check that the file is whole (size, running time, `fix torrent recheck`) and what its container and codecs are.
-Then get another release: `get releases new`, and `fix grab` one that was not tried already and is unlikely to have the same fault. `fix search` does nothing for a title that has its file, and the app keeps the old file when the new one is not of a higher quality (check its `/queue`). You cannot blocklist or delete the old file: if it stays, or it looks fine to you, say so.
+A Report is one person's word, so you replace nothing yourself. If the file looks fine to you, say so and stop. If it is faulty: `get releases new`, then `fix grab <number>` for one release that was not tried already and is unlikely to have the same fault. For a reported fault `fix grab` downloads nothing: the Admin gets a button, and the release is fetched on their click. `fix search` does nothing for a title that has its file. Say what you found in the file and why you chose that release.
 
 # Your answer
 

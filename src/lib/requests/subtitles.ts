@@ -7,6 +7,7 @@ import { logMoment, requestRow } from './store.ts'
 import { chooseProfile, haveWords, type Profile, type Subtitle } from './subtitlerules.ts'
 
 const MAX_ASKS_A_DAY = 10
+const MAX_SHOW_ASKS_A_DAY = 3 // an ask on a show searches for every episode of it
 type Language ={ name: string; code2: string; enabled: boolean }
 type Entry = { profileId: number | null; subtitles: Subtitle[] }
 
@@ -41,6 +42,12 @@ async function ask(account: Account, id: number, code: unknown): Promise<string>
   if (!r || (r.media_type !== 'movie' && r.media_type !== 'tv')) return 'Subtitles can be asked for on a Movie or TV Request only.'
   const notYet = 'Subtitles can be asked for once this is Available.'
   if (r.app_id === null) return notYet
+  // each ask can start a search, and the providers allow only so many a day. Counted before Bazarr is asked, so one that fails counts too
+  const { asked, shows } = db().prepare("SELECT count(*) AS asked, count(json_extract(detail, '$.show')) AS shows FROM audit_log WHERE actor = ? AND action = 'Asked for subtitles' AND at > ?")
+    .get(account.username, new Date(Date.now() - 86_400_000).toISOString()) as { asked: number; shows: number }
+  if (asked >= MAX_ASKS_A_DAY) return `You asked for subtitles ${MAX_ASKS_A_DAY} times today, which is the limit. Try again tomorrow.`
+  if (r.media_type === 'tv' && shows >= MAX_SHOW_ASKS_A_DAY) return `You asked for subtitles for a show ${MAX_SHOW_ASKS_A_DAY} times today, which is the limit. Try again tomorrow.`
+  audit(account.username, 'Asked for subtitles', { request: id, title: r.title, ...(r.media_type === 'tv' && { show: true }), language: typeof code === 'string' ? code.slice(0, 8) : null })
   const languages = await bazarr.get<Language[]>('/system/languages')
   const language = languages.find((l) => l.code2 === code)
   if (!language) return 'Choose a language from the list.'
@@ -53,10 +60,6 @@ async function ask(account: Account, id: number, code: unknown): Promise<string>
   if (chosen.profileId === entry.profileId) return `Subtitles in ${language.name} were asked for before. Bazarr keeps looking for them by itself.`
   // Bazarr takes the whole list back, and a special profile does not survive that: the Admin's settings are worth more than an ask
   if (chosen.create && profiles.some((p) => p.profileType === 'enhanced')) return 'Bazarr has a special language profile, so only the Admin can add this language there.'
-  // each ask starts a search, and the providers allow only so many a day
-  const { asked } = db().prepare("SELECT count(*) AS asked FROM audit_log WHERE actor = ? AND action = 'Asked for subtitles' AND at > ?")
-    .get(account.username, new Date(Date.now() - 86_400_000).toISOString()) as { asked: number }
-  if (asked >= MAX_ASKS_A_DAY) return `You asked for subtitles ${MAX_ASKS_A_DAY} times today, which is the limit. Try again tomorrow.`
 
   // posting either list replaces it, so what is there goes back with it
   const settings = new URLSearchParams()
@@ -70,7 +73,6 @@ async function ask(account: Account, id: number, code: unknown): Promise<string>
   await bazarr.post(path, new URLSearchParams({ ...title, profileid: String(chosen.profileId) }))
   await bazarr.patch(path, new URLSearchParams({ ...title, action: 'search-missing' }))
 
-  audit(account.username, 'Asked for subtitles', { request: id, title: r.title, language: language.name })
   logMoment(id, 'subtitles', `Subtitles in ${language.name} were asked for`)
   return `Asked for subtitles in ${language.name}. Bazarr is searching for them now.`
 }

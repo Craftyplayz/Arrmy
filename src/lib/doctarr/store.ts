@@ -78,7 +78,7 @@ export function savedReleases(problemId: number): { at: string; list: Release[] 
 export const saveReleases = (problemId: number, list: Release[]) =>
   db().prepare('INSERT INTO doctarr_releases VALUES (?, ?, ?) ON CONFLICT (problem_id) DO UPDATE SET at = excluded.at, list = excluded.list').run(problemId, Date.now(), JSON.stringify(list))
 
-export type Ask = { id: number; problem_id: number; action: 'movie' | 'show' | 'torrent' | 'request'; target: string; name: string; text: string; status: string; queued: number; created_at: number }
+export type Ask = { id: number; problem_id: number; action: 'movie' | 'show' | 'torrent' | 'request' | 'replace'; target: string; name: string; text: string; status: string; queued: number; created_at: number }
 export const pendingAsks = (problemId: number, now = Date.now()) =>
   db().prepare("SELECT * FROM doctarr_asks WHERE problem_id = ? AND status = 'pending' AND created_at > ? ORDER BY id").all(problemId, now - DAY) as Ask[]
 export const getAsk = (id: number) => db().prepare('SELECT * FROM doctarr_asks WHERE id = ?').get(id) as Ask | undefined
