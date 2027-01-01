@@ -29,7 +29,9 @@ export async function GET(request: Request) {
     let answer: Response | undefined
     // a redirect is followed by hand, and only to a known site
     for (let hop = 0; hop < 4 && url; hop++) {
-      answer = await fetch(url, { redirect: 'manual', signal, headers: { accept: 'image/avif,image/webp,image/*' } })
+      const get = () => fetch(url!, { redirect: 'manual', signal, headers: { accept: 'image/avif,image/webp,image/*' } })
+      // once more: a connection the art site closed while it sat unused fails the first fetch that takes it
+      answer = await get().catch((error) => { if (signal.aborted) throw error; return get() })
       if (answer.status < 300 || answer.status >= 400) break
       await answer.body?.cancel()
       const next = answer.headers.get('location')
@@ -58,7 +60,7 @@ export async function GET(request: Request) {
       },
     })
   } catch (error) {
-    console.error(`[img] ${url?.hostname}: ${(error as Error).message}`)
+    console.error(`[img] ${url?.hostname}: ${(error as Error).message} ${((error as Error).cause as Error | undefined)?.message ?? ''}`)
     return refused(502, 'The picture could not be fetched')
   } finally {
     going--

@@ -210,6 +210,18 @@ test('one source that is down leaves the other; both down is said', async () => 
   assert.equal(listRequests().length, 0)
 })
 
+test('no narrator found while a source failed is not looked up yet, not read by nobody', async () => {
+  world.abbDown = true
+  assert.deepEqual(await narratorsFor('title', 1), { names: {}, missing: true })
+  forgetReleases()
+  world.abbDown = false
+  world.list = '' // how it answers a VPN address it drops
+  assert.deepEqual(await narratorsFor('title', 1), { names: {}, missing: true })
+  forgetReleases()
+  world.prowlarr = [{ protocol: 'torrent', guid: 'g', indexer: 'Idx', title: 'Emma - Jane Austen - read by Juliet Stevenson', seeders: 1, infoHash: 'F6'.repeat(20) }]
+  assert.deepEqual(await narratorsFor('title', 1), { names: { 1: ['Juliet Stevenson'] }, missing: false })
+})
+
 test('an Edition goes from the Request to Audiobookshelf without LazyLibrarian', async () => {
   const { id, narrator } = await emma()
   assert.equal(narrator, 'Juliet Stevenson')
@@ -395,7 +407,7 @@ test('the filer being down only makes it wait', async () => {
 
 test('nothing for the narrator any more: the waits grow and the Problem names the narrator', async () => {
   await emma()
-  world.list = ''
+  world.list = '<p>Not Found</p>' // a page without posts: an empty one counts as no answer
   mock.timers.tick(16 * MINUTE)
   for (const wait of [0, 15, 60, 360, 1440]) {
     assert.deepEqual(open(), [])

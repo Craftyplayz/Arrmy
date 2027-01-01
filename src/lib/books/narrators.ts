@@ -85,17 +85,24 @@ function queries(book: Wanted): string[] {
   return [...new Set([ask(name), ...(book.series ? [ask(book.series)] : [])])]
 }
 
+/** A page in its turn. An empty one is no answer: AudioBook Bay drops some VPN addresses that way. */
+async function ask(path: string): Promise<string | null> {
+  const page = await inTurn(() => abb.page(path))
+  if (page === '') throw new Error('AudioBook Bay answered with an empty page')
+  return page
+}
+
 async function fromAbb(book: Wanted): Promise<Found[]> {
   const posts = new Map<string, string>()
   for (const q of queries(book)) {
-    const page = await inTurn(() => abb.page(`/?${new URLSearchParams({ s: q, cat: 'undefined,undefined' })}`))
+    const page = await ask(`/?${new URLSearchParams({ s: q, cat: 'undefined,undefined' })}`)
     for (const { title, path } of page ? abbList(page) : []) posts.set(path, title)
   }
   const names = titlesOf(book), promising = [...posts].map(([path, title]) => ({
     path, title, worth: isTitle(title, book) ? 2 : isPack(title) || names.some((n) => ` ${words(title)} `.includes(` ${n} `)) ? 1 : 0,
   })).filter((p) => p.worth).sort((a, b) => b.worth - a.worth).slice(0, MAX_PAGES)
   // one page that fails does not lose the others
-  const pages = await Promise.allSettled(promising.map((p) => inTurn(() => abb.page(p.path))))
+  const pages = await Promise.allSettled(promising.map((p) => ask(p.path)))
   if (pages.length && pages.every((p) => p.status === 'rejected')) throw (pages[0] as PromiseRejectedResult).reason
   return promising.flatMap(({ path, title }, i) => {
     const page = pages[i]!

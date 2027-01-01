@@ -11,7 +11,7 @@ import { kapowarr } from '../apps/kapowarr.ts'
 import { mangarr } from '../apps/mangarr.ts'
 import { audit } from '../audit.ts'
 import { bookGroup, findGroups, type Group } from '../books/catalog.ts'
-import { narratorsOf } from '../books/narrators.ts'
+import { narratorsOf, releasesOf } from '../books/narrators.ts'
 import { searchWorks } from '../books/openlibrary.ts'
 import { db } from '../db.ts'
 import { type Problem, resolveProblemsOf } from '../problems.ts'
@@ -19,7 +19,7 @@ import { notSpinoffs, type Work } from './bookrules.ts'
 import { bookFacts, forgetBooks, markOwned, PLACE, searchBooksNow } from './books.ts'
 import { type ComicInfo, isComicId } from './comicrules.ts'
 import { comicOf, findComics, removeVolume, searchComic } from './comics.ts'
-import { narratorKey } from './editionrules.ts'
+import { narratorKey, narratorsIn } from './editionrules.ts'
 import { seriesOf } from './editions.ts'
 import { hasHistory } from './history.ts'
 import { checkSoon, grab, ready, remove, searchFor } from './loop.ts'
@@ -325,8 +325,11 @@ export async function narratorsFor(scope: Scope, id: number): Promise<{ names: R
   const names: Record<number, string[]> = {}
   let timer: NodeJS.Timeout | undefined
   const all = Promise.all(books.map(async (b) => {
-    const found = await narratorsOf({ ...b, series: seriesOf({ scope, title: group!.title }) }).catch((error) => console.error(`[narrators] ${(error as Error).message}`))
-    if (found) names[b.workId] = found
+    const found = await releasesOf({ ...b, series: seriesOf({ scope, title: group!.title }) }).catch((error) => console.error(`[narrators] ${(error as Error).message}`))
+    if (!found) return
+    const read = narratorsIn(found.releases.filter((r) => r.acceptable))
+    // none found while a source did not answer is not "nobody reads it"
+    if (read.length || !found.failed.length) names[b.workId] = read
   }))
   await Promise.race([all, new Promise<void>((ok) => { timer = setTimeout(ok, LOOK_FOR) })])
   clearTimeout(timer)
