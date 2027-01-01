@@ -258,7 +258,7 @@ services:
       MANGARR_API_KEY: ${MANGARR_API_KEY}
       MANGARR_AUTH_USERNAME: ${ADMIN_USERNAME}
       MANGARR_AUTH_PASSWORD: ${ADMIN_PASSWORD}
-      MANGARR_ALLOWED_HOSTS: '["gluetun"]' # what the stack calls it; it refuses other names, addresses by IP always work
+      MANGARR_ALLOWED_HOSTS: '["gluetun"${PUBLIC_DOMAIN:+, "mangarr.${PUBLIC_DOMAIN}"}]' # what the stack calls it, and its public name when there is one; it refuses other names, addresses by IP always work
     volumes:
       - ${CONFIG_DIR:?}/mangarr:/config
       - ${DATA_DIR:?}:/data

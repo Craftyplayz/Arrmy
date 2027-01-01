@@ -51,11 +51,13 @@ WebUI\\Password_PBKDF2="${qbitPasswordHash(password, salt)}"
 `
 
 // host_whitelist: SABnzbd refuses a hostname it doesn't know, and the other apps call it "sabnzbd".
+// inet_exposure 4: the web interface may be reached from outside, with the login the Wiring sets; its API cannot set this.
 export const sabIni = (apiKey) => `__version__ = 19
 __encoding__ = utf-8
 [misc]
 api_key = ${apiKey}
 host_whitelist = sabnzbd,
+inet_exposure = 4
 download_dir = /data/usenet/incomplete
 complete_dir = /data/usenet/complete
 `

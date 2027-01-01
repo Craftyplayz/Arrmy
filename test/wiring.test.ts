@@ -11,7 +11,7 @@ import { kapowarr } from '../src/lib/wiring/kapowarr.ts'
 import { lidarr } from '../src/lib/wiring/lidarr.ts'
 import { mangarr } from '../src/lib/wiring/mangarr.ts'
 import { SITES, STORE, suwayomi } from '../src/lib/wiring/suwayomi.ts'
-import { arrLogin } from '../src/lib/wiring/logins.ts'
+import { arrLogin, sabnzbd } from '../src/lib/wiring/logins.ts'
 import { mediaArr } from '../src/lib/wiring/mediaarr.ts'
 import { indexers, wanted, type Indexer } from '../src/lib/wiring/prowlarr.ts'
 import { qbittorrent } from '../src/lib/wiring/qbittorrent.ts'
@@ -402,4 +402,30 @@ test('a failing step is reported and does not stop the others', async () => {
   console.error = log
   assert.equal(ok, false)
   assert.deepEqual(wiringStatus().map((r) => [r.step, r.ok, r.error]), [['a', false, 'down'], ['b', true, null]])
+})
+
+test('SABnzbd: a public domain adds its name once, and reports a web UI closed to outside after doing the rest', async () => {
+  const calls: Call[] = []
+  const misc: Record<string, unknown> = { username: '', host_whitelist: ['sabnzbd'], inet_exposure: 0 }
+  let categories: { name: string; dir: string }[] = []
+  process.env.SABNZBD_URL = await serve(({ body }) => {
+    const form = new URLSearchParams(body)
+    if (form.get('mode') === 'get_config') return { config: form.get('section') === 'misc' ? { misc } : { categories } }
+    if (form.get('section') === 'categories') categories.push({ name: form.get('name')!, dir: form.get('dir')! })
+    else misc[form.get('keyword')!] = form.get('keyword') === 'host_whitelist' ? form.get('value')!.split(',') : form.get('value')
+    return {}
+  }, calls)
+  const writes = () => calls.filter((c) => c.body.includes('mode=set_config')).length
+
+  await sabnzbd()
+  assert.deepEqual(misc.host_whitelist, ['sabnzbd'])
+  process.env.PUBLIC_DOMAIN = 'Example.com'
+  categories = []
+  await assert.rejects(sabnzbd(), /External internet access/)
+  assert.deepEqual([misc.host_whitelist, misc.inet_exposure, categories.length], [['sabnzbd', 'sabnzbd.example.com'], 0, 3])
+  misc.inet_exposure = 4
+  const after = writes()
+  await sabnzbd()
+  assert.equal(writes(), after)
+  delete process.env.PUBLIC_DOMAIN
 })
