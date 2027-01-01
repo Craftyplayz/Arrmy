@@ -19,6 +19,17 @@ export function narratorIn(text: string | undefined): string | null {
   return found.length && real && joined.length <= 100 ? joined : null
 }
 
+/**
+ * A release's narrator for this book. Some give their tags instead, "Author, The Old Man, the Sea, Narrator": one with a piece
+ * of the title in it loses those and the author. The author alone stays, as many read their own books.
+ */
+function narratorFor(narrator: string | null, { title, author }: Wanted): string | null {
+  const parts = names(narrator ?? ''), by = words(author ?? '')
+  const fromTitle = (n: string) => words(n) !== by && contains(words(title), words(n))
+  if (!parts.some(fromTitle)) return narrator
+  return parts.filter((n) => !fromTitle(n) && words(n) !== by).join(', ') || null
+}
+
 const spaced = (name: string) => (/\s/.test(name) ? name : name.replace(/[._]+/g, ' ')).replace(/_/g, ' ')
 const READ_BY = /\b(?:read|narrated|performed)\s+by:?\s+(.+?)(?=\s+[-–—]\s|\s*[()[\]{}|]|\s+(?:unabridged|abridged|m4b|mp3|\d)|$)/i
 /** Who reads a release, from its name alone. */
@@ -121,7 +132,9 @@ export const bitrateOf = (text: string) => Number(/\b(\d{2,3})\s*k(?:bps|bits?|b
 /** Every release that has to do with the book, with why it cannot be used if so. The same torrent of two sources is one. */
 export function toReleases(found: Found[], book: Wanted): EditionRelease[] {
   const one = new Map<string, Found>()
-  for (const f of found) {
+  for (const raw of found) {
+    // before merging, so that a source with tags only does not hide the narrator another one names
+    const f = { ...raw, narrator: narratorFor(raw.narrator, book) }
     const key = f.infoHash ?? `${f.indexer}|${f.guid}`, had = one.get(key)
     one.set(key, had ? { ...had, narrator: had.narrator ?? f.narrator, seeders: had.seeders ?? f.seeders, peers: had.peers ?? f.peers, link: had.link ?? f.link, text: `${had.text} ${f.text}` } : f)
   }

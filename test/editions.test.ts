@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -225,7 +225,8 @@ test('an Edition goes from the Request to Audiobookshelf without LazyLibrarian',
   world.finish(JULIET)
   await round()
   const target = join(roots.library, 'Jane Austen', 'Emma {Juliet Stevenson}')
-  assert.deepEqual(readdirSync(target), ['01.m4b', 'cover.jpg'])
+  assert.deepEqual(readdirSync(target), ['01.m4b', 'cover.jpg', 'metadata.json'])
+  assert.deepEqual(JSON.parse(readFileSync(join(target, 'metadata.json'), 'utf8')), { title: 'Emma', narrators: ['Juliet Stevenson'], authors: ['Jane Austen'], publishedYear: '1815' })
   assert.ok(existsSync(join(roots.torrents, JULIET.toLowerCase(), 'Emma/01.m4b')), 'the torrent keeps its files')
   assert.equal(world.scans, 1)
   assert.equal(getRequest(id)!.stuckReason, 'Imported, waiting for Audiobookshelf to show it')
@@ -290,7 +291,7 @@ test('a series pack: only the chosen books\' files, and each is filed when its o
   world.finish(PACK)
   await round()
   assert.deepEqual(readdirSync(join(roots.library, 'Jane Austen/Austen Novels')), ['Emma {Juliet Stevenson}', 'Persuasion {Juliet Stevenson}'])
-  assert.deepEqual(readdirSync(join(roots.library, 'Jane Austen/Austen Novels/Emma {Juliet Stevenson}')), ['01.mp3', '02.mp3'])
+  assert.deepEqual(readdirSync(join(roots.library, 'Jane Austen/Austen Novels/Emma {Juliet Stevenson}')), ['01.mp3', '02.mp3', 'metadata.json'])
   assert.deepEqual([deletes(), world.ll], [[], []])
 })
 

@@ -106,7 +106,9 @@ services:
     cap_add: [NET_ADMIN]
     devices: [/dev/net/tun:/dev/net/tun]
     healthcheck:
-      start_period: 2m # PIA can take longer than the image's default to connect
+      # PIA can take longer than the image's default to connect: each failed TLS handshake costs 20 s, and a start
+      # that is unhealthy fails the whole deploy. Costs nothing when it connects at once.
+      start_period: 5m
     environment:
       TZ: ${TZ:-Etc/UTC}
       VPN_SERVICE_PROVIDER: private internet access

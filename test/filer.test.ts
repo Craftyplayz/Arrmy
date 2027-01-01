@@ -71,6 +71,18 @@ test('refuses a symlinked folder of a torrent or of the library', () => {
   assert.deepEqual(readdirSync(outside), ['a.mp3'])
 })
 
+test('writes the metadata.json Audiobookshelf reads, once, and only of the known fields', () => {
+  const metadata = { title: 'Dune', authors: ['Frank Herbert'], narrators: ['Simon Vance'], series: ['Dune #1'], publishedYear: '1965' }
+  const target = join(roots.library, ...FOLDER)
+  file({ folder: FOLDER, files: [A], metadata }, roots)
+  assert.deepEqual(JSON.parse(readFileSync(join(target, 'metadata.json'), 'utf8')), metadata)
+  file({ folder: FOLDER, files: [A, B], metadata }, roots) // what a stop left half done
+  assert.deepEqual(readdirSync(target), ['a.mp3', 'b.mp3', 'metadata.json'])
+  assert.throws(() => file({ folder: FOLDER, files: [A], metadata: { title: 'Other' } }, roots), /holds something else/)
+  for (const bad of [null, 'x', { path: 'x' }, { title: 1 }, { authors: 'x' }]) assert.throws(() => file({ folder: ['X', 'T {N}'], files: [A], metadata: bad } as never, roots), /not what is known/, JSON.stringify(bad))
+  assert.ok(!existsSync(join(roots.library, 'X')))
+})
+
 test('the server has one operation', async () => {
   const server = filer(roots)
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))

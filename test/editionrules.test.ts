@@ -45,6 +45,18 @@ test('releases: what cannot be used says why, and one torrent of two sources is 
   assert.equal(list[0]!.seeders, 9)
 })
 
+test('releases: a tag list is not a narrator, real narrators stay', () => {
+  const sea: Wanted = { title: 'The Old Man and the Sea', author: 'Ernest Hemingway', position: null, series: null }
+  const read = (narrator: string, book = sea) => toReleases([found({ title: `${book.title} - ${book.author}`, narrator })], book)[0]!.narrator
+  assert.equal(read(narratorIn('Ernest Hemingway, The Old Man, the Sea, Donald Sutherland')!), 'Donald Sutherland')
+  assert.equal(read(narratorIn('The Old Man and the Sea')!), null)
+  for (const real of ['Donald Sutherland', 'Frank Muller', 'Stephen Fry', 'Ray Porter', 'Full Cast Audio', 'Michael Kramer, Kate Reading', 'Ernest Hemingway', 'Ernest Hemingway, Donald Sutherland']) assert.equal(read(real), real, real)
+  assert.equal(read('Emma Thompson', { ...sea, title: 'Emma', author: 'Jane Austen' }), 'Emma Thompson')
+  assert.equal(read('Stephen Fry', { ...sea, title: 'Stephen Fry in America', author: 'Stephen Fry' }), 'Stephen Fry')
+  // one torrent of two sources: the tags do not hide the narrator
+  assert.equal(toReleases([found({ infoHash: 'A', narrator: 'The Old Man, the Sea' }), found({ infoHash: 'A', narrator: 'Frank Muller' })], sea)[0]!.narrator, 'Frank Muller')
+})
+
 test('the best: m4b, then mp3 by bitrate, one book before a pack, then seeders; only of this narrator', () => {
   const r = (guid: string, more: Partial<EditionRelease>) => ({ guid, acceptable: true, reasons: [], narrator: 'Simon Vance', pack: false, seeders: 1, bitrate: 64, format: 'mp3', ...more }) as EditionRelease
   const list = [r('low', {}), r('high', { bitrate: 128 }), r('pack', { format: 'm4b', pack: true, seeders: 99 }), r('one', { format: 'm4b' }), r('more', { format: 'm4b', seeders: 8 }), r('flac', { format: 'flac', bitrate: 900 }), r('other', { format: 'm4b', narrator: 'Scott Brick' })]

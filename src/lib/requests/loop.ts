@@ -39,6 +39,7 @@ const RECONCILE_EVERY = 30_000
 const SAMPLE_EVERY = 60_000
 const NEW_SEASONS_EVERY = 60 * 60_000
 const HISTORY_EVERY = 10 * 60_000
+const HISTORY_RETRY = 60_000 // after a restart Tautulli is not up yet
 const WATCHLISTS_EVERY = 60 * 60_000
 
 export function startRequests(): void {
@@ -56,7 +57,7 @@ export function startRequests(): void {
       void attempt('comics', comicRound)
       if (Date.now() >= state.historyAt) {
         state.historyAt = Date.now() + HISTORY_EVERY
-        void attempt('watch history', syncHistory)
+        void attempt('watch history', () => syncHistory().catch((error) => { state.historyAt = Date.now() + HISTORY_RETRY; throw error }))
       }
       // not while one runs: a list linked meanwhile asks to be read at once
       if (!state.readingWatchlists && Date.now() >= state.watchlistsAt) {

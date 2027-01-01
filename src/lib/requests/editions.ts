@@ -206,7 +206,11 @@ const file = (r: BookRequest, b: BookRow) => async (d: Download): Promise<Outcom
   const base = `${t.save_path!.replace(/\/$/, '')}/`
   if (!base.startsWith(TORRENTS)) return { refused: `The torrent is saved in ${base}, and only what is in ${TORRENTS} can be filed` }
   const folder = destination(wanted(r, b), b.narrator!, (await audiobooks()).map((a) => a.folder))
-  await fileInLibrary(folder, filedAs(chosen(d)!).map((f) => ({ ...f, from: base.slice(TORRENTS.length) + f.from })))
+  const series = seriesOf(r)
+  await fileInLibrary(folder, filedAs(chosen(d)!).map((f) => ({ ...f, from: base.slice(TORRENTS.length) + f.from })), {
+    title: b.title, narrators: [b.narrator!], ...(b.author && { authors: [b.author] }), ...(b.year && { publishedYear: String(b.year) }),
+    ...(series && { series: [b.position === null ? series : `${series} #${b.position}`] }),
+  })
   updateDownload(d.id, { path: folder.join('/') })
   return 'imported'
 }
