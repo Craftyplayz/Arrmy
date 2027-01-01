@@ -142,6 +142,10 @@ Limits: podcasts, manga and comics get no link. A link's id is read once; after 
 
 Covers and chapters is a new write to Audiobookshelf, which the code treats as protected: it waits for the Admin's yes, and is tried on a restored backup before the real library.
 
+State (2027-01-01): both built. Unit: which chapters are taken (the same runtime within 15 seconds or 1 %, in order, none before the start), that only a cover or chapters are posted to a stand-in Audiobookshelf, a cover address not in a fresh search refused, the year's edges, that a username alone shows nobody's plays or listening, the Admin's choice of a Plex name. Not yet live, no page seen in a browser, and the cover and chapter buttons were not tried on a restored backup: that comes before the first click on the real library.
+
+Limits: watching is counted only after the Admin chose the account's name in Plex on the Accounts panel, listening only for the Audiobookshelf user Arrmy made for the account (the Admin's own by its exact name). Hours watched come from Tautulli's `play_duration`, read for all stored plays on the first sync after the release; if Tautulli gives none, they stay 0. Chapters need an ASIN on the Audiobookshelf item and are asked of Audible's US store only. Setting chapters makes Audiobookshelf rewrite the item's metadata file. No list of most watched shows: `plays` holds no titles.
+
 ## Out of scope
 
 Tdarr, Kometa, autobrr, colour themes, Discord slash commands, Requesters editing or removing Requests, request limits and approvals, and any notification to Requesters.

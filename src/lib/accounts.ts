@@ -96,6 +96,25 @@ export function deleteRequester(actor: string, id: number): string | undefined {
   audit(actor, 'Account deleted', { username })
 }
 
+/** The names Tautulli has recorded, and the one chosen for each account. */
+export function playNames(): { names: string[]; chosen: Map<number, string> } {
+  const names = db().prepare('SELECT DISTINCT who FROM plays ORDER BY who').all().map((r) => r.who as string)
+  const rows = db().prepare('SELECT id, plays_as FROM accounts WHERE plays_as IS NOT NULL').all()
+  return { names, chosen: new Map(rows.map((r) => [r.id as number, r.plays_as as string])) }
+}
+
+/** '' means none, and then no plays are shown. One name belongs to one account, so nobody is shown another's plays. */
+export function setPlaysAs(actor: string, id: number, name: string): string | undefined {
+  const account = listAccounts().find((a) => a.id === id)
+  if (!account) return 'That account no longer exists.'
+  const { names, chosen } = playNames()
+  if (name && !names.includes(name)) return 'Plex has no plays under that name.'
+  const other = name && listAccounts().find((a) => a.id !== id && chosen.get(a.id) === name)
+  if (other) return `That name is already chosen for ${other.username}.`
+  db().prepare('UPDATE accounts SET plays_as = ? WHERE id = ?').run(name || null, id)
+  audit(actor, 'Plex name set', { username: account.username, name })
+}
+
 // --- Signing in
 
 /** The form a username takes in the lookup, the rate limit and the device cookie. */

@@ -12,10 +12,12 @@ const DAY = 24 * 60 * 60_000
 export async function syncHistory(): Promise<void> {
   if (!env.TAUTULLI_API_KEY) return
   const newest = db().prepare('SELECT max(watched_at) AS at FROM plays').get()!.at as number | null
+  // plays stored before their length was kept: read everything once more
+  const unread = !!db().prepare('SELECT 1 FROM plays WHERE seconds IS NULL LIMIT 1').get()
   // Tautulli filters by the day a play started, and one paused for long is recorded late: read two days again
-  const rows = await tautulliHistory(newest ? new Date(newest - 2 * DAY).toISOString().slice(0, 10) : undefined)
-  const add = db().prepare(`INSERT OR IGNORE INTO plays (row_id, who, media_type, rating_key, season, episode, watched_at, complete)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+  const rows = await tautulliHistory(newest && !unread ? new Date(newest - 2 * DAY).toISOString().slice(0, 10) : undefined)
+  const add = db().prepare(`INSERT INTO plays (row_id, who, media_type, rating_key, season, episode, watched_at, complete, seconds)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (row_id) DO UPDATE SET seconds = excluded.seconds WHERE seconds IS NULL`)
   // oldest first, so a stop in the middle leaves nothing older than the newest stored play unread
   // one commit, not one per play; COMMIT also after a failure, which keeps what was stored
   db().exec('BEGIN IMMEDIATE')
@@ -26,8 +28,10 @@ export async function syncHistory(): Promise<void> {
       const key = tv ? p.grandparent_rating_key : p.rating_key
       if (!key) continue
       add.run(p.row_id, p.friendly_name || p.user, tv ? 'tv' : 'movie', key, tv ? Number(p.parent_media_index) : null, tv ? Number(p.media_index) : null,
-        (p.stopped || p.date) * 1000, Number(p.watched_status === 1))
+        (p.stopped || p.date) * 1000, Number(p.watched_status === 1), Number(p.play_duration) || 0)
     }
+    // what Tautulli no longer has stays without a length, and is not asked for again
+    if (unread) db().exec('UPDATE plays SET seconds = 0 WHERE seconds IS NULL')
   } finally {
     db().exec('COMMIT')
   }

@@ -1,7 +1,7 @@
 'use server'
 
 import { refresh } from 'next/cache'
-import { createRequester, deleteRequester, listAccounts, resetPassword } from '../../../lib/accounts.ts'
+import { createRequester, deleteRequester, listAccounts, resetPassword, setPlaysAs } from '../../../lib/accounts.ts'
 import { requireAdmin } from '../../../lib/auth/session.ts'
 import { shareAccount } from '../../../lib/shared-accounts/index.ts'
 import { emailProblem, invitePlex } from '../../../lib/shared-accounts/plex.ts'
@@ -35,6 +35,13 @@ export async function resetAction(_previous: string | undefined, form: FormData)
 export async function deleteAction(_previous: string | undefined, form: FormData) {
   const admin = await requireAdmin()
   const problem = deleteRequester(admin.username, Number(form.get('id')))
+  refresh()
+  return problem
+}
+
+export async function playsAsAction(_previous: string | undefined, form: FormData) {
+  const admin = await requireAdmin()
+  const problem = setPlaysAs(admin.username, Number(form.get('id')), text(form, 'name'))
   refresh()
   return problem
 }

@@ -4,14 +4,14 @@ import { body, http, HttpError } from './http.ts'
 
 type User = { id: string; username: string }
 
-async function call<T>(method: string, path: string, json?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, json?: unknown, timeout?: number): Promise<T> {
   const key = process.env.ABS_API_KEY
   if (!key) throw new Error('ABS_API_KEY is not set')
   return body<T>(await http('audiobookshelf', `${env.ABS_URL}${path}`, {
     method,
     headers: { Authorization: `Bearer ${key}`, ...(json === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: json === undefined ? undefined : JSON.stringify(json),
-  }).catch((error) => {
+  }, timeout).catch((error) => {
     // both writes carry a password, which the answer could repeat: only the status goes on
     if (json !== undefined && error instanceof HttpError) throw new HttpError(`audiobookshelf ${method} ${path}: ${error.status}`, error.status)
     throw error
@@ -20,8 +20,8 @@ async function call<T>(method: string, path: string, json?: unknown): Promise<T>
 
 export const absUsers = {
   /** Any case: Audiobookshelf would accept "Sam" next to "sam", and then sign in either one as the other. */
-  named: async (username: string) =>
-    (await call<{ users: User[] }>('GET', '/api/users')).users.filter((u) => u.username.toLowerCase() === username.toLowerCase()),
+  named: async (username: string, timeout?: number) =>
+    (await call<{ users: User[] }>('GET', '/api/users', undefined, timeout)).users.filter((u) => u.username.toLowerCase() === username.toLowerCase()),
   create: async (username: string, password: string, created: (id: string) => void) => {
     const { user } = await call<{ user: User }>('POST', '/api/users', {
       username,

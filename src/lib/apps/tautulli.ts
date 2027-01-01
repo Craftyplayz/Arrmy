@@ -6,6 +6,7 @@ export type HistoryRow = {
   row_id: number | null; friendly_name: string; user: string; media_type: string; live?: number
   rating_key: number; grandparent_rating_key: number | ''; parent_media_index: number | ''; media_index: number | ''
   date: number; stopped: number; watched_status: number
+  play_duration?: number // seconds, without the pauses
 }
 
 /** The key goes in a header, so it is in no URL that could be logged. */

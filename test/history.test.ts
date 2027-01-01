@@ -98,3 +98,13 @@ test('finishing the newest season turns follow on, also after Sonarr was down, a
   await syncHistory()
   assert.deepEqual([follow(), getRequest(show)!.follows, sonarr.asked], [-1, false, before])
 })
+
+test('plays stored without a length get it from one read of the whole history', async () => {
+  db().exec('UPDATE plays SET seconds = NULL')
+  history.forEach((p) => Object.assign(p, { play_duration: 90 }))
+  const before = asked.length
+  await syncHistory()
+  assert.equal(asked[before], 'get_history ')
+  assert.equal(db().prepare('SELECT count(*) AS n FROM plays WHERE seconds = 90').get()!.n, 4)
+  assert.equal(db().prepare('SELECT count(*) AS n FROM plays WHERE seconds IS NULL').get()!.n, 0)
+})

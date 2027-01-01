@@ -1,12 +1,13 @@
-import { listAccounts } from '../../../lib/accounts.ts'
+import { listAccounts, playNames } from '../../../lib/accounts.ts'
 import { requireAdmin } from '../../../lib/auth/session.ts'
 import { sharedAccounts } from '../../../lib/shared-accounts/index.ts'
 import { plexInviteSays } from '../../../lib/shared-accounts/plex.ts'
 import { ActionForm } from '../../sign-in/ActionForm.tsx'
-import { createAction, deleteAction, plexInviteAction, resetAction } from './actions.ts'
+import { createAction, deleteAction, playsAsAction, plexInviteAction, resetAction } from './actions.ts'
 
 export async function AccountsPanel() {
   await requireAdmin()
+  const { names, chosen } = playNames()
   return (
     <section>
       <h2>Accounts</h2>
@@ -14,6 +15,17 @@ export async function AccountsPanel() {
         {listAccounts().map(({ id, username, role }) => (
           <li key={id}>
             {username} ({role === 'admin' ? 'Admin' : 'Requester'})
+            <details>
+              <summary>Name of {username} in Plex</summary>
+              <ActionForm action={playsAsAction} submit="Save">
+                <p>Whose plays count in this account's year.</p>
+                <input type="hidden" name="id" value={id} />
+                <label>Plays as <select name="name" defaultValue={chosen.get(id) ?? ''} key={chosen.get(id) ?? ''}>
+                  <option value="">Nobody yet</option>
+                  {names.map((name) => <option key={name}>{name}</option>)}
+                </select></label>
+              </ActionForm>
+            </details>
             {role === 'requester' && (
               <>
                 <ul>

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { requireAccount } from '../../lib/auth/session.ts'
 import { calendarMadeAt } from '../../lib/calendar.ts'
 import { lookFor } from '../../lib/devices/files.ts'
@@ -28,6 +29,7 @@ export default async function AccountPage() {
     <main id="content" tabIndex={-1} className="compact">
       <div className="page">
         <h1>Account</h1>
+        <p className="in"><Link href="/account/year">Your year</Link></p>
         <div style={GAPS}>
           {device && (
             <section aria-labelledby="device" style={GAPS}>
