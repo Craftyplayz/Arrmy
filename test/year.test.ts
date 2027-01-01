@@ -18,7 +18,7 @@ const server = createServer((req, res) => {
   asked.push(`${req.method} ${req.url}`)
   res.statusCode = up ? 200 : 500
   if (req.url!.startsWith('/api/v2?cmd=get_users')) return res.end(JSON.stringify({ response: { result: 'success', data: users } }))
-  res.end(JSON.stringify(req.url === '/api/users' ? { users: [{ id: 'u-kim', username: 'Kim' }] }
+  res.end(JSON.stringify(req.url === '/api/users' ? { users: [{ id: 'u-kim', username: 'Kim' }, { id: 'u-pat', username: 'Pat' }, { id: 'u-pat2', username: 'PAT' }] }
     : req.url!.endsWith('/listening-stats') ? { days: { '2026-03-01': 3600, '2025-12-31': 60 } }
       : { mediaProgress: [{ mediaItemType: 'book', isFinished: true, duration: 100, finishedAt: new Date(2026, 5, 1).getTime() }] }))
 })
@@ -79,7 +79,10 @@ test('listening is read from the Audiobookshelf user of the account, and a dead 
   assert.equal(await listenedIn(lee, 2026), null)
   assert.equal(await listenedIn(kim, 2026), null) // a Requester never gets a user by its name alone
   assert.deepEqual(await listenedIn({ ...kim, role: 'admin' }, 2026), { seconds: 3600, books: 1 })
-  assert.equal(await listenedIn({ ...kim, username: 'kim', role: 'admin' }, 2026), null)
+  // the Admin's name in another case is theirs when only one user carries it
+  assert.deepEqual(await listenedIn({ ...kim, username: 'kim', role: 'admin' }, 2026), { seconds: 3600, books: 1 })
+  assert.equal(await listenedIn({ ...kim, username: 'pat', role: 'admin' }, 2026), null)
+  assert.equal(await listenedIn({ ...kim, username: 'kim' }, 2026), null)
   db().prepare("INSERT INTO shared_accounts VALUES (?, 'audiobookshelf', 'made', 'u-lee', NULL)").run(lee.id)
   await listenedIn(lee, 2026)
   assert.deepEqual(asked.slice(-2).sort(), ['GET /api/users/u-lee', 'GET /api/users/u-lee/listening-stats'])
