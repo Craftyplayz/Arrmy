@@ -48,5 +48,18 @@ BODY="$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e '
 ' "$REF")"
 # shortcut: Portainer's git redeploy force-recreates every container (seconds of downtime each, nothing pulled);
 # recreate only Arrmy's through the Docker API if that starts to hurt, or if the compose file didn't change.
-api -X PUT "$PORTAINER_URL/api/stacks/$STACK/git/redeploy?endpointId=$ENDPOINT" -d "$BODY" >/dev/null
-echo "Redeploy of $REF started."
+status() { api "$PORTAINER_URL/api/stacks/$STACK" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).Status)'; }
+redeploy() {
+  api -X PUT "$PORTAINER_URL/api/stacks/$STACK/git/redeploy?endpointId=$ENDPOINT" -d "$BODY" >/dev/null
+  echo "Redeploy of $REF started."
+  sleep 20
+  for _ in $(seq 1 60); do [ "$(status)" = 3 ] || break; sleep 10; done # 3 is deploying
+}
+redeploy
+# 4 is failed. Seen when gluetun was not healthy in time, which leaves qBittorrent and the rest of its network stopped: once more.
+if [ "$(status)" = 4 ]; then
+  echo "The redeploy failed; trying once more." >&2
+  sleep 30
+  redeploy
+  [ "$(status)" = 1 ] || die "The redeploy failed twice: look at the stack in Portainer."
+fi
