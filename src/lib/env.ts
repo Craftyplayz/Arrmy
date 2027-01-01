@@ -64,6 +64,7 @@ export const env = {
   get ABS_API_KEY() { return opt('ABS_API_KEY') },
   get OPENLIBRARY_URL() { return or('OPENLIBRARY_URL', 'https://openlibrary.org') },
   get FADEDPAGE_URL() { return or('FADEDPAGE_URL', 'https://www.fadedpage.com') },
+  get GUTENBERG_URL() { return or('GUTENBERG_URL', 'https://www.gutenberg.org') },
   get MUSICBRAINZ_URL() { return or('MUSICBRAINZ_URL', 'https://musicbrainz.org') },
   /** Without it a whole series cannot be requested. */
   get HARDCOVER_TOKEN() { return opt('HARDCOVER_TOKEN') },

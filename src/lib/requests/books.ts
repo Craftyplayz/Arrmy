@@ -10,6 +10,7 @@ import { kavita } from '../apps/kavita.ts'
 import { type BookType, lazylibrarian } from '../apps/lazylibrarian.ts'
 import { kavitaHas } from '../books/kavita.ts'
 import { fadedPageEpub, pickFadedPage, searchFadedPage } from '../books/fadedpage.ts'
+import { findGutenberg, gutenbergEpub } from '../books/gutenberg.ts'
 import { workKey } from '../books/openlibrary.ts'
 import { db } from '../db.ts'
 import { env } from '../env.ts'
@@ -188,7 +189,7 @@ async function follow(r: BookRequest, b: BookRow, books: LLBook[], grabs: Grab[]
         continue
       }
       if (d.finished_at === null) finished(d.id, now, of(r, b))
-      if (d.indexer === FADEDPAGE && d.path) await clearUpload(d.path, d.title)
+      if (isFree(d) && d.path) await clearUpload(d.path, d.title)
       else if (d.path && d.import_tries) logMoment(r.id, 'import', `Arrmy filed it itself${of(r, b)}`, { release: d.title, note: 'LazyLibrarian could not match the download.' })
       updateDownload(d.id, { state: 'imported', progress: 1, ended_at: now })
       closeStep(r.id, 'import', {}, d.id)
@@ -346,36 +347,44 @@ async function searchBook(id: number): Promise<void> {
     }
     solved(id, 'The search works again', 'search-failing')
     checkSoon()
-    if (downloadsFor(b).some(isLive) || (r.media_type === 'ebook' && await fromFadedPage(r, b, step))) {
+    if (downloadsFor(b).some(isLive) || (r.media_type === 'ebook' && await fromFreeSource(r, b, step))) {
       return updateBook(id, { phase: 'covered', searched_at: now, empty_searches: 0, failed_searches: 0 })
     }
     cameUpEmpty(r, b, now, 'that LazyLibrarian accepts')
   })
 }
 
-const FADEDPAGE = 'FadedPage'
+/** Sites of free ebooks, asked in turn for an ebook LazyLibrarian found nothing for. key names its downloads and folders. */
+const FREE = [
+  { name: 'FadedPage', key: 'fadedpage', find: async (b: BookRow) => { const f = pickFadedPage(await searchFadedPage(b.title), b); return f && { id: f.pid, title: f.title } }, epub: fadedPageEpub },
+  { name: 'Project Gutenberg', key: 'gutenberg', find: findGutenberg, epub: gutenbergEpub },
+]
+const isFree = (d: Download) => FREE.some((s) => s.name === d.indexer)
 
-/** An epub of FadedPage's, saved where uploads go and followed as a finished download that LazyLibrarian files. Call it inside lock(). */
-async function fromFadedPage(r: BookRequest, b: BookRow, step: number): Promise<boolean> {
-  try {
-    const found = pickFadedPage(await searchFadedPage(b.title), b)
-    if (!found || !(await acceptedBooks('ebook')).includes('epub')) return false
-    const guid = `fadedpage:${found.pid}`
-    if (downloadsFor(b).some((d) => d.guid === guid && d.state === 'dead')) return false
-    const epub = await fadedPageEpub(found.pid), name = safeName(`${b.title}.epub`, 'ebook'), dir = join(env.UPLOADS_DIR, String(r.id), `fadedpage-${found.pid}`)
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, name), epub)
-    const { lastInsertRowid } = db().prepare(`INSERT INTO downloads (request_id, state, protocol, guid, title, indexer, size, items, grabbed_at, path, progress, has_metadata)
-      VALUES (?, 'active', 'direct', ?, ?, ?, ?, ?, ?, ?, 1, 1)`)
-      .run(r.id, guid, name, FADEDPAGE, epub.length, JSON.stringify([b.id]), Date.now(), dir)
-    logMoment(r.id, 'grab', `Release picked${of(r, b)}`, { release: found.title, indexer: FADEDPAGE, size: epub.length, by: 'Arrmy', note: 'LazyLibrarian found nothing, FadedPage has it.' })
-    finished(Number(lastInsertRowid), Date.now(), of(r, b))
-    return true
-  } catch (error) {
-    // FadedPage is only a fallback: when it is down, the search simply found nothing
-    patchStep(step, { fadedpage: (error as Error).message })
-    return false
+/** An epub of a free site's, saved where uploads go and followed as a finished download that LazyLibrarian files. Call it inside lock(). */
+async function fromFreeSource(r: BookRequest, b: BookRow, step: number): Promise<boolean> {
+  for (const source of FREE) {
+    try {
+      const found = await source.find(b)
+      if (!found) continue
+      if (!(await acceptedBooks('ebook')).includes('epub')) return false
+      const guid = `${source.key}:${found.id}`
+      if (downloadsFor(b).some((d) => d.guid === guid && d.state === 'dead')) continue
+      const epub = await source.epub(found.id), name = safeName(`${b.title}.epub`, 'ebook'), dir = join(env.UPLOADS_DIR, String(r.id), `${source.key}-${found.id}`)
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, name), epub)
+      const { lastInsertRowid } = db().prepare(`INSERT INTO downloads (request_id, state, protocol, guid, title, indexer, size, items, grabbed_at, path, progress, has_metadata)
+        VALUES (?, 'active', 'direct', ?, ?, ?, ?, ?, ?, ?, 1, 1)`)
+        .run(r.id, guid, name, source.name, epub.length, JSON.stringify([b.id]), Date.now(), dir)
+      logMoment(r.id, 'grab', `Release picked${of(r, b)}`, { release: found.title, indexer: source.name, size: epub.length, by: 'Arrmy', note: `LazyLibrarian found nothing, ${source.name} has it.` })
+      finished(Number(lastInsertRowid), Date.now(), of(r, b))
+      return true
+    } catch (error) {
+      // only a fallback: a site that is down is a site that has nothing
+      patchStep(step, { [source.key]: (error as Error).message })
+    }
   }
+  return false
 }
 
 /** A search that found nothing (more). which: the releases that count. */

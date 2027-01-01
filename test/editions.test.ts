@@ -22,7 +22,9 @@ const admin: Account = { id: 1, username: 'boss', role: 'admin' }, mum: Account 
 const MINUTE = 60_000, JULIET = 'A1'.repeat(20), EMMA_T = 'B2'.repeat(20), PACK = 'C3'.repeat(20), LOW = 'D4'.repeat(20)
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-editions-')), roots = { torrents: join(dir, 'torrents'), library: join(dir, 'library') }
+// the free ebook sites are never reached from tests
 Object.assign(process.env, {
+  FADEDPAGE_URL: 'http://127.0.0.1:9', GUTENBERG_URL: 'http://127.0.0.1:9',
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 's', RADARR_API_KEY: 'k', SONARR_API_KEY: 'k', PROWLARR_API_KEY: 'k', QBIT_PASSWORD: 'q', LAZYLIBRARIAN_API_KEY: 'k',
   ABS_API_KEY: 'k', HARDCOVER_TOKEN: 't', ADMIN_USERNAME: 'boss', ADMIN_PASSWORD: 'password1',
 })

@@ -38,7 +38,9 @@ const { addMagnet } = await import('../src/lib/manual/index.ts')
 const admin: Account = { id: 1, username: 'Boss', role: 'admin' }
 const HASH = 'AB'.repeat(20), LINK = `magnet:?xt=urn:btih:${HASH}&tr=${encodeURIComponent('udp://tracker.example.org:80/announce?passkey=SECRET')}`
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-')), uploads = join(dir, 'uploads')
+// the free ebook sites are never reached from tests
 Object.assign(process.env, {
+  FADEDPAGE_URL: 'http://127.0.0.1:9', GUTENBERG_URL: 'http://127.0.0.1:9',
   ARRMY_DB: join(dir, 'arrmy.db'), SESSION_SECRET: 'x'.repeat(32), ADMIN_USERNAME: 'Boss', ADMIN_PASSWORD: 'first password', RADARR_API_KEY: 'k', SONARR_API_KEY: 'k',
   QBIT_PASSWORD: 'q', LAZYLIBRARIAN_API_KEY: 'k', ABS_API_KEY: 'k', PLEX_TOKEN: '', UPLOADS_DIR: uploads, UPLOAD_MAX_GB: '1',
 })

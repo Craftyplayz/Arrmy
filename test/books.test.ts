@@ -4,10 +4,12 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { after, beforeEach, mock, test } from 'node:test'
 import type { Account } from '../src/lib/accounts.ts'
 import { db } from '../src/lib/db.ts'
 import { listProblems } from '../src/lib/problems.ts'
+import { forgetCatalog } from '../src/lib/books/gutenberg.ts'
 import { bookSearches } from '../src/lib/requests/books.ts'
 import { bookStates, createRequest, findGroups, getRequest, releasesFor, removeRequest, requestLog, searchAgain, stuck, tryAnotherRelease } from '../src/lib/requests/index.ts'
 import { checkSoon, tick } from '../src/lib/requests/loop.ts'
@@ -45,7 +47,7 @@ async function serve(handle: (call: Call) => unknown): Promise<string> {
         res.statusCode = 500
       }
       res.setHeader('Set-Cookie', 'SID=abc; path=/')
-      res.end(typeof answer === 'string' ? answer : JSON.stringify(answer ?? null))
+      res.end(typeof answer === 'string' || Buffer.isBuffer(answer) ? answer : JSON.stringify(answer ?? null))
     })
   })
   servers.push(server)
@@ -74,6 +76,7 @@ class World {
   qbitPosts: string[] = []
   /** What FadedPage's title search answers. */
   faded: any[] = []
+  gutenberg = 'Text#,Type,Issued,Title,Language,Authors\n'
   imported: string[] = []
   ll = ({ form }: Call): unknown => {
     const cmd = form.get('cmd')!, id = form.get('id')!, book = this.books.find((b) => b.BookID === id)
@@ -148,6 +151,8 @@ process.env.FADEDPAGE_URL = await serve(({ path, query, headers }) =>
   path === '/csearc2.php' ? { rows: world.faded }
   : path === '/showbook.php' ? '<html>book</html>'
   : path === '/link.php' && query.get('file') === '20190424.epub' && String(headers.cookie).includes('SID=abc') ? 'PK epub' : 'Not found')
+process.env.GUTENBERG_URL = await serve(({ path }) =>
+  path === '/cache/epub/feeds/pg_catalog.csv.gz' ? gzipSync(world.gutenberg) : path === '/cache/epub/158/pg158-images-3.epub' ? 'PK gutenberg' : 'Not found')
 process.env.HARDCOVER_URL = await serve(({ data, headers }) => {
   assert.equal(headers.authorization, 'Bearer t')
   if (data.query.includes('search(')) return { data: { search: { ids: ['12'] } } }
@@ -159,6 +164,7 @@ process.env.HARDCOVER_URL = await serve(({ data, headers }) => {
 
 beforeEach(() => {
   world = new World()
+  forgetCatalog()
   db().exec('DELETE FROM problems; DELETE FROM requests')
 })
 const round = async (ms = 30_000) => { mock.timers.tick(ms); checkSoon(); await tick() }
@@ -209,6 +215,15 @@ test('an ebook LazyLibrarian finds nothing for comes from FadedPage, and its fil
   await round()
   assert.equal(downloadsOf(id)[0]!.state, 'imported')
   assert.ok(!existsSync(join(d!.path!, 'Emma.epub')))
+})
+
+test('an ebook FadedPage lacks comes from Project Gutenberg', async () => {
+  const { id } = await emma('ebook')
+  world.gutenberg += '158,Text,1994-08-01,"Emma",en,"Austen, Jane, 1775-1817"\n'
+  await bookSearches()
+  const [d] = downloadsOf(id)
+  assert.deepEqual([d!.indexer, d!.guid, d!.title, d!.state], ['Project Gutenberg', 'gutenberg:158', 'Emma.epub', 'active'])
+  assert.ok(existsSync(join(d!.path!, 'Emma.epub')))
 })
 
 test('FadedPage being down is a search that found nothing', async () => {
