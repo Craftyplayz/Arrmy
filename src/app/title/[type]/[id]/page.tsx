@@ -2,15 +2,14 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Suspense } from 'react'
 import { requireAccount } from '../../../../lib/auth/session.ts'
-import { shown } from '../../../../lib/img.ts'
 import { artistFor, groupFor, narratorsFor, titleFor } from '../../../../lib/requests/index.ts'
 import type { BookMedia, Scope } from '../../../../lib/requests/rules.ts'
-import { details, hasKey, tagged } from '../../../../lib/tmdb.ts'
-import { logged, Shelf } from '../../../discover/Cards.tsx'
-import { Collection } from '../../../requests/Collection.tsx'
+import { details, hasKey } from '../../../../lib/tmdb.ts'
+import { logged } from '../../../discover/Cards.tsx'
 import { AlbumForm, BookForm, NarratorForm, RequestForm } from '../../../requests/RequestForm.tsx'
 import { isBookType, MEDIA_TYPES, mbidOf, positiveId, scopeOf, searchType } from '../../../requests/view.ts'
 import { TitleHead } from '../../../TitleHead.tsx'
+import { TitleMore } from '../../../TitleMore.tsx'
 
 export const metadata = { title: 'Title · Arrmy' }
 
@@ -109,22 +108,7 @@ export default async function TitlePage({ params, searchParams }: {
           {type === 'audiobook' && <p className="note"><Link className="btn" href={`/title/audiobook/${id}?narrators=choose`}>Choose a narrator</Link></p>}
         </>
       )}
-      {type === 'movie' && <Collection movie={id} />}
-      {more && more.cast.length > 0 && (
-        <section className="block">
-          <h2>Cast</h2>
-          <ul className="cast">
-            {more.cast.map((p, i) => (
-              <li key={i}>
-                {/* a plain round tile when TMDB has no photo */}
-                <img src={shown(p.photo, 'face') ?? 'data:image/gif;base64,R0lGODlhAQABAAAAACw='} alt="" loading="lazy" style={{ background: 'var(--raise)' }} />
-                <b>{p.name}</b>{p.role}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {more && <Shelf name="Similar titles" items={tagged(more.similar)} />}
+      {(type === 'movie' || type === 'tv') && <TitleMore type={type} id={id} />}
     </main>
   )
 }

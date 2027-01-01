@@ -130,6 +130,19 @@ main.over > :not(.scene) { position: relative; z-index: 1; }
 .cast li { flex: 0 0 96px; scroll-snap-align: start; text-align: center; font-size: 13px; line-height: 1.3; color: var(--muted); }
 .cast img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; margin-bottom: 8px; }
 .cast b { display: block; font-size: 14px; font-weight: 650; color: var(--text); }
+.cast a, .crew a { display: block; color: inherit; text-decoration: none; }
+.cast a:hover b, .crew a:hover { text-decoration: underline; }
+.crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; margin-top: 14px; color: var(--soft); }
+.crew b { display: block; color: var(--text); }
+.side { margin: 36px var(--edge) 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--raise); font-size: 15px; }
+.side div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; }
+.side div + div { border-top: 1px solid var(--line); }
+.side dt { font-weight: 650; }
+.side dd { color: var(--soft); text-align: right; }
+.person { display: flex; align-items: center; gap: 16px; padding-left: var(--edge); }
+.person img { flex: none; width: 96px; height: 96px; border-radius: 50%; object-fit: cover; object-position: 50% 18%; }
+.person .page-h { padding-left: 0; }
+.note.plot { max-width: calc(68ch + var(--edge) * 2); }
 
 .seasons { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 6px; }
 .seasons label, .tick { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 17px; }
@@ -327,6 +340,9 @@ td.wrap { white-space: normal; min-width: 160px; overflow-wrap: anywhere; }
   .cast li { flex-basis: 128px; font-size: 14px; }
   .cast img { width: 128px; height: 128px; }
   .cast b { font-size: 15px; }
+  .more { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+  .more .cast { margin-right: 0; padding-right: 0; }
+  .side { margin: 48px var(--edge) 0 0; }
   .seasons { grid-template-columns: repeat(4, 200px); }
   .track b { font-size: 16px; }
   .track li { font-size: 14px; }

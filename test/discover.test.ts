@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import manifest from '../src/app/manifest.ts'
 import { isPublicPath } from '../src/lib/auth/rules.ts'
 import { db } from '../src/lib/db.ts'
-import { byGenre, collection, details, hasKey, requestedWords, tagged, trending } from '../src/lib/tmdb.ts'
+import { byGenre, collection, credits, details, hasKey, requestedWords, tagged, trending } from '../src/lib/tmdb.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-discover-'))
 process.env.ARRMY_DB = join(dir, 'arrmy.db')
@@ -28,6 +28,20 @@ const answers: Record<string, unknown> = {
   '/movie/605': { belongs_to_collection: { id: 10, name: 'Saga' } },
   '/movie/606': { belongs_to_collection: null },
   '/collection/10': { name: 'Saga', parts: [{ id: 3, title: 'Not out', release_date: '' }, { id: 2, title: 'Second', release_date: '2003-05-15' }, { id: 1, title: 'First', release_date: '1999-03-30' }] },
+  '/movie/607': {
+    vote_average: 8.2, vote_count: 10, status: 'Released', release_date: '2019-04-24', revenue: 2000, budget: 0, original_language: 'en',
+    production_countries: [{ name: 'United Kingdom' }], production_companies: [{ name: 'Studio A' }],
+    release_dates: { results: [{ iso_3166_1: 'GB', release_dates: [{ type: 3, release_date: '2019-04-26T00:00:00.000Z' }, { type: 4, release_date: '2019-07-30T00:00:00.000Z' }] }] },
+    'watch/providers': { results: { GB: { flatrate: [{ provider_name: 'Flix' }] } } },
+    credits: { crew: [{ id: 8, name: 'Wren', job: 'Writer' }, { id: 9, name: 'Gaffer', job: 'Gaffer' }, { id: 7, name: 'Dee', job: 'Director' }] },
+  },
+  '/person/7': {
+    name: 'Dee', biography: 'Born.\nLater.', known_for_department: 'Directing',
+    combined_credits: {
+      cast: [{ media_type: 'tv', id: 1, name: 'Show' }],
+      crew: [{ media_type: 'movie', id: 1, title: 'First', vote_count: 5 }, { media_type: 'movie', id: 607, title: 'Film', vote_count: 9, job: 'Director' }, { media_type: 'movie', id: 607, title: 'Film', vote_count: 9, job: 'Writer' }],
+    },
+  },
   '/find/55': { tv_results: [{ id: 1 }] },
   '/tv/1': {
     aggregate_credits: { cast: Array.from({ length: 20 }, (_, i) => ({ name: `P${i}`, roles: [{ character: 'Self' }] })) },
@@ -107,4 +121,19 @@ test('the manifest and every icon open without signing in', () => {
   const icons = manifest().icons!.map((i) => i.src)
   for (const path of ['/manifest.webmanifest', '/icon.png', '/apple-icon.png', ...icons]) assert.equal(isPublicPath(path), true, path)
   for (const src of icons) assert.ok(existsSync(join('public', src)), src)
+})
+
+test('a title says its crew and facts, and a person the titles they were part of', async () => {
+  const film = (await details('movie', 607))!
+  assert.deepEqual(film.crew, [{ id: 7, name: 'Dee', role: 'Director', photo: null }, { id: 8, name: 'Wren', role: 'Writer', photo: null }])
+  assert.deepEqual(film.facts, [
+    ['TMDB score', '82%'], ['Status', 'Released'], ['In cinemas', '26 April 2019'], ['Digital', '30 July 2019'], ['Revenue', 'US$2,000'],
+    ['Original language', 'English'], ['Production country', 'United Kingdom'], ['Studio', 'Studio A'], ['Streaming on', 'Flix'],
+  ])
+  const dee = (await credits(7))!
+  assert.deepEqual(dee.acted.map((t) => [t.mediaType, t.id]), [['tv', 55]])
+  // twice in the crew of one film is one card, and the most voted comes first
+  assert.deepEqual(dee.made.map((t) => [t.mediaType, t.id]), [['movie', 607], ['movie', 1]])
+  assert.equal(dee.about, 'Born.')
+  assert.equal(await credits(0), undefined)
 })

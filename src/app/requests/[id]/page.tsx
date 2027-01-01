@@ -9,7 +9,7 @@ import { mangaOf } from '../../../lib/requests/manga.ts'
 import { booksOf, requestRow } from '../../../lib/requests/store.ts'
 import { Cases } from '../../admin/Problems.tsx'
 import { TitleHead } from '../../TitleHead.tsx'
-import { Collection } from '../Collection.tsx'
+import { TitleMore } from '../../TitleMore.tsx'
 import { CopyLog } from '../CopyLog.tsx'
 import { LiveStatus } from '../live.tsx'
 import { Manage } from '../Manage.tsx'
@@ -79,8 +79,6 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         <p className="block"><Link className="btn" href={`/title/audiobook/${externalId}?narrators=choose`}>Request another narrator</Link></p>
       )}
 
-      {request.mediaType === 'movie' && <Collection movie={externalId} />}
-
       {podcast && <p className="note">New episodes arrive by themselves.</p>}
       {manga && <p className="note">New chapters arrive by themselves.</p>}
       {comic && <p className="note">New issues arrive by themselves.</p>}
@@ -101,6 +99,8 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
           <p><Link className="btn" href={`/title/${request.mediaType}/${externalId}?scope=${scope}`}>Add books</Link></p>
         </section>
       )}
+
+      {(request.mediaType === 'movie' || request.mediaType === 'tv') && <TitleMore type={request.mediaType} id={externalId} />}
 
       {admin && (
         // folded away, so the Admin sees the page as a Requester does until asking for more
