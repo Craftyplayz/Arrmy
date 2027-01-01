@@ -374,7 +374,9 @@ test('not released yet, then nothing acceptable, searched again on a backoff', a
   const { id } = await film()
   await now()
   await pass(1)
-  assert.equal(getRequest(id)!.stuckReason, 'Not released yet, expected 2027-04-01')
+  assert.equal(getRequest(id)!.stuckReason, null, 'waiting for a release date is not Stuck')
+  assert.equal(getRequest(id)!.waiting, 'Not released yet, expected 2027-04-01')
+  assert.deepEqual((await stuck()).requests, [])
   assert.equal(steps(id, 'search').length, 0)
   world.released = true
   await pass(60)

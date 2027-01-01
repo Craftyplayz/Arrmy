@@ -30,7 +30,7 @@ import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, rea
 import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
-  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, leftText, type LogStep, type MediaType, percentOf, secondsLeft, ranked, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
+  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, leftText, type LogStep, type MediaType, percentOf, secondsLeft, ranked, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason, unreleasedNote,
 } from './rules.ts'
 import {
   addSeasons, type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
@@ -233,7 +233,7 @@ function toRow(r: RequestDbRow): RequestRow {
     status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null, left: status === 'downloading' ? leftText(secondsLeft(downloads)) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
     availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false, downloads, books),
-    waiting: r.media_type !== 'podcast' || r.available_at !== null ? null : r.added ? 'Waiting for the first episodes.' : 'Waiting to subscribe.',
+    waiting: r.media_type !== 'podcast' ? unreleasedNote(books ? bookFacts(r, books) : r) : r.available_at !== null ? null : r.added ? 'Waiting for the first episodes.' : 'Waiting to subscribe.',
   }
   return r.media_type === 'manga' ? { ...row, ...mangaRow(r) } : r.media_type === 'comic' ? { ...row, ...comicRow(r) } : row
 }

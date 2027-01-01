@@ -160,11 +160,17 @@ export const hasMetadata = (t: Torrent) => t.has_metadata ?? !/metaDL/i.test(t.s
 const TRYING = ['downloading', 'stalledDL', 'metaDL', 'forcedDL', 'forcedMetaDL', 'error', 'missingFiles']
 export const isTrying = (t: Torrent, category: string) => t.category === category && t.progress < 1 && TRYING.includes(t.state)
 
-/** The time without progress after this reading. Only time that was watched, connected and trying counts. */
-export function watch(before: Watched, t: Torrent, category: string, connected: boolean, now: number): { idleMs: number; moved: boolean } {
+/** Whether the other downloads use up qBittorrent's download limit: from 80% of it, since the speed is never exactly the limit. */
+export const limitReached = (t: { dl_info_speed?: number; dl_rate_limit?: number }) => !!t.dl_rate_limit && (t.dl_info_speed ?? 0) >= 0.8 * t.dl_rate_limit
+
+/**
+ * The time without progress after this reading. Only time that was watched, connected and trying counts.
+ * starved: the download limit is used up. Then a torrent that has somebody to download from is only waiting its turn.
+ */
+export function watch(before: Watched, t: Torrent, category: string, connected: boolean, now: number, starved = false): { idleMs: number; moved: boolean } {
   const moved = hasMetadata(t) && (!before.has_metadata || t.downloaded !== before.bytes)
   if (moved) return { idleMs: 0, moved }
-  const counts = connected && isTrying(t, category) && before.seen_at !== null
+  const counts = connected && isTrying(t, category) && before.seen_at !== null && !(starved && t.num_seeds + t.num_leechs > 0)
   return { idleMs: before.idle_ms + (counts ? Math.max(0, Math.min(now - before.seen_at!, LONGEST_STEP)) : 0), moved }
 }
 
@@ -247,12 +253,17 @@ export function stuckReason(r: RequestFacts, downloads: DownloadFacts[], problem
   if (downloads.some((d) => d.state === 'removing')) return 'Swapping a dead download for another'
   if (downloads.some((d) => d.state === 'grabbing')) return 'Starting the download'
   if (r.phase === 'imported') return `Imported, waiting for ${shownIn} to show it`
-  if (r.phase === 'unreleased') return `Not released yet${r.releases_on ? `, expected ${r.releases_on.slice(0, 10)}` : ''}`
+  // waiting for a release date is not Stuck: nothing is wrong and nobody can hurry it. unreleasedNote says it instead
+  if (r.phase === 'unreleased') return null
   if (r.failed_searches) return `The search failed ${r.failed_searches === 1 ? 'once' : `${r.failed_searches} times`}, trying again`
   if (!r.empty_searches || r.searched_at === null || (r.next_search_at ?? 0) <= now) return 'Searching'
   const why = detailed && r.search_note ? `: ${r.search_note}` : ''
   return `Nothing acceptable found, last searched ${agoText(now - r.searched_at)}${why}`
 }
+
+/** What a Request that waits for its release date shows in place of a Stuck reason. */
+export const unreleasedNote = (r: Pick<RequestFacts, 'available_at' | 'phase' | 'releases_on'>): string | null =>
+  r.available_at !== null || r.phase !== 'unreleased' ? null : `Not released yet${r.releases_on ? `, expected ${r.releases_on.slice(0, 10)}` : ''}`
 
 function downloadReason(d: DownloadFacts, now: number): string | null {
   if (d.finished_at !== null) return 'Waiting to import'

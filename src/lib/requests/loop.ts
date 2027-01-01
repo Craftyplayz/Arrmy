@@ -21,12 +21,12 @@ import { fillShownAs } from './openin.ts'
 import { reconcilePodcasts } from './podcasts.ts'
 import { syncWatchlists } from './watchlists.ts'
 import {
-  appName, blocklist, connection, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readEpisodes, readHistory,
+  appName, blocklist, deleteTorrents, ensureAdded, filesOf, type HistoryItem, importAgain, type Media, type QueueItem, readEpisodes, readHistory, transfer,
   readMedia, readQueue, readReleases, readShows, readTorrents, refreshQueue, sendRelease,
 } from './media.ts'
 import {
   backoff, backoffRanOut, CATEGORY, commonestReasons, deadReason, ERROR_BACKOFF, GONE_AFTER, GRAB_TIMEOUT, hasMetadata, importStep, isBook, isSpecial, type Item, markTried,
-  MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, newSeasons, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch,
+  MAX_FAILED_SEARCHES, MAX_PLEX_TRIES, MAX_REFUSALS, newSeasons, type Phase, phaseOf, pickRelease, PLEX_WAIT, QUEUE_WAIT, type Release, SEARCH_BACKOFF, watch, limitReached,
 } from './rules.ts'
 import {
   addSeasons, albumsOf, attempt, checkSoon, closeStep, counts, type Download, download, downloadsOf, endDownloadStep, finished, isLive, isLocked, itemsOf, lock, logMoment, openStep, openStepOf, patchStep, type RequestDbRow,
@@ -108,7 +108,7 @@ export async function progress(): Promise<void> {
   const rows = db().prepare(`SELECT d.*, r.media_type FROM downloads d JOIN requests r ON r.id = d.request_id
     WHERE d.state = 'active' AND d.protocol = 'torrent' AND d.hash IS NOT NULL AND r.removing = 0`).all() as (Download & { media_type: RequestDbRow['media_type'] })[]
   if (!rows.length) return
-  const connected = (await connection()) !== 'disconnected'
+  const info = await transfer(), connected = info.connection_status !== 'disconnected', starved = limitReached(info)
   const torrents = new Map((await readTorrents(rows.map((d) => d.hash!))).map((t) => [t.hash.toUpperCase(), t]))
   const now = Date.now()
   for (const d of rows) {
@@ -118,7 +118,7 @@ export async function progress(): Promise<void> {
       updateDownload(d.id, { absent_since: d.absent_since ?? now, eta: null })
       continue
     }
-    const { idleMs, moved } = watch(d, t, category, connected, now)
+    const { idleMs, moved } = watch(d, t, category, connected, now, starved)
     updateDownload(d.id, {
       absent_since: null, seen_at: now, torrent_state: t.state, has_metadata: Number(hasMetadata(t)), bytes: t.downloaded, progress: t.progress, eta: t.eta ?? null,
       idle_ms: idleMs, seeders: t.num_seeds, best_seeders: Math.max(d.best_seeders, t.num_seeds), best_peers: Math.max(d.best_peers, t.num_leechs),

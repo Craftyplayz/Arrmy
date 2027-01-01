@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, leftText, markTried, percentOf, secondsLeft, phaseOf, pickRelease, type Release,
-  ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
+  ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, unreleasedNote, limitReached, watch,
 } from '../src/lib/requests/rules.ts'
 
 const MIN = 60_000
@@ -71,6 +71,9 @@ test('the clock: progress resets it, and only time that was watched, connected a
   assert.deepEqual(at({ downloaded: 401 }), { idleMs: 0, moved: true })
   assert.equal(at({}, false).idleMs, 14 * MIN, 'qBittorrent has no connection')
   assert.equal(at({ state: 'stoppedDL' }).idleMs, 14 * MIN, 'paused')
+  assert.equal(watch(before, torrent({ num_seeds: 1 }), 'movies', true, 5000, true).idleMs, 14 * MIN, 'the download limit is used up by the others: it waits its turn')
+  assert.equal(watch(before, torrent({ num_seeds: 0, num_leechs: 0 }), 'movies', true, 5000, true).idleMs, 14 * MIN + 5000, 'nobody to download from is dead all the same')
+  assert.deepEqual([{ dl_info_speed: 1700, dl_rate_limit: 2000 }, { dl_info_speed: 1500, dl_rate_limit: 2000 }, { dl_info_speed: 9e9, dl_rate_limit: 0 }, {}].map(limitReached), [true, false, false, false])
   assert.equal(at({}, true, 60 * MIN).idleMs, 15 * MIN, 'Arrmy was down for an hour: one minute at most')
   assert.equal(watch({ ...before, seen_at: null, idle_ms: 0 }, torrent({}), 'movies', true, 9e9).idleMs, 0, 'first reading')
   assert.equal(watch({ ...before, has_metadata: 0 }, torrent({}), 'movies', true, 5000).moved, true, 'the file list arrived')
@@ -133,7 +136,10 @@ test('the reasons on the Stuck list', () => {
   const say = (over: object, downloads: DownloadFacts[] = [], problem?: { summary: string; status: string }, detailed = true) =>
     stuckReason({ ...r, ...over }, downloads, problem, now, detailed)
   assert.equal(say({}), 'Searching')
-  assert.equal(say({ phase: 'unreleased', releases_on: '2027-04-01T00:00:00Z' }), 'Not released yet, expected 2027-04-01')
+  const unreleased = { available_at: null, phase: 'unreleased', releases_on: '2027-04-01T00:00:00Z' }
+  assert.equal(say(unreleased), null, 'waiting for a release date is not Stuck')
+  assert.equal(unreleasedNote(unreleased), 'Not released yet, expected 2027-04-01')
+  assert.equal(unreleasedNote({ ...unreleased, phase: 'missing' }), null)
   const empty = { empty_searches: 1, searched_at: 0, next_search_at: now + 1, search_note: 'Not English (3)' }
   assert.equal(say(empty), 'Nothing acceptable found, last searched 1 hour ago: Not English (3)')
   assert.equal(say(empty, [], undefined, false), 'Nothing acceptable found, last searched 1 hour ago')

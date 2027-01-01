@@ -234,5 +234,6 @@ export const readTorrents = (hashes: string[]) => qbit.get<Torrent[]>('/torrents
 export const deleteTorrents = (torrents: Torrent[]) =>
   qbit.post('/torrents/delete', { hashes: torrents.map((t) => t.hash).join('|'), deleteFiles: 'true' })
 /** connected, firewalled or disconnected: qBittorrent's own word, not the VPN's. */
-export const connection = async (timeout?: number) =>
-  (await qbit.get<{ connection_status: string }>('/transfer/info', undefined, timeout)).connection_status
+export const connection = async (timeout?: number) => (await transfer(timeout)).connection_status
+export const transfer = (timeout?: number) =>
+  qbit.get<{ connection_status: string; dl_info_speed?: number; dl_rate_limit?: number }>('/transfer/info', undefined, timeout)
