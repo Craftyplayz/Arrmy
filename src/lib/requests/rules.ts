@@ -165,12 +165,13 @@ export const limitReached = (t: { dl_info_speed?: number; dl_rate_limit?: number
 
 /**
  * The time without progress after this reading. Only time that was watched, connected and trying counts.
- * starved: the download limit is used up. Then a torrent that has somebody to download from is only waiting its turn.
+ * starved: the others use up the download limit. Then it is only waiting its turn, even with nobody connected: The Marvels sat at
+ * 0 seeders for hours and ran at the full limit once the rest were paused. So the clock starts over, and a dead one is found later.
  */
 export function watch(before: Watched, t: Torrent, category: string, connected: boolean, now: number, starved = false): { idleMs: number; moved: boolean } {
   const moved = hasMetadata(t) && (!before.has_metadata || t.downloaded !== before.bytes)
-  if (moved) return { idleMs: 0, moved }
-  const counts = connected && isTrying(t, category) && before.seen_at !== null && !(starved && t.num_seeds + t.num_leechs > 0)
+  if (moved || starved) return { idleMs: 0, moved }
+  const counts = connected && isTrying(t, category) && before.seen_at !== null
   return { idleMs: before.idle_ms + (counts ? Math.max(0, Math.min(now - before.seen_at!, LONGEST_STEP)) : 0), moved }
 }
 
