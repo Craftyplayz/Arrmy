@@ -47,6 +47,8 @@ test('Tautulli: the login is a hash its own check_hash accepts, never the passwo
   assert.match(stored, /^PBKDF2\$sha256\$600000\$[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{32}$/)
   assert.ok(check('secret'))
   assert.ok(!check('wrong'))
+  assert.doesNotMatch(conf, /api_key/)
+  assert.match(tautulliConfig('me', 'secret', 'k1'), /\[General\][^[]*api_enabled = 1\napi_key = "k1"/)
 })
 
 test('LazyLibrarian starts with a login, its key and the folders, and nothing that touches books already there', () => {

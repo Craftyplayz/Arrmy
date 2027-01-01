@@ -4,6 +4,7 @@ import { requireAccount } from '../../../lib/auth/session.ts'
 import { listProblems } from '../../../lib/problems.ts'
 import { albumStates, artistFor, bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
 import { comicOf } from '../../../lib/requests/comics.ts'
+import { watchedBy } from '../../../lib/requests/history.ts'
 import { mangaOf } from '../../../lib/requests/manga.ts'
 import { booksOf, requestRow } from '../../../lib/requests/store.ts'
 import { Cases } from '../../admin/Problems.tsx'
@@ -14,7 +15,7 @@ import { Manage } from '../Manage.tsx'
 import { ManualBox } from '../ManualBox.tsx'
 import { AlbumForm, RequestForm } from '../RequestForm.tsx'
 import { FullLog } from '../Steps.tsx'
-import { duration, logText, mbidOf, positiveId, requestFor, seasonChoices } from '../view.ts'
+import { duration, logText, mbidOf, positiveId, requestFor, seasonChoices, watcherLine } from '../view.ts'
 
 export const metadata = { title: 'Request · Arrmy' }
 
@@ -42,6 +43,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
   const title = found ?? { ...request, overview: '', backdrop: null, rating: null, runtime: null, genres: [], trailer: null, ...(manga && { overview: manga.overview, genres: manga.genres, about: manga.about }), ...(comic && { overview: comic.overview, about: comic.about }) }
   const books = scope === 'title' ? [] : bookStates(request.id)
   const problems = admin ? listProblems(true).filter((p) => p.requestId === request.id) : []
+  const watchers = watchedBy(request.id, account) // none for a Requester
   return (
     <main id="content" tabIndex={-1} className={title.backdrop ? 'over title' : 'plain'}>
       <TitleHead title={{ ...title, title: request.title, narrator: request.narrator, year: request.year, poster: request.poster ?? title.poster }}>
@@ -112,6 +114,12 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
                     books={scope === 'title' ? undefined : booksOf(request.id).filter((b) => b.available_at === null).map(({ id, title }) => ({ id, title }))} />
                 )}
               </section>
+              {watchers.length > 0 && (
+                <section style={{ marginTop: 24 }}>
+                  <h3>Watched by</h3>
+                  <ul className="lines">{watchers.map((w) => <li key={w.who}>{watcherLine(w, request.mediaType)}</li>)}</ul>
+                </section>
+              )}
               <section style={{ marginTop: 24 }}>
                 <h3>Manage</h3>
                 <Manage id={request.id} title={request.title} mediaType={request.mediaType} />

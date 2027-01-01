@@ -130,10 +130,10 @@ export function allSteps(requestId: number): LogStep[] {
 
 // --- Shared in memory. On globalThis because Next bundles the loop and the pages apart. Losing it loses nothing.
 
-type Shared = { started: boolean; reconcileAt: number; newSeasonsAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; readingComics: boolean; comicsAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
+type Shared = { started: boolean; reconcileAt: number; newSeasonsAt: number; historyAt: number; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; readingComics: boolean; comicsAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
 const globals = globalThis as { arrmyRequests?: Shared }
 export const shared = (): Shared =>
-  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, newSeasonsAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, readingComics: false, comicsAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
+  (globals.arrmyRequests ??= { started: false, reconcileAt: 0, newSeasonsAt: 0, historyAt: 0, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, readingComics: false, comicsAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })
 
 /** The next tick reads the apps again instead of waiting its 30 seconds. */
 export const checkSoon = () => { shared().reconcileAt = shared().mangaAt = shared().comicsAt = 0 }

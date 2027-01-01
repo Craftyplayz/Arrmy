@@ -60,6 +60,9 @@ export const env = {
   /** The Plex server owner's token. Without it Arrmy cannot see what Plex shows. */
   get PLEX_TOKEN() { return opt('PLEX_TOKEN')?.trim() || undefined },
   get PLEXTV_URL() { return or('PLEXTV_URL', 'https://plex.tv') },
+  get TAUTULLI_URL() { return or('TAUTULLI_URL', 'http://tautulli:8181') },
+  /** Without it no watch history is read. */
+  get TAUTULLI_API_KEY() { return opt('TAUTULLI_API_KEY') },
   get ABS_URL() { return or('ABS_URL', 'http://audiobookshelf:80') },
   /** An admin's API key. Without it Arrmy cannot tell which audiobooks exist, so none is downloaded. */
   get ABS_API_KEY() { return opt('ABS_API_KEY') },

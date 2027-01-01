@@ -68,11 +68,11 @@ export function tautulliPasswordHash(password, salt = randomBytes(16).toString('
 }
 
 // Login required from the first start, with the hash already made: Tautulli checks the login against it. Its own wizard then asks for the Plex sign-in.
-export const tautulliConfig = (username, password) => `[General]
+export const tautulliConfig = (username, password, apiKey) => `[General]
 http_username = "${username}"
 http_password = "${tautulliPasswordHash(password)}"
 http_hashed_password = 1
-
+${apiKey ? `api_enabled = 1\napi_key = "${apiKey}"\n` : ''}
 [PMS]
 pms_ip = plex
 pms_port = 32400
@@ -211,6 +211,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
   if (missing.length) throw new Error(`Set these stack variables: ${missing.join(', ')}`)
   // they go into Tautulli's (between quotes) and LazyLibrarian's config.ini: a quote or a line break would write other settings
   if (/["\r\n]/.test(environment.ADMIN_USERNAME + environment.ADMIN_PASSWORD)) throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD cannot hold a double quote or a line break')
+  if (/["\r\n]/.test(environment.TAUTULLI_API_KEY ?? '')) throw new Error('TAUTULLI_API_KEY cannot hold a double quote or a line break')
   // it refuses any other length
   if (environment.LAZYLIBRARIAN_API_KEY.length !== 32) throw new Error('LAZYLIBRARIAN_API_KEY must be 32 characters: openssl rand -hex 16')
   // its image writes it into a config file with sed
@@ -235,7 +236,7 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
     'qbittorrent/qBittorrent/qBittorrent.conf': qbitConf(environment.QBIT_PASSWORD),
     'sabnzbd/sabnzbd.ini': sabIni(environment.SABNZBD_API_KEY),
     'bazarr/config/config.yaml': bazarrConfig(environment.BAZARR_API_KEY),
-    'tautulli/config.ini': tautulliConfig(environment.ADMIN_USERNAME, environment.ADMIN_PASSWORD),
+    'tautulli/config.ini': tautulliConfig(environment.ADMIN_USERNAME, environment.ADMIN_PASSWORD, environment.TAUTULLI_API_KEY),
     'lazylibrarian/config.ini': llConfig(environment),
     'gluetun/auth/config.toml': gluetunAuth(environment.GLUETUN_API_KEY),
   }

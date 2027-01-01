@@ -7,10 +7,11 @@ import { answered, enqueue, repliesDue } from '../discord/threads.ts'
 import { env } from '../env.ts'
 import { listProblems, setProblemStatus, type Problem } from '../problems.ts'
 import { publicUrl } from '../publicUrl.ts'
+import { hasHistory, lastWatched } from '../requests/history.ts'
 import { getRequest, releasesFor } from '../requests/index.ts'
 import {
   code, DAILY_REPLIES, decide, giveUpReport, investigationPrompt, isDisk, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size, updateDetail,
-  type Container, type Disk,
+  type Container, type Disk, unwatchedFirst,
 } from './rules.ts'
 import { activeRun, endRun, markSolved, pendingAsks, requestRunsToday, runsForProblem, runsToday, runsUnchecked, savedReleases, saveReleases, setQueued, startRun, transaction, type DoctarrRun } from './store.ts'
 
@@ -20,6 +21,7 @@ const shared = globalThis as { arrmyDoctarr?: { seen: number; report?: { at: num
 export const doctarr = (shared.arrmyDoctarr ??= { seen: Date.now() })
 
 const nonce = () => randomBytes(8).toString('hex')
+const day = (at: string) => new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium' })
 
 function decision(problem: Problem, runs: DoctarrRun[], now = Date.now()) {
   const last = runs.at(-1)
@@ -114,17 +116,25 @@ export async function newReleases(problemId: number, requestId: number) {
 export const releaseMessages = (list: Parameters<typeof releaseLine>[0][]) =>
   messages([list.length ? '**Every release found.** Reply with a number to download it:' : 'No release was found for it anywhere.', ...list.map(releaseLine)])
 
-export type Title = { type: 'movie' | 'show'; id: number; title: string; year: number; bytes: number }
-/** shortcut: by size only; "nobody has watched for longest" needs the watch history of stage 8 */
+/** lastWatched is left out while no watch history is recorded. */
+export type Title = { type: 'movie' | 'show'; id: number; title: string; year: number; bytes: number; added?: string; lastWatched?: string | null }
+/** The largest titles, the longest unwatched of them first. */
 export async function largestTitles(count = 20): Promise<Title[]> {
+  type App = { id: number; title: string; year: number; added?: string }
   const [movies, shows] = await Promise.all([
-    arr('radarr').get<{ id: number; title: string; year: number; sizeOnDisk: number }[]>('/movie'),
-    arr('sonarr').get<{ id: number; title: string; year: number; statistics?: { sizeOnDisk: number } }[]>('/series'),
+    arr('radarr').get<(App & { tmdbId?: number; sizeOnDisk: number })[]>('/movie'),
+    arr('sonarr').get<(App & { tvdbId?: number; statistics?: { sizeOnDisk: number } })[]>('/series'),
   ])
-  return [
-    ...movies.map((m): Title => ({ type: 'movie', id: m.id, title: m.title, year: m.year, bytes: m.sizeOnDisk })),
-    ...shows.map((s): Title => ({ type: 'show', id: s.id, title: s.title, year: s.year, bytes: s.statistics?.sizeOnDisk ?? 0 })),
+  const known = hasHistory()
+  const title = (type: Title['type'], t: App, bytes: number, externalId = 0): Title => {
+    const at = known ? lastWatched(type === 'movie' ? 'movie' : 'tv', externalId) : null
+    return { type, id: t.id, title: t.title, year: t.year, bytes, added: t.added, ...(known && { lastWatched: at ? new Date(at).toISOString() : null }) }
+  }
+  const largest = [
+    ...movies.map((m) => title('movie', m, m.sizeOnDisk, m.tmdbId)),
+    ...shows.map((s) => title('show', s, s.statistics?.sizeOnDisk ?? 0, s.tvdbId)),
   ].filter((t) => t.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, count)
+  return unwatchedFirst(largest)
 }
 
 /** The media disk, and the settings disk when it is another one. */
@@ -154,8 +164,9 @@ async function giveUp(problem: Problem, why: string) {
   if (discordReady() && isDisk(problem.kind)) {
     const titles = await largestTitles().catch(() => [])
     extra.push(...messages([
-      '**The titles using the most space.** Nobody records yet who watched what, so this is by size only. Downloads carry on.',
-      ...titles.map((t) => `- ${code(`${t.title} (${t.year})`)} ${size(t.bytes)}`),
+      hasHistory() ? '**The titles using the most space**, the longest unwatched first. Delete from the top. Downloads carry on.'
+        : '**The titles using the most space.** No watch history is recorded, so this is by size only. Downloads carry on.',
+      ...titles.map((t) => `- ${code(`${t.title} (${t.year})`)} ${size(t.bytes)}${t.lastWatched === undefined ? '' : t.lastWatched ? `, last watched ${day(t.lastWatched)}` : ', never watched'}`),
     ]))
   }
   if (!listProblems().some((p) => p.id === problem.id)) return // solved while the list was made
