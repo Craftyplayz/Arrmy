@@ -255,7 +255,7 @@ Anything listened to after the backup was taken is not in it.
 
 ### The nightly backup, and how to restore one app from it
 
-The `backup` container writes `arrmy-YYYY-MM-DD-HHMM.tar.gz` into `BACKUP_DIR` at 04:00 server time, and when the stack starts if the newest one is over 12 hours old, and keeps a week of them. `BACKUP_DIR/offsite` always holds the newest one alone, for a sync to another machine. Each archive holds every app's config folder, without caches and logs. The archives hold every app's keys, so only root can read them.
+The `backup` container writes `arrmy-YYYY-MM-DD-HHMM.tar.gz` into `BACKUP_DIR` at 04:00 server time, and when the stack starts if the newest one is over 12 hours old, and keeps a week of them. Each archive holds every app's config folder, without caches and logs. The archives hold every app's keys, so only root can read them.
 
 To put one app back, for example Radarr:
 
@@ -266,5 +266,11 @@ To put one app back, for example Radarr:
 5. When the app works, delete `radarr.broken`.
 
 Audiobookshelf has its own, stricter steps above. Use those for Audiobookshelf.
+
+### A second copy on another machine
+
+Set `OFFSITE_REPO`, `OFFSITE_PASSWORD` and `OFFSITE_KEY_FILE` and the `offsite` container sends the same settings to another machine over SFTP at 04:10 server time, with [restic](https://restic.net). They are encrypted before they leave, only what changed is sent, and 7 nights and 4 weeks are kept. Keep `OFFSITE_PASSWORD` somewhere that is not this server: without it the copies cannot be read.
+
+To get files back: `docker exec -it arrmy-offsite-1 sh`, then `restic -o sftp.args="-i /root/key -o UserKnownHostsFile=/state/known_hosts" restore latest --target /tmp/restore --include /config/radarr`, and copy them out with `docker cp`.
 
 This was tried on 2026-12-31: the archive unpacked, every database in it passed SQLite's integrity check, and a scratch Radarr started on the restored folder with its login, root folder, quality profile, custom formats, download clients and webhook in place.

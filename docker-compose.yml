@@ -496,7 +496,7 @@ services:
     networks: [docker-control]
 
   # Copies every app's settings nightly at 04:00 (UTC), and at start when the newest copy is over 12 hours old,
-  # keeping BACKUP_KEEP_DAYS days. BACKUP_DIR/offsite holds the newest one alone (a hard link), for a sync to another machine.
+  # keeping BACKUP_KEEP_DAYS days.
   # Plex's cache, artwork and logs are skipped: large, and Plex re-downloads them.
   # ./monitoring too: metrics and logs are large and change while being read, and init rewrites its settings.
   # ./data is skipped too, for when DATA_DIR is CONFIG_DIR/data: that's the media, not settings.
@@ -521,7 +521,7 @@ services:
             --exclude='audiobookshelf/metadata/backups' --exclude='audiobookshelf/metadata/streams' \
             --exclude='sabnzbd/logs' --exclude='suwayomi/logs' --exclude='suwayomi/cache' .; then
           chmod 600 "$$name.part" # busybox tar makes it readable by all, whatever the umask
-          mv "$$name.part" "$$name" && mkdir -p /backups/offsite && ln -f "$$name" /backups/offsite/arrmy-latest.tar.gz && echo "[backup] saved $$name ($$(du -h "$$name" | cut -f1))"
+          mv "$$name.part" "$$name" && echo "[backup] saved $$name ($$(du -h "$$name" | cut -f1))"
           find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mtime +${BACKUP_KEEP_DAYS:-7} -delete
         else
           rm -f "$$name.part" && echo "[backup] FAILED, kept the older backups"
@@ -530,6 +530,47 @@ services:
         echo '0 4 * * * sh /backup.sh' > /etc/crontabs/root
         # a day of restarts is not a day of 230 MB copies
         [ -n "$$(find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mmin -720)" ] || sh /backup.sh
+        exec crond -f
+    depends_on: *after-init
+
+  # Off only when OFFSITE_REPO is empty. Sends the same settings to another machine nightly at 04:10 (UTC) with restic:
+  # encrypted with OFFSITE_PASSWORD before they leave, only what changed since the night before, 7 nights and 4 weeks kept.
+  offsite:
+    image: restic/restic:latest
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      RESTIC_REPOSITORY: ${OFFSITE_REPO:-}
+      RESTIC_PASSWORD: ${OFFSITE_PASSWORD:-}
+      RESTIC_CACHE_DIR: /state/cache
+    volumes:
+      - ${CONFIG_DIR:?}:/config:ro
+      - ${OFFSITE_KEY_FILE:-/dev/null}:/key:ro
+      - offsite-state:/state
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        [ -n "$$RESTIC_REPOSITORY" ] || { echo "[offsite] off: OFFSITE_REPO is not set"; exec sleep infinity; }
+        install -m 600 /key /root/key # ssh refuses a key others can read
+        cat > /offsite.sh <<'SCRIPT'
+        # the other machine's host key is remembered at first contact and must match from then on
+        r() { restic -o sftp.args="-i /root/key -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/state/known_hosts" "$$@"; }
+        r cat config >/dev/null 2>&1 || r init || { echo "[offsite] FAILED: cannot reach or create the repository"; exit 1; }
+        r backup /config --host arrmy --exclude='/config/data' --exclude='/config/monitoring' \
+            --exclude='Plex Media Server/Cache' --exclude='Plex Media Server/Media' \
+            --exclude='Plex Media Server/Metadata' --exclude='Plex Media Server/Logs' \
+            --exclude='/config/audiobookshelf/metadata/cache' --exclude='/config/audiobookshelf/metadata/logs' \
+            --exclude='/config/audiobookshelf/metadata/backups' --exclude='/config/audiobookshelf/metadata/streams' \
+            --exclude='/config/sabnzbd/logs' --exclude='/config/suwayomi/logs' --exclude='/config/suwayomi/cache'
+        code=$$? # 3: saved, but some files could not be read
+        if [ $$code -eq 0 ] || [ $$code -eq 3 ]; then
+          echo "[offsite] saved (restic exit $$code)"
+          r forget --host arrmy --keep-daily 7 --keep-weekly 4 --prune || echo "[offsite] FAILED to drop old copies"
+        else
+          echo "[offsite] FAILED (restic exit $$code), the older copies are kept"
+        fi
+        SCRIPT
+        echo '10 4 * * * sh /offsite.sh' > /etc/crontabs/root
         exec crond -f
     depends_on: *after-init
 
@@ -689,5 +730,6 @@ networks:
     internal: true
 
 volumes:
+  offsite-state:
   docker-control-records:
   doctarr-state:
