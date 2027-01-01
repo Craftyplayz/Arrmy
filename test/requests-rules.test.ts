@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, markTried, namedFirst, percentOf, phaseOf, pickRelease, type Release,
-  SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
+  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
+  ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
 } from '../src/lib/requests/rules.ts'
 
 const MIN = 60_000
@@ -18,11 +18,14 @@ const download = (over: Partial<DownloadFacts>): DownloadFacts => ({
   grabbed_at: 0, protocol: 'torrent', ...over,
 })
 
-test('search results that hold every typed word come first, by title or author, each half in its order', () => {
-  const found = [{ title: 'Avenging angel' }, { title: 'Avengers: Doomsday' }, { title: 'Carrie', author: 'Stephen King' }, { title: 'The Avengers' }]
-  assert.deepEqual(namedFirst('avengers', found).map((t) => t.title), ['Avengers: Doomsday', 'The Avengers', 'Avenging angel', 'Carrie'])
-  assert.deepEqual(namedFirst('king steph', found)[0], found[2])
-  assert.deepEqual(namedFirst('lotr', found), found)
+test('search results of every source as one list: the closest title first, then its place in its own source, what was not typed last', () => {
+  const movies = [{ title: 'Avengers: Doomsday' }, { title: 'The Avengers' }, { title: 'Avengers: Endgame' }]
+  const books = [{ title: 'Avenging angel' }, { title: 'Carrie', author: 'Stephen King' }]
+  const music = [{ title: 'Avengers' }]
+  assert.deepEqual(ranked('avengers', [movies, books, music]).map((t) => t.title), ['Avengers', 'The Avengers', 'Avengers: Doomsday', 'Avengers: Endgame', 'Avenging angel', 'Carrie'])
+  assert.deepEqual(ranked('king steph', [movies, books])[0], books[1])
+  // nothing typed is in any title: the sources in turn, as each gave them
+  assert.deepEqual(ranked('lotr', [movies, books]).map((t) => t.title), ['Avengers: Doomsday', 'Avenging angel', 'The Avengers', 'Carrie', 'Avengers: Endgame'])
 })
 
 test("the app's first acceptable release that brings what is needed", () => {

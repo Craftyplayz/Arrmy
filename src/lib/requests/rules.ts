@@ -1,5 +1,5 @@
 // Every decision about a Request, without I/O.
-import { words } from './bookrules.ts'
+import { plain, words } from './bookrules.ts'
 
 export type MediaType = 'movie' | 'tv' | 'audiobook' | 'ebook' | 'podcast' | 'music' | 'manga' | 'comic'
 /** Filled through LazyLibrarian; movies, TV and music through Radarr, Sonarr and Lidarr. */
@@ -9,11 +9,19 @@ export const isBook = (type: unknown): type is BookMedia => type === 'audiobook'
 export type Scope = 'title' | 'series' | 'author'
 export type RequestStatus = 'requested' | 'downloading' | 'available'
 
-/** Search results, those whose title or author holds every word that was typed first. Each half keeps its order. */
-export function namedFirst<T extends { title: string; author?: string | null }>(term: string, found: T[]): T[] {
-  const typed = words(term).split(' ')
-  const named = (t: T) => typed.every((w) => ` ${words(`${t.title} ${t.author ?? ''}`)}`.includes(` ${w}`))
-  return [...found.filter(named), ...found.filter((t) => !named(t))]
+/**
+ * Search results of every source as one list, the likeliest first: how much of the title was typed, less 0.03 for each place down its source's own list.
+ * A match by the author's name alone counts as 0.3. What holds not every typed word comes last, the sources in turn. lists: one per source, the likelier source first.
+ */
+export function ranked<T extends { title: string; author?: string | null }>(term: string, lists: T[][]): T[] {
+  const typed = plain(term)
+  const holds = (text: string) => typed.split(' ').every((w) => ` ${words(text)}`.includes(` ${w}`))
+  const score = (t: T, place: number) => {
+    const close = holds(t.title) ? Math.min(1, typed.length / plain(t.title).length) : holds(`${t.title} ${t.author ?? ''}`) ? 0.3 : null
+    return close === null ? -1 - place : close - 0.03 * place
+  }
+  const all = Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, place) => lists.flatMap((l) => (l[place] ? [{ t: l[place], score: score(l[place], place) }] : []))).flat()
+  return all.sort((a, b) => b.score - a.score).map((x) => x.t)
 }
 
 const SECOND = 1000

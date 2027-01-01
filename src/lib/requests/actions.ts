@@ -29,7 +29,7 @@ import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, rea
 import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
-  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, type LogStep, type MediaType, namedFirst, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
+  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, type LogStep, type MediaType, percentOf, ranked, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
 import {
   addSeasons, type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
@@ -80,7 +80,7 @@ const bookTitle = (mediaType: BookMedia, w: Pick<Work, 'workId' | 'title' | 'aut
   backdrop: null, rating: null, runtime: null, genres: [], trailer: null,
 })
 
-/** Each Media Type taken in turns, in its source's own order. A source that is down only drops its own. */
+/** Every Media Type's results as one list, the likeliest first. A source that is down only drops its own. */
 async function find(term: string, type: MediaType | 'all', all: MediaType[]): Promise<Title[]> {
   const text = term.trim().slice(0, 200)
   if (text.length < 2) return []
@@ -96,7 +96,7 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
     console.error(`[requests] ${(error as Error).message}`)
     return []
   })))
-  return namedFirst(text, Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l[i] ?? [])).flat())
+  return ranked(text, lists)
 }
 
 function withRequest(title: Title): SearchResult {
