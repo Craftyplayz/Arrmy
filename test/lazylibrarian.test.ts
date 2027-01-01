@@ -43,6 +43,7 @@ test('LazyLibrarian: settings are written once, errors say what it said', async 
   assert.equal(config.IMP_RENAME, '')
   assert.equal(config.DESTINATION_COPY, '1')
   assert.ok(writes.includes('ABB_HOST'))
+  assert.deepEqual([config.EBOOK_WANTED_FORMATS, config.DELETE_OTHER_FORMATS], ['epub', '1']) // mobi and azw3 become epub
   assert.ok(writes.includes('changeProvider GEN_0'))
   assert.deepEqual([gen.ENABLED, gen.HOST], [true, `http://arrmy:3001/libgen/${libgenToken('s')}`])
   writes.length = 0

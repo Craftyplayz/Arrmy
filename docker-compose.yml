@@ -234,6 +234,9 @@ services:
     <<: *linuxserver
     image: lscr.io/linuxserver/lazylibrarian:latest
     logging: *logging
+    environment:
+      <<: *env
+      DOCKER_MODS: linuxserver/mods:universal-calibre # ebook-convert, for the mobi and azw3 books it turns into epub
     volumes:
       - ${CONFIG_DIR:?}/lazylibrarian:/config
       - ${DATA_DIR:?}:/data

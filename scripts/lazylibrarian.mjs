@@ -28,9 +28,13 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     imp_autoadd: '',
     imp_autoadd_bookonly: '1', // despite its name, this is what stops an .opf being written beside every book
     blocklist_timer: '60', // seconds a source is skipped after an error; the default is an hour
-    // Kavita reads no mobi or azw3: a book in either is filed and never shows
-    ebook_type: 'epub, pdf',
+    // Kavita reads no mobi or azw3, so Preprocess turns them into epub before filing. epub comes first: one_format keeps it.
+    ebook_type: 'epub, pdf, azw3, mobi',
   },
+  // Calibre's ebook-convert, from the universal-calibre mod in docker-compose.yml, makes an epub of a mobi or azw3 in
+  // LazyLibrarian's copy of the download (destination_copy) and deletes the other formats there; the torrent is untouched.
+  // shortcut: a failed conversion files the azw3 anyway, and the book shows as a not-shown Problem; fix by hand if it happens.
+  Preprocess: { ebook_wanted_formats: 'epub', delete_other_formats: '1' },
   API: { book_api: 'OpenLibrary', ol_api: '1' },
   LibraryScan: { del_secondary: '0' },
   PostProcess: {
