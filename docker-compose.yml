@@ -21,7 +21,7 @@ x-after-init: &after-init
 services:
   # Makes missing folders and first-run settings, then exits. Changes nothing that exists, except Arrmy's own monitoring files.
   init:
-    image: ghcr.io/craftyplayz/arrmy:rebuild
+    image: ghcr.io/craftyplayz/arrmy:latest
     logging: *logging
     user: root
     command: [node, scripts/init.mjs]
@@ -51,7 +51,7 @@ services:
 
   # Faces the internet: never give it the Docker socket.
   arrmy:
-    image: ghcr.io/craftyplayz/arrmy:rebuild
+    image: ghcr.io/craftyplayz/arrmy:latest
     logging: *logging
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -345,7 +345,7 @@ services:
   # Files Editions, which Arrmy may not: it hard-links audio files from torrents/books into a new folder of media/audiobooks and
   # can do nothing else (scripts/filer). Publishes nothing, and only Arrmy can reach it.
   filer:
-    image: ghcr.io/craftyplayz/arrmy:rebuild
+    image: ghcr.io/craftyplayz/arrmy:latest
     logging: *logging
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -434,7 +434,7 @@ services:
   # is called by nobody: it asks Arrmy for work. It gets the settings folders below and nothing else of the box; Plex's
   # and Audiobookshelf's are left out on purpose.
   doctarr:
-    image: ghcr.io/craftyplayz/arrmy:rebuild
+    image: ghcr.io/craftyplayz/arrmy:latest
     logging: *logging
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -481,7 +481,7 @@ services:
   # containers (scripts/docker-control) and answers only the Doctarr. It has no Claude, no other secret, and one other mount:
   # a volume for its rollback records (image ids only).
   docker-control:
-    image: ghcr.io/craftyplayz/arrmy:rebuild
+    image: ghcr.io/craftyplayz/arrmy:latest
     logging: *logging
     restart: unless-stopped
     user: "0:0" # the socket's owner; without any capability it can do nothing else with that

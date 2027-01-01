@@ -221,7 +221,7 @@ npm test           # node --test
 npx tsc --noEmit   # type-check
 ```
 
-`bash scripts/release.sh` pushes the branch, waits for the image and redeploys the Portainer stack. The plan is [ROADMAP.md](ROADMAP.md), the words are in [GLOSSARY.md](GLOSSARY.md), and the decisions are in [docs/adr/](docs/adr/).
+`bash scripts/release.sh` gives the newest commit on `main` the next version `2.major.minor` (with `major` for a major update), waits for the image and redeploys the Portainer stack. Every commit is released this way. The plan is [ROADMAP.md](ROADMAP.md), the words are in [GLOSSARY.md](GLOSSARY.md), and the decisions are in [docs/adr/](docs/adr/).
 
 ---
 

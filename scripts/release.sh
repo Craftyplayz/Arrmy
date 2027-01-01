@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
-# Pushes the current branch, waits for its image, and redeploys the Portainer stack: bash scripts/release.sh [git-ref]
+# Tags the newest commit of main with the next version, pushes both, waits for the image, and redeploys the Portainer stack.
+# bash scripts/release.sh        2.3.4 -> 2.3.5, a minor update
+# bash scripts/release.sh major  2.3.4 -> 2.4.0, a major update
 # Needs PORTAINER_URL and PORTAINER_TOKEN in .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 die() { echo "$1" >&2; exit 1; }
 BRANCH="$(git branch --show-current)"
-[ -n "$BRANCH" ] && [ "$BRANCH" != main ] || die "Not from main (or a detached HEAD)."
-REF="${1:-refs/heads/rebuild}"
+[ "$BRANCH" = main ] || die "Releases are cut from main."
+REF=refs/heads/main
+
+# Every commit gets a version. A second run for the same commit keeps the one it has.
+git fetch -q --tags origin
+TAG="$(git tag -l --points-at HEAD 'v2.*' | head -n1)"
+if [ -z "$TAG" ]; then
+  LAST="$(git tag -l 'v2.*' --sort=-v:refname | head -n1)"
+  IFS=. read -r _ MAJOR MINOR <<<"${LAST:-v2.0.-1}"
+  if [ "${1:-}" = major ]; then TAG="v2.$((MAJOR + 1)).0"; else TAG="v2.$MAJOR.$((MINOR + 1))"; fi
+  git tag -a "$TAG" -m "Arrmy ${TAG#v}"
+fi
+echo "Releasing $TAG"
 
 envval() { grep -E "^$1=" .env | head -n1 | cut -d= -f2- | sed -E 's/\r$//; s/^"(.*)"$/\1/'; }
 PORTAINER_URL="${PORTAINER_URL:-$(envval PORTAINER_URL || true)}"
@@ -17,7 +30,7 @@ PORTAINER_URL="${PORTAINER_URL%/}"
 ENDPOINT=2
 STACK=24
 
-git push -u origin "$BRANCH"
+git push -u origin main "$TAG"
 SHA="$(git rev-parse HEAD)"
 echo "Waiting for the image of ${SHA:0:7}..."
 RUN=""
@@ -26,15 +39,15 @@ for _ in $(seq 1 30); do
   [ -n "$RUN" ] && break
   sleep 10
 done
-[ -n "$RUN" ] || die "No image build started for $SHA (only main, rebuild and v* tags build)."
+[ -n "$RUN" ] || die "No image build started for $SHA (only v* tags build)."
 gh run watch "$RUN" --exit-status >/dev/null || die "The image build failed: gh run view $RUN --log-failed"
 
 # PORTAINER_CURL=-k with PORTAINER_URL=https://<LAN IP>:9443 skips Cloudflare, whose 100 s limit cuts a slow pull short (524)
 api() { curl -fsS ${PORTAINER_CURL:-} -H "X-API-Key: $PORTAINER_TOKEN" -H 'Content-Type: application/json' "$@"; }
 
 # Pull only Arrmy's image, first: the redeploy then starts Arrmy's containers on it without pulling the rest.
-PULL="$(api -X POST "$PORTAINER_URL/api/endpoints/$ENDPOINT/docker/images/create?fromImage=ghcr.io/craftyplayz/arrmy&tag=rebuild")"
-if grep -q '"error' <<<"$PULL"; then die "Pulling arrmy:rebuild failed: $PULL"; fi
+PULL="$(api -X POST "$PORTAINER_URL/api/endpoints/$ENDPOINT/docker/images/create?fromImage=ghcr.io/craftyplayz/arrmy&tag=latest")"
+if grep -q '"error' <<<"$PULL"; then die "Pulling arrmy:latest failed: $PULL"; fi
 
 # Portainer's own 5-minute check may be redeploying the new commit on the old image right now, and would refuse this one
 for _ in $(seq 1 60); do

@@ -1,6 +1,6 @@
 # Roadmap
 
-The rebuild of Arrmy, stage by stage. The brief is `REBUILD_PROMPT.md`; the old build is under the tag `v1-final`. Each stage is deployed and seen working on the server with the Admin before the next begins.
+The rebuild of Arrmy, stage by stage. The brief is `REBUILD_PROMPT.md`; the old build is under the tag `v1-final`. The rebuild became `main` as version 2.0.0 on 2027-01-01, and every commit since has a version of its own, `2.major.minor`. Each stage is deployed and seen working on the server with the Admin before the next begins.
 
 **Tested** means:
 

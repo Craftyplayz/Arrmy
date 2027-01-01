@@ -1,12 +1,10 @@
 # Builds the Arrmy image so Portainer can download it:
-# a push to main → arrmy:latest, to rebuild → arrmy:rebuild, and every release tag vX.Y.Z → arrmy:X.Y.Z.
+# every release tag vX.Y.Z → arrmy:X.Y.Z and arrmy:latest. scripts/release.sh makes the tag.
 name: image
 
 on:
   push:
-    branches: [main, rebuild]
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,11 +25,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/craftyplayz/arrmy
-          flavor: latest=false # only main moves latest, never a release tag
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=rebuild,enable=${{ github.ref == 'refs/heads/rebuild' }}
-            type=semver,pattern={{version}}
+          tags: type=semver,pattern={{version}} # and latest, which the action adds for a version tag
       - uses: docker/build-push-action@v7
         with:
           context: .
