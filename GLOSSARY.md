@@ -11,7 +11,7 @@ The one account that runs the Stack and can do everything in Arrmy, including Re
 _Avoid_: owner, superuser
 
 **Requester**:
-A family member whose account the Admin created. Can search, request, add seasons to a requested show, and see every Request with its status and who asked. Cannot edit, remove or cancel anything, and sees no release names, logs or errors.
+A family member whose account the Admin created. Can search, request, add seasons to a requested show, file a Report, ask for subtitles in another language, and see every Request with its status and who asked. Cannot edit, remove or cancel anything, and sees no release names, logs or errors.
 _Avoid_: friend, user, guest
 
 ### Media
@@ -51,6 +51,10 @@ _Avoid_: attachment, manual import
 **Anime**:
 A Movie or TV Show that is Japanese animation. Not a Media Type of its own: it is requested as a Movie or TV Show and filled by anime-specific Services.
 _Avoid_: Anime as a Media Type
+
+**Report**:
+A Requester's notice that an Available title is faulty, made from fixed choices and an episode number. It opens a Problem.
+_Avoid_: complaint, ticket, feedback
 
 ### Stack
 

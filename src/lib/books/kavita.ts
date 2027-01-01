@@ -28,20 +28,33 @@ async function get<T>(path: string): Promise<T> {
 }
 
 type Found = {
-  series?: { name: string }[]
-  chapters?: { titleName?: string | null; writers?: { name: string }[] }[]
-  files?: { filePath: string }[]
+  series?: { name: string; seriesId?: number; libraryId?: number }[]
+  chapters?: { id?: number; titleName?: string | null; writers?: { name: string }[] }[]
+  files?: { filePath: string; chapterId?: number }[]
 }
 
 /** Kavita names a series after the epub's series, or its title when it has none, so its chapters and file names say more. */
-export async function kavitaHas(book: Named): Promise<boolean> {
+async function find(book: Named): Promise<{ chapterId?: number; seriesId?: number; libraryId?: number } | undefined> {
   // it looks for these very characters, and an apostrophe can be written in two ways
   const term = book.title.split(/[^\p{L}\p{N} ]+/u).map((t) => t.trim()).sort((a, b) => b.length - a.length)[0]
-  if (!term) return false
+  if (!term) return
   const { series = [], chapters = [], files = [] } = (await get<Found>(`/api/Search/search?${new URLSearchParams({ queryString: term, includeChapterAndFiles: 'true' })}`)) ?? {}
   const books = [
-    ...chapters.flatMap((c) => (c.titleName ? [{ title: c.titleName, author: c.writers?.map((w) => w.name).join(' ') || null }] : [])),
-    ...files.map(({ filePath }) => ({ title: filePath.split('/').at(-1)!.replace(/\.\w+$/, ''), author: filePath })),
+    ...chapters.flatMap((c) => (c.titleName ? [{ chapterId: c.id, title: c.titleName, author: c.writers?.map((w) => w.name).join(' ') || null }] : [])),
+    ...files.map(({ filePath, chapterId }) => ({ chapterId, title: filePath.split('/').at(-1)!.replace(/\.\w+$/, ''), author: filePath })),
   ]
-  return (books.length ? books : series.map((s) => ({ title: s.name, author: null }))).some((b) => sameBook(b, book))
+  return (books.length ? books : series.map(({ name, seriesId, libraryId }) => ({ title: name, author: null, seriesId, libraryId }))).find((b) => sameBook(b, book))
+}
+
+export const kavitaHas = async (book: Named): Promise<boolean> => !!(await find(book))
+
+/** "libraryId/seriesId", as Kavita's series page takes them; null when it has no such book. */
+export async function kavitaSeries(book: Named): Promise<string | null> {
+  let hit = await find(book)
+  // a chapter or file does not say which series it is of
+  if (hit?.chapterId !== undefined) {
+    const series = await get<{ id?: number; libraryId?: number } | null>(`/api/Search/series-for-chapter?chapterId=${hit.chapterId}`)
+    hit = { seriesId: series?.id, libraryId: series?.libraryId }
+  }
+  return hit?.libraryId && hit.seriesId ? `${hit.libraryId}/${hit.seriesId}` : null
 }

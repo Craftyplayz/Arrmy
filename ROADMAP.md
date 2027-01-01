@@ -129,6 +129,10 @@ State (2027-01-01): all three built. Unit: a collection's films and their order,
 
 The Report changes the glossary: a new term **Report**, and the Requester's entry, which says a Requester sees no errors and changes nothing. A security review covers the Report and the calendar token.
 
+State (2027-01-01): all three built. Unit: the three links' addresses, the profile a title gets and the limit of three languages beside English, the calls made to a stand-in Bazarr, a Report refused for an unknown choice, a Request that is not Available or the fourth in a day, and that only fixed words, the title and numbers reach the Problem. Bazarr's calls were read in its source on GitHub, the newest there and not the release the server runs. Not yet live: no link was opened, no page seen in a browser, nothing asked of the real Bazarr, and no Doctarr run on a Report.
+
+Limits: podcasts, manga and comics get no link. A link's id is read once; after a Media Server's library is rebuilt, `shown_as` is emptied by hand. The Doctarr has no command to blocklist or delete a file, so a Report whose replacement Radarr or Sonarr refuses ends with the Admin. A fix by hand does not close a Report: the Admin marks it resolved. One open Report per fault and title.
+
 ### Stage 12: Audiobookshelf
 
 | Piece | Reuses | New | Hours |

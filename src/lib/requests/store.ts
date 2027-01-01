@@ -20,6 +20,8 @@ export type RequestDbRow = RequestFacts & {
   manga: string | null
   /** Of a comic Request; see comics.ts. */
   comic: string | null
+  /** What the Media Server knows it by, for "Open in"; see openinrules.ts. */
+  shown_as: string | null
 }
 /** One chosen album. id is Lidarr's, known once Lidarr lists it. */
 export type Album = { mbid: string; title: string; year: number | null; id?: number; available?: boolean }
@@ -28,7 +30,7 @@ export type BookRow = RequestFacts & {
   id: number; request_id: number; work_id: number; title: string; author: string | null; year: number | null; position: number | null
   /** Of an Edition; null for any, through LazyLibrarian. */
   narrator: string | null
-  added: number; shown_tries: number; shown_tried_at: number | null; problem: string | null
+  added: number; shown_tries: number; shown_tried_at: number | null; problem: string | null; shown_as: string | null
 }
 export type Download = DownloadFacts & {
   id: number; request_id: number; hash: string | null; guid: string | null; title: string; indexer: string | null

@@ -227,6 +227,10 @@ summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3p
 [open] > summary::before { transform: rotate(45deg); }
 summary:hover { color: #fff; text-decoration: underline; }
 .remove .in { padding: 2px 0 6px 20px; }
+.report { padding: 12px var(--edge) 0; }
+.report .episode { display: flex; flex-wrap: wrap; gap: 16px; margin: 8px 0 16px; }
+.report input[type=number] { width: 6em; height: 44px; margin-left: 8px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 10px; background: #17171a; }
+.report legend { font-weight: 600; }
 .remove .tick { font-size: 14px; min-height: 48px; }
 .remove input { width: 20px; height: 20px; }
 .log { margin-top: 8px; }

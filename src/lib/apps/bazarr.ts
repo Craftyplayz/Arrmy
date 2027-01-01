@@ -8,4 +8,5 @@ async function call<T>(path: string, init: RequestInit, timeout?: number) {
 export const bazarr = {
   get: <T = unknown>(path: string, timeout?: number) => call<T>(path, {}, timeout),
   post: <T = unknown>(path: string, form: URLSearchParams) => call<T>(path, { method: 'POST', body: form }),
+  patch: <T = unknown>(path: string, form: URLSearchParams) => call<T>(path, { method: 'PATCH', body: form }),
 }

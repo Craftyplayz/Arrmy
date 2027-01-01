@@ -52,8 +52,13 @@ export const bookOf = (d: Download) => {
 export async function shelf(type: BookMedia): Promise<(book: Named & { narrator?: string | null }, filed?: boolean) => Promise<boolean>> {
   if (type === 'ebook') return kavitaHas
   const all = await audiobooks()
-  return async (book, filed) => book.narrator ? all.some((a) => isEditionOf(a, book, book.narrator!)) : all.some((a) => sameBook(a, book) || (filed && sameBook({ title: a.folder.split('/').at(-1)!, author: a.folder }, book)))
+  return async (book, filed) => !!audiobookOf(all, book, filed)
 }
+
+/** The item of Audiobookshelf's that is this book, or this Edition. */
+export const audiobookOf = (all: Awaited<ReturnType<typeof audiobooks>>, book: Named & { narrator?: string | null }, filed?: boolean) =>
+  book.narrator ? all.find((a) => isEditionOf(a, book, book.narrator!))
+    : all.find((a) => sameBook(a, book)) ?? (filed ? all.find((a) => sameBook({ title: a.folder.split('/').at(-1)!, author: a.folder }, book)) : undefined)
 
 type LLBook = Named & { id: string; status: string }
 const readBooks = async (type: BookMedia): Promise<LLBook[]> =>

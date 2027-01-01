@@ -17,6 +17,7 @@ import { comicRound } from './comics.ts'
 import { dropEdition, isEdition, reconcileEditions } from './editions.ts'
 import { mangaRound } from './manga.ts'
 import { syncHistory } from './history.ts'
+import { fillShownAs } from './openin.ts'
 import { reconcilePodcasts } from './podcasts.ts'
 import { syncWatchlists } from './watchlists.ts'
 import {
@@ -87,6 +88,7 @@ export async function tick(): Promise<void> {
   await attempt('LazyLibrarian', reconcileBooks)
   await attempt('Editions', reconcileEditions)
   await attempt('podcasts', reconcilePodcasts)
+  await attempt('Open in links', fillShownAs)
   await attempt('old uploads', sweepUploads)
 }
 
@@ -422,7 +424,7 @@ async function inPlex(id: number, media: Media): Promise<void> {
   const step = openStepOf(id, 'plex') ?? openStep(id, 'plex', 'Waiting for it to show in Plex')
   const now = Date.now(), due = now - (r.plex_tried_at ?? 0) >= PLEX_WAIT
   if (r.plex_tries > MAX_PLEX_TRIES && !due) return
-  if (await plexHas(type, r.external_id, await filesOf(r, media))) return available(r, without)
+  if (await plexHas(type, r.external_id, await filesOf(r, media)) !== null) return available(r, without)
   if (!due) return
   if (r.plex_tries >= MAX_PLEX_TRIES) {
     openProblem('not-in-plex', `${r.title} is in the library but Plex does not show it`, { scans: r.plex_tries }, id)

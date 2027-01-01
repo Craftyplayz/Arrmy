@@ -7,6 +7,16 @@ export async function plexVersion(timeout?: number): Promise<string | null> {
   return (await body<{ MediaContainer?: { version?: string } }>(response)).MediaContainer?.version ?? null
 }
 
+let machine: string | undefined
+/** The id app.plex.tv knows this server by. Needs no login; kept in memory. */
+export async function plexMachineId(timeout?: number): Promise<string | null> {
+  if (!machine) {
+    const response = await http('plex', `${env.PLEX_URL}/identity`, { headers: { Accept: 'application/json' } }, timeout)
+    machine = (await body<{ MediaContainer?: { machineIdentifier?: string } }>(response)).MediaContainer?.machineIdentifier
+  }
+  return machine ?? null
+}
+
 // Everything below needs PLEX_TOKEN.
 const plex = async (path: string): Promise<any> =>
   (await body<any>(await http('plex', env.PLEX_URL + path, { headers: { Accept: 'application/json', 'X-Plex-Token': env.PLEX_TOKEN ?? '' } })))?.MediaContainer
@@ -18,29 +28,33 @@ const sections = async (type: Kind): Promise<any[]> =>
 
 const filesIn = (item: any): string[] => (item.Media ?? []).flatMap((m: any) => (m.Part ?? []).map((p: any) => p.file))
 
-/** Whether Plex shows the movie, or every one of these episodes or tracks. Matched by TMDB or TVDB id, or by the file itself. */
-export async function plexHas(type: Kind, id: number, wanted: { season: number | null; number: number | null; file: string | null }[]): Promise<boolean> {
+/**
+ * Null unless Plex shows the movie, or every one of these episodes or tracks: then the ratingKey of the movie, show or artist.
+ * Matched by TMDB or TVDB id, or by the file itself.
+ */
+export async function plexHas(type: Kind, id: number, wanted: { season: number | null; number: number | null; file: string | null }[]): Promise<string | null> {
   const guid = `${type === 'movie' ? 'tmdb' : 'tvdb'}://${id}`
-  const files = new Set<string>(), episodes = new Set<string>()
+  const files = new Map<string, string>(), episodes = new Map<string, string>() // to the ratingKey
   for (const section of await sections(type)) {
     // shortcut: every track of the library, matched by file alone (Plex shares no id with Lidarr); page it if a big library makes this slow
     if (type === 'music') {
-      for (const file of ((await plex(`/library/sections/${section.key}/all?type=10`))?.Metadata ?? []).flatMap(filesIn)) files.add(file)
+      for (const track of (await plex(`/library/sections/${section.key}/all?type=10`))?.Metadata ?? []) for (const file of filesIn(track)) files.set(file, String(track.grandparentRatingKey ?? ''))
       continue
     }
     const items: any[] = (await plex(`/library/sections/${section.key}/all?type=${type === 'movie' ? 1 : 2}&includeGuids=1`))?.Metadata ?? []
     const matches = items.filter((i) => i.Guid?.some((g: any) => g.id === guid))
     if (type === 'movie') {
-      if (matches.length) return true
-      for (const file of items.flatMap(filesIn)) files.add(file)
+      if (matches.length) return String(matches[0].ratingKey ?? '')
+      for (const item of items) for (const file of filesIn(item)) files.set(file, String(item.ratingKey ?? ''))
     } else for (const show of matches) {
       for (const episode of (await plex(`/library/metadata/${show.ratingKey}/allLeaves`))?.Metadata ?? []) {
-        episodes.add(`${episode.parentIndex}x${episode.index}`)
-        for (const file of filesIn(episode)) files.add(file)
+        episodes.set(`${episode.parentIndex}x${episode.index}`, String(show.ratingKey ?? ''))
+        for (const file of filesIn(episode)) files.set(file, String(show.ratingKey ?? ''))
       }
     }
   }
-  return wanted.length > 0 && wanted.every((w) => (w.file !== null && files.has(w.file)) || episodes.has(`${w.season}x${w.number}`))
+  const keys = wanted.map((w) => (w.file === null ? undefined : files.get(w.file)) ?? episodes.get(`${w.season}x${w.number}`))
+  return keys.length && keys.every((k) => k !== undefined) ? keys[0]! : null
 }
 
 /** Asks Plex to look for new files in its movie, show or music libraries. */

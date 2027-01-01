@@ -15,6 +15,9 @@ import { LiveStatus } from '../live.tsx'
 import { Manage } from '../Manage.tsx'
 import { StopFollowing } from '../StopFollowing.tsx'
 import { ManualBox } from '../ManualBox.tsx'
+import { OpenIn } from '../OpenIn.tsx'
+import { Report } from '../Report.tsx'
+import { Subtitles } from '../Subtitles.tsx'
 import { AlbumForm, RequestForm } from '../RequestForm.tsx'
 import { FullLog } from '../Steps.tsx'
 import { duration, logText, mbidOf, positiveId, requestFor, seasonChoices, watcherLine } from '../view.ts'
@@ -52,7 +55,9 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         <LiveStatus initial={requestFor(admin)(request)} steps={steps.map(({ kind, startedAt }) => ({ kind, startedAt }))} />
       </TitleHead>
 
+      <OpenIn id={request.id} />
       {request.follows && <p className="note">New seasons are added by themselves, once their first episode has aired.</p>}
+      {request.status === 'available' && (request.mediaType === 'movie' || request.mediaType === 'tv') && <Report id={request.id} tv={request.mediaType === 'tv'} />}
       {request.mediaType === 'tv' && (found
         ? seasonChoices(found.seasons!, request.seasons).open.length > 0
           && <RequestForm mediaType="tv" id={externalId} title={request.title} seasons={found.seasons} requested={request.seasons} follows={request.follows} />
@@ -100,6 +105,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         </section>
       )}
 
+      {(request.mediaType === 'movie' || request.mediaType === 'tv') && <Subtitles id={request.id} />}
       {(request.mediaType === 'movie' || request.mediaType === 'tv') && <TitleMore type={request.mediaType} id={externalId} />}
 
       {admin && (

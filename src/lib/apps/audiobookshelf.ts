@@ -23,12 +23,12 @@ export async function audiobookLibrary(timeout?: number): Promise<string> {
 }
 
 /** folder: where it is in the library, like "Jane Austen/Emma". */
-export async function audiobooks(): Promise<{ title: string; author: string | null; narrator: string | null; folder: string }[]> {
-  const { results } = await call<{ results: { relPath?: string; isMissing?: boolean; media?: { metadata?: { title?: string; subtitle?: string; authorName?: string; narratorName?: string } } }[] }>(
+export async function audiobooks(): Promise<{ id: string; title: string; author: string | null; narrator: string | null; folder: string }[]> {
+  const { results } = await call<{ results: { id: string; relPath?: string; isMissing?: boolean; media?: { metadata?: { title?: string; subtitle?: string; authorName?: string; narratorName?: string } } }[] }>(
     `/libraries/${await audiobookLibrary()}/items?limit=0&minified=1`)
-  return results.filter((i) => !i.isMissing).map(({ relPath, media }) => {
+  return results.filter((i) => !i.isMissing).map(({ id, relPath, media }) => {
     const { title, subtitle, authorName, narratorName } = media?.metadata ?? {}
-    return { title: [title, subtitle].filter(Boolean).join(': '), author: authorName || null, narrator: narratorName || null, folder: relPath ?? '' }
+    return { id, title: [title, subtitle].filter(Boolean).join(': '), author: authorName || null, narrator: narratorName || null, folder: relPath ?? '' }
   })
 }
 

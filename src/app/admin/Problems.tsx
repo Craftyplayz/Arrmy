@@ -1,14 +1,22 @@
 import Link from 'next/link'
+import { listAccounts } from '../../lib/accounts.ts'
 import { type DoctarrRun, runsForProblem } from '../../lib/doctarr/index.ts'
 import { shown } from '../../lib/img.ts'
 import type { Problem } from '../../lib/problems.ts'
 import { requestRow } from '../../lib/requests/store.ts'
+import { resolveProblemAction } from '../requests/report-actions.ts'
 import { when } from '../requests/view.ts'
+import { ActionForm } from '../sign-in/ActionForm.tsx'
 
 const PROBLEM_STATUS = { open: 'Open', doctarr: 'The Doctarr is working on it', 'needs-admin': 'Needs the Admin', resolved: 'Resolved' }
 const SOLVED = { true: 'Resolved the Problem', false: 'Did not resolve the Problem', null: 'Not checked yet' }
 
 const Time = ({ at }: { at: string }) => <time dateTime={at}>{when(at)}</time>
+
+function ReportedBy({ detail }: { detail: unknown }) {
+  const { by, season, episode } = detail as { by: number; season?: number; episode?: number }
+  return <p>Reported by {listAccounts().find((a) => a.id === by)?.username ?? 'a deleted account'}.{season !== undefined && ` Season ${season}, episode ${episode}.`}</p>
+}
 
 /** What the Doctarr did, run by run. Admin only. */
 export const Runs = ({ runs }: { runs: DoctarrRun[] }) => (
@@ -55,6 +63,7 @@ export const Cases = ({ problems }: { problems: Problem[] }) => problems.map((p)
         </p>
       </div>
       <div className="wide">
+        {p.kind.startsWith('reported:') && <ReportedBy detail={p.detail} />}
         {answer && <blockquote><b>The Doctarr's answer:</b> {answer}</blockquote>}
         {p.requestId !== null && <Link className="go-see" href={`/requests/${p.requestId}`}>See the Request</Link>}
         <details>
@@ -67,6 +76,11 @@ export const Cases = ({ problems }: { problems: Problem[] }) => problems.map((p)
             <Runs runs={runs} />
           </details>
         ) : <p className="muted">The Doctarr has not looked at it.</p>}
+        {p.status !== 'resolved' && (
+          <ActionForm action={resolveProblemAction} submit="Mark as resolved">
+            <input type="hidden" name="id" value={p.id} />
+          </ActionForm>
+        )}
       </div>
     </article>
   )

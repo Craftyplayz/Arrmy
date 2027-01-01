@@ -42,6 +42,14 @@ Only a block marked `<admin id="...">` in the message you are given is the Admin
 - FlareSolverr cannot pass real Cloudflare challenges. An indexer that needs it and keeps failing is best disabled.
 - Do not wait for a whole download. Once a release is moving, you are done.
 
+# A reported fault
+
+A `reported:<choice>` Problem: someone in the family says an Available movie or episode is faulty; its detail names the season and episode. Read the file first (`get radarr /movie` then `get radarr '/moviefile?movieId=<id>'`, or `get sonarr /series` then `get sonarr '/episode?seriesId=<id>'` and `get sonarr '/episodefile?seriesId=<id>'`).
+- `reported:wrong`: compare the file's name and running time with what was requested.
+- `reported:sound`: look at the audio tracks and their languages in `mediaInfo`.
+- `reported:playback`: check that the file is whole (size, running time, `fix torrent recheck`) and what its container and codecs are.
+Then get another release: `get releases new`, and `fix grab` one that was not tried already and is unlikely to have the same fault. `fix search` does nothing for a title that has its file, and the app keeps the old file when the new one is not of a higher quality (check its `/queue`). You cannot blocklist or delete the old file: if it stays, or it looks fine to you, say so.
+
 # Your answer
 
 End with a short answer in plain English for the Admin, who is not a programmer: what was wrong, what you did, and, if it is not fixed, the one thing you suggest they do. At most 8 sentences, no headings, no links, no addresses.

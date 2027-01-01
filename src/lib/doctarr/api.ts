@@ -7,6 +7,7 @@ import { enqueue } from '../discord/threads.ts'
 import { env } from '../env.ts'
 import { listProblems, openProblem, resolveProblem, type Problem } from '../problems.ts'
 import { getRequest, grabRelease, requestLog, searchAgain, stuck } from '../requests/index.ts'
+import { noteReplacement } from '../requests/report.ts'
 import { adminAccount, proposeAsk } from './asks.ts'
 import { UPDATED_SERVICES, updateDetail, updateProblem, type Container } from './rules.ts'
 import { disks, doctarr, finishRun, largestTitles, newReleases, nextJob, releaseMessages } from './run.ts'
@@ -86,6 +87,7 @@ const OPS: Record<string, (data: any) => unknown> = {
     const release = savedReleases(problem.id)?.list[Number(d.number) - 1]
     if (!release) throw new Error(`There is no number ${d.number} in the latest list. See \`get releases\``)
     await grabRelease(requestOf(problem), release)
+    noteReplacement(problem)
     return `Sent number ${d.number} to download: ${release.title}`
   },
   ask: (d) => {

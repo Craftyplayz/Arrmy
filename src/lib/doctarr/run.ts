@@ -9,6 +9,7 @@ import { listProblems, setProblemStatus, type Problem } from '../problems.ts'
 import { publicUrl } from '../publicUrl.ts'
 import { hasHistory, lastWatched } from '../requests/history.ts'
 import { getRequest, releasesFor } from '../requests/index.ts'
+import { closeReplaced, replacementComing } from '../requests/report.ts'
 import {
   code, DAILY_REPLIES, daysLeft, decide, FULL_SOON, giveUpReport, investigationPrompt, isDisk, lessons, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size, updateDetail,
   type Container, type Disk, unwatchedFirst,
@@ -35,7 +36,7 @@ function decision(problem: Problem, runs: DoctarrRun[], now = Date.now()) {
     requestRunsToday: requestRunsToday(now),
     aboutRequest: problem.requestId !== null,
     asking: pendingAsks(problem.id, now).length > 0,
-    moving: gotOneMoving && problem.requestId !== null && getRequest(problem.requestId)?.status === 'downloading',
+    moving: gotOneMoving && problem.requestId !== null && (getRequest(problem.requestId)?.status === 'downloading' || replacementComing(problem)),
     putBack: updateDetail(problem)?.putBack === true,
     silent: now - doctarr.seen > SILENT_AFTER,
     now,
@@ -51,6 +52,7 @@ export function nextJob(): Job | null {
     endRun(lost.id, { sessionId: null, answer: null, error: 'The Doctarr stopped in the middle of this run' })
     setBack(lost.problemId)
   }
+  closeReplaced()
   const problems = listProblems()
   const fresh = (p: Problem, runs: DoctarrRun[]) => investigationPrompt(p, p.requestId === null ? null : getRequest(p.requestId), runs, nonce(), lessons(solvedRuns(p.kind, p.id)))
 
@@ -195,6 +197,7 @@ async function giveUp(problem: Problem, why: string) {
 
 /** Everything that is due apart from the runs themselves. */
 export async function review() {
+  closeReplaced()
   const active = activeRun()?.problemId
   for (const problem of listProblems().filter((p) => p.status !== 'needs-admin' && p.id !== active)) {
     const next = decision(problem, runsForProblem(problem.id))

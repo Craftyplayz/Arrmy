@@ -21,11 +21,15 @@ export function resolveProblem(id: number, how: string): void {
   db().prepare("UPDATE problems SET status = 'resolved', resolved_at = ?, resolution = ? WHERE id = ? AND status <> 'resolved'").run(Date.now(), how, id)
 }
 
-/** Closes a Request's open Problems, or only those of one kind, or only those opened up to a moment. */
+/**
+ * Closes a Request's open Problems, or only those of one kind, or only those opened up to a moment.
+ * A Report stays unless the Request is being removed: it is about an Available Request, whose downloads say nothing of the fault.
+ */
 export function resolveProblemsOf(requestId: number, how: string, only: { kind?: string; openedBy?: number } = {}): void {
   db().prepare(`UPDATE problems SET status = 'resolved', resolved_at = ?, resolution = ?
-    WHERE request_id = ? AND status <> 'resolved' AND kind = ifnull(?, kind) AND opened_at <= ?`)
-    .run(Date.now(), how, requestId, only.kind ?? null, only.openedBy ?? Date.now())
+    WHERE request_id = ? AND status <> 'resolved' AND kind = ifnull(?, kind) AND opened_at <= ?
+    AND (kind NOT LIKE 'reported:%' OR kind = ? OR EXISTS (SELECT 1 FROM requests WHERE id = problems.request_id AND removing = 1))`)
+    .run(Date.now(), how, requestId, only.kind ?? null, only.openedBy ?? Date.now(), only.kind ?? null)
 }
 
 /** Newest first; only the open ones unless asked for all. */
