@@ -266,11 +266,18 @@ export function stuckReason(r: RequestFacts, downloads: DownloadFacts[], problem
 export const unreleasedNote = (r: Pick<RequestFacts, 'available_at' | 'phase' | 'releases_on'>): string | null =>
   r.available_at !== null || r.phase !== 'unreleased' ? null : `Not released yet${r.releases_on ? `, expected ${r.releases_on.slice(0, 10)}` : ''}`
 
+/** What a Request shows while all it still downloads waits in qBittorrent's queue. */
+export const queuedNote = (downloads: DownloadFacts[]): string | null => {
+  const going = downloads.filter((d) => d.state === 'active' && d.finished_at === null)
+  return going.length && going.every((d) => d.torrent_state === 'queuedDL') ? 'Waiting its turn to download.' : null
+}
+
 function downloadReason(d: DownloadFacts, now: number): string | null {
   if (d.finished_at !== null) return 'Waiting to import'
   if (d.protocol !== 'torrent') return null
   if (/^(stopped|paused)/.test(d.torrent_state ?? '')) return 'Paused in qBittorrent'
-  if (d.torrent_state === 'queuedDL') return 'Waiting its turn in qBittorrent'
+  // with queueing on in qBittorrent most downloads wait in line: that is not Stuck. queuedNote says it instead
+  if (d.torrent_state === 'queuedDL') return null
   // the loop swaps a torrent with no file list after NO_METADATA_LIMIT; until then it is still starting
   if (!d.has_metadata) return d.idle_ms < NO_METADATA_LIMIT ? null : 'Fetching file list'
   if (d.idle_ms < STALLED_AFTER) return null

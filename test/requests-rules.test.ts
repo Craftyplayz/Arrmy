@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, leftText, markTried, percentOf, secondsLeft, phaseOf, pickRelease, type Release,
-  ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, unreleasedNote, limitReached, watch,
+  ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, unreleasedNote, limitReached, queuedNote, watch,
 } from '../src/lib/requests/rules.ts'
 
 const MIN = 60_000
@@ -147,6 +147,11 @@ test('the reasons on the Stuck list', () => {
   const stalled = download({ idle_ms: 12 * MIN, progress: 0.4, moved_at: 48 * MIN })
   assert.equal(say({}, [stalled]), 'Stalled at 40%, last moved 12 minutes ago, 3 seeders')
   assert.equal(say({}, [stalled, download({})]), null, 'something moves')
+  const queued = download({ torrent_state: 'queuedDL', idle_ms: 99 * MIN })
+  assert.equal(say({}, [queued]), null, 'waiting in qBittorrent\'s queue is not Stuck')
+  assert.equal(queuedNote([queued]), 'Waiting its turn to download.')
+  assert.equal(queuedNote([queued, download({})]), null, 'one of them downloads')
+  assert.equal(queuedNote([]), null)
   assert.equal(say({}, [download({ finished_at: 1 })]), 'Waiting to import')
   const problem = { summary: 'Nothing worked', status: 'open' }
   assert.equal(say({}, [], problem), 'The Doctarr is working on it: Nothing worked')
