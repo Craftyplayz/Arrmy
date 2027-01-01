@@ -70,9 +70,9 @@ export function RequestsTable({ initial }: { initial: RequestRow[] }) {
 export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Pick<LogStep, 'kind' | 'startedAt'>[] }) {
   const [list] = useState(() => [initial])
   const rows = useRequests(list)
-  const request = rows.find((r) => r.id === initial.id) ?? initial
+  const found = rows.find((r) => r.id === initial.id), request = found ?? initial
   const router = useRouter()
-  const state = rows.some((r) => r.id === initial.id) ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total} ${request.albums?.available} ${request.albums?.total} ${request.chapters?.available} ${request.chapters?.total} ${request.waiting}` : 'gone'
+  const state = found ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total} ${request.albums?.available} ${request.albums?.total} ${request.chapters?.available} ${request.chapters?.total} ${request.waiting}` : 'gone'
   const seen = useRef(state)
   useEffect(() => {
     if (seen.current === state) return

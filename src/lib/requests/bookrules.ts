@@ -60,9 +60,10 @@ export const notSpinoffs = (works: Work[]) => works.filter((w) => !SPINOFF.test(
 export function worthAsking(works: Work[], authorId: number, thisYear: number): Work[] {
   const seen = new Set<string>()
   return notSpinoffs(works).filter((w) => {
-    const title = plain(w.title)
     const good = w.authorIds[0] === authorId && w.authorIds.length <= 3 && !NOT_ONE_BOOK.test(w.title) && (w.editions > 1 || (w.year ?? 0) >= thisYear - 1)
-    return good && title && !seen.has(title) && !!seen.add(title)
+    if (!good) return false
+    const title = plain(w.title)
+    return title && !seen.has(title) && !!seen.add(title)
   })
 }
 

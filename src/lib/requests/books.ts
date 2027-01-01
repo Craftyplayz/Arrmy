@@ -63,8 +63,8 @@ const readBooks = async (type: BookMedia): Promise<LLBook[]> =>
 
 /** It may keep a work under another edition's id. One it has the file of goes first. */
 function entryOf(books: LLBook[], b: BookRow): LLBook | undefined {
-  const same = books.filter((x) => x.id === workKey(b.work_id) || sameBook(x, b))
-  return same.find(has) ?? same.find((x) => x.id === workKey(b.work_id)) ?? same[0]
+  const key = workKey(b.work_id), same = books.filter((x) => x.id === key || sameBook(x, b))
+  return same.find(has) ?? same.find((x) => x.id === key) ?? same[0]
 }
 const has = (entry: LLBook) => ['Open', 'Have'].includes(entry.status)
 
@@ -444,9 +444,9 @@ async function handOver(r: BookRequest, b: BookRow): Promise<{ id: string; befor
 // --- For the pages and the Admin
 
 /** What the Request waits for, as stuckReason takes it: the book that is furthest from being there. */
-export function bookFacts(r: RequestDbRow): RequestFacts {
+export function bookFacts(r: RequestDbRow, books = booksOf(r.id)): RequestFacts {
   const now = Date.now(), order = ['missing', 'covered', 'imported', 'unreleased']
-  const waiting = booksOf(r.id).filter((b) => b.available_at === null)
+  const waiting = books.filter((b) => b.available_at === null)
     .map((b) => ({ ...b, phase: isOut(b.releases_on, now) ? b.phase : 'unreleased' }))
     .sort((a, b) => order.indexOf(a.phase) - order.indexOf(b.phase) || (a.next_search_at ?? 0) - (b.next_search_at ?? 0))
   return waiting[0] && r.available_at === null ? waiting[0] : r
@@ -456,9 +456,9 @@ export type BookState = { title: string; author: string | null; narrator: string
 
 /** Each book of a Request and where it stands. Safe for a Requester. */
 export function bookStates(requestId: number): BookState[] {
-  const r = requestRow(requestId), now = Date.now()
+  const r = requestRow(requestId), now = Date.now(), actives = downloadsOf(requestId).filter((d) => d.state === 'active')
   return booksOf(requestId).map((b) => {
-    const active = downloadsFor(b).find((d) => d.state === 'active')
+    const active = actives.find((d) => itemsOf(d).includes(b.id))
     const state = b.available_at !== null ? 'Available'
       : !isOut(b.releases_on, now) ? `Not released yet, expected ${b.releases_on!.slice(0, 10)}`
       : b.phase === 'imported' ? `Waiting for ${PLACE[r!.media_type as BookMedia]}`

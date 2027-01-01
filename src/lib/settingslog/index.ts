@@ -21,12 +21,15 @@ function record(app: string, snapshot: Snapshot, now: number) {
   database.exec('BEGIN IMMEDIATE')
   try {
     const last = database.prepare('SELECT data FROM settings_snapshots WHERE app = ?').get(app) as { data: string } | undefined
+    const data = JSON.stringify(snapshot)
+    // most rounds find nothing new: no compare and no write then
+    if (last?.data === data) return database.exec('COMMIT')
     let changes = last ? diff(JSON.parse(last.data), snapshot) : []
     if (changes.length > MOST) changes = [{ path: '(many)', old: null, new: `${changes.length} settings changed` }]
     const add = database.prepare('INSERT INTO settings_changes (at, app, path, old_value, new_value) VALUES (?, ?, ?, ?, ?)')
     for (const c of changes) add.run(now, app, c.path, c.old, c.new)
     database.prepare('INSERT INTO settings_snapshots (app, data) VALUES (?, ?) ON CONFLICT (app) DO UPDATE SET data = excluded.data')
-      .run(app, JSON.stringify(snapshot))
+      .run(app, data)
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')

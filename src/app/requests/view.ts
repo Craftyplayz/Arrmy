@@ -103,10 +103,11 @@ export function tracker(r: Pick<RequestRow, 'status' | 'percent' | 'requestedAt'
   return stages.map(([name, at, percent], i) => ({ name, state: i < reached ? 'done' : i === reached ? 'current' : 'later', at: i <= reached ? at : null, percent }))
 }
 
+const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
 /** "CraftyPlayz: 12 episodes, last on 3 Jan 2027" */
 export const watcherLine = (w: { who: string; last: number; episodes: number; complete: number }, mediaType: MediaType) => {
   const what = mediaType === 'tv' ? `${w.episodes} episode${w.episodes === 1 ? '' : 's'}, ` : ''
-  return `${w.who}: ${what}last on ${new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(w.last)}${mediaType === 'movie' && !w.complete ? ', not finished' : ''}`
+  return `${w.who}: ${what}last on ${day.format(w.last)}${mediaType === 'movie' && !w.complete ? ', not finished' : ''}`
 }
 
 const format = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })

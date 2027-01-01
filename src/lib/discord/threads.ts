@@ -55,6 +55,7 @@ export async function readReplies() {
       close(thread.problem_id)
       continue
     }
+    if (!found.length) continue
     const { messages, cursor } = adminMessages(found, env.DISCORD_ADMIN_ID, thread.cursor)
     transaction(() => {
       for (const m of messages) {
@@ -79,6 +80,8 @@ export function answered(replies: Reply[], runId: number) {
 
 /** A solved Problem gets one last line, and its thread is not read any more. */
 export function closeSolved() {
+  // this runs every 20 seconds, and usually there is nothing: no need to read every Problem or take the write lock
+  if (!db().prepare('SELECT 1 FROM discord_threads WHERE closed = 0 UNION ALL SELECT 1 FROM discord_outbox LIMIT 1').get()) return
   const how = new Map(listProblems(true).filter((p) => p.status === 'resolved').map((p) => [p.id, p.resolution]))
   transaction(() => {
     for (const { problem_id } of threads()) {

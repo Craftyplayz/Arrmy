@@ -127,8 +127,8 @@ export async function readArtist(r: RequestDbRow) {
   if (!artist || artist.addOptions) return null
   const listed = new Map((await albumsIn(artist.id)).map((a) => [a.foreignAlbumId, a]))
   const albums: (Album & { id: number })[] = []
-  const items = []
-  for (const chosen of albumsOf(r)) {
+  const items = [], wanted = albumsOf(r)
+  for (const chosen of wanted) {
     const a = listed.get(chosen.mbid)
     if (!a) {
       if (Date.now() - r.asked_at < LISTING) return null
@@ -138,7 +138,7 @@ export async function readArtist(r: RequestDbRow) {
     albums.push({ ...chosen, id: a.id, available: hasFile })
     items.push({ id: a.id as number, season: a.id as number, number: null, aired: !future(a.releaseDate), airsOn: (a.releaseDate ?? null) as string | null, hasFile, fileId: null })
   }
-  return { appId: artist.id as number, items, albums, unlisted: albumsOf(r).length - albums.length }
+  return { appId: artist.id as number, items, albums, unlisted: wanted.length - albums.length }
 }
 
 export const trackFiles = (artistId: number) => api().get<{ id: number; albumId: number; path: string }[]>(`/trackfile?artistId=${artistId}`)

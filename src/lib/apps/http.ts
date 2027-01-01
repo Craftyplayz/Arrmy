@@ -22,17 +22,17 @@ function said(body: string): string {
 }
 
 export async function http(app: string, url: string, init: RequestInit = {}, timeout = 30_000): Promise<Response> {
-  const what = `${app} ${init.method ?? 'GET'} ${redact(new URL(url).pathname)}`
+  const what = () => `${app} ${init.method ?? 'GET'} ${redact(new URL(url).pathname)}`
   let response: Response
   try {
     response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) })
   } catch (error) {
     const cause = (error as { cause?: { code?: string } }).cause?.code
-    throw new Error(`${what}: ${cause ?? (error as Error).message}`)
+    throw new Error(`${what()}: ${cause ?? (error as Error).message}`)
   }
   if (response.ok) return response
   const body = await response.text().catch(() => '')
-  throw new HttpError(redact(`${what}: ${response.status} ${said(body)}`).slice(0, 500), response.status)
+  throw new HttpError(redact(`${what()}: ${response.status} ${said(body)}`).slice(0, 500), response.status)
 }
 
 /** The body as JSON, as text if it isn't JSON, or undefined if empty. */

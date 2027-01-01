@@ -42,14 +42,18 @@ async function quality(app: App, media: Media) {
   await patch(app, '/config/indexer', { maximumSize: 0 })
 
   const existing = await api.get<{ id: number; name: string }[]>('/customformat')
+  let added = false
   for (const f of customFormats(media)) {
     const found = existing.find((e) => e.name === f.name)
     const wanted = formatBody(f)
-    if (!found) await api.post('/customformat', wanted)
-    else if (formatKey(found) !== formatKey(wanted)) await api.put(`/customformat/${found.id}`, { id: found.id, ...wanted })
+    if (!found) {
+      await api.post('/customformat', wanted)
+      added = true
+    } else if (formatKey(found) !== formatKey(wanted)) await api.put(`/customformat/${found.id}`, { id: found.id, ...wanted })
   }
 
-  const formats = await api.get<{ id: number; name: string }[]>('/customformat')
+  // only ids and names are read, and only a new format changes those
+  const formats = added ? await api.get<{ id: number; name: string }[]>('/customformat') : existing
   const wanted = profileBody(media, await api.get('/qualityprofile/schema'), formats)
   const profile = (await api.get<{ id: number; name: string }[]>('/qualityprofile')).find((p) => p.name === PROFILE_NAME)
   if (!profile) await api.post('/qualityprofile', wanted)

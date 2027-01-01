@@ -14,17 +14,24 @@ export async function syncHistory(): Promise<void> {
   const add = db().prepare(`INSERT OR IGNORE INTO plays (row_id, who, media_type, rating_key, season, episode, watched_at, complete)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
   // oldest first, so a stop in the middle leaves nothing older than the newest stored play unread
-  for (const p of rows.reverse()) {
-    const tv = p.media_type === 'episode'
-    if (!p.row_id || p.live || (!tv && p.media_type !== 'movie')) continue
-    const key = tv ? p.grandparent_rating_key : p.rating_key
-    if (!key) continue
-    add.run(p.row_id, p.friendly_name || p.user, tv ? 'tv' : 'movie', key, tv ? Number(p.parent_media_index) : null, tv ? Number(p.media_index) : null,
-      (p.stopped || p.date) * 1000, Number(p.watched_status === 1))
+  // one commit, not one per play; COMMIT also after a failure, which keeps what was stored
+  db().exec('BEGIN IMMEDIATE')
+  try {
+    for (const p of rows.reverse()) {
+      const tv = p.media_type === 'episode'
+      if (!p.row_id || p.live || (!tv && p.media_type !== 'movie')) continue
+      const key = tv ? p.grandparent_rating_key : p.rating_key
+      if (!key) continue
+      add.run(p.row_id, p.friendly_name || p.user, tv ? 'tv' : 'movie', key, tv ? Number(p.parent_media_index) : null, tv ? Number(p.media_index) : null,
+        (p.stopped || p.date) * 1000, Number(p.watched_status === 1))
+    }
+  } finally {
+    db().exec('COMMIT')
   }
   await identify()
-  db().prepare(`UPDATE plays SET request_id = (SELECT r.id FROM requests r WHERE r.media_type = plays.media_type AND r.external_id = plays.external_id)
-    WHERE request_id IS NULL AND external_id > 0`).run()
+  // a join, so a play of a title without a Request is not rewritten (and its index entry with it) every hour
+  db().prepare(`UPDATE plays SET request_id = r.id FROM requests r
+    WHERE r.media_type = plays.media_type AND r.external_id = plays.external_id AND plays.request_id IS NULL AND plays.external_id > 0`).run()
 }
 
 /** Gives plays their TMDB or TVDB id, asking Tautulli once per title. A title it names no id for is asked again for a week. */
@@ -34,10 +41,11 @@ async function identify(): Promise<void> {
   known()
   const titles = db().prepare('SELECT DISTINCT media_type, rating_key FROM plays WHERE external_id IS NULL OR (external_id = 0 AND watched_at > ?)')
     .all(Date.now() - 7 * DAY) as { media_type: 'movie' | 'tv'; rating_key: number }[]
+  const name = db().prepare('UPDATE plays SET external_id = ? WHERE media_type = ? AND rating_key = ? AND ifnull(external_id, 0) = 0')
   for (const { media_type, rating_key } of titles) {
     const source = media_type === 'movie' ? 'tmdb://' : 'tvdb://'
     const id = Number((await tautulliGuids(rating_key)).find((g) => g.startsWith(source))?.slice(source.length)) || 0
-    db().prepare('UPDATE plays SET external_id = ? WHERE media_type = ? AND rating_key = ? AND ifnull(external_id, 0) = 0').run(id, media_type, rating_key)
+    name.run(id, media_type, rating_key)
   }
 }
 

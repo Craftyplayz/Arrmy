@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { type DoctarrRun, runsForProblem } from '../../lib/doctarr/index.ts'
 import { shown } from '../../lib/img.ts'
 import type { Problem } from '../../lib/problems.ts'
-import { getRequest } from '../../lib/requests/index.ts'
+import { requestRow } from '../../lib/requests/store.ts'
 import { when } from '../requests/view.ts'
 
 const PROBLEM_STATUS = { open: 'Open', doctarr: 'The Doctarr is working on it', 'needs-admin': 'Needs the Admin', resolved: 'Resolved' }
@@ -42,7 +42,7 @@ export const Runs = ({ runs }: { runs: DoctarrRun[] }) => (
 /** Problems that are not resolved, one panel each, with what the Doctarr last said. Admin only. */
 export const Cases = ({ problems }: { problems: Problem[] }) => problems.map((p) => {
   const runs = runsForProblem(p.id), answer = runs.findLast((run) => run.answer)?.answer
-  const request = p.requestId === null ? null : getRequest(p.requestId)
+  const request = p.requestId === null ? null : requestRow(p.requestId)
   return (
     <article key={p.id} className="case" data-status={p.status}>
       {request?.poster ? <img src={shown(request.poster)!} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}

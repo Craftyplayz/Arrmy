@@ -101,9 +101,9 @@ async function sync(link: Link): Promise<void> {
   const remember = db().prepare('INSERT OR IGNORE INTO watchlist_items (watchlist_id, media_type, external_id, seen_at, requested) VALUES (?, ?, ?, ?, ?)')
   const exists = db().prepare("SELECT 1 FROM requests WHERE media_type = ? AND scope = 'title' AND external_id = ?")
   for (const { mediaType, id } of titles) {
+    if (seen.get(link.id, mediaType, id)) continue
     const account = ownerOf(link)
     if (!account) return
-    if (seen.get(link.id, mediaType, id)) continue
     let requested = 0
     // a title with a Request is left as it is: asking for a show again would add the seasons someone left out
     if (link.baselined && !exists.get(mediaType, id)) {

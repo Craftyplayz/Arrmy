@@ -118,9 +118,11 @@ export const fileVideo = (r: RequestDbRow, appId: number, hasFile: boolean, done
   })
   updateDownload(d.id, { command: id, import_tries: d.import_tries + 1, import_tried_at: Date.now() })
   // mostly a rename or a hard link, so usually done at once
-  for (let i = 0; i < 5 && await running(type, id); i++) await wait(1_000)
+  let busy = true
+  for (let i = 0; i < 5 && (busy = await running(type, id)); i++) await wait(1_000)
   checkSoon()
-  if (await running(type, id)) return 'wait'
+  // a finished command does not start again, so only one still running is asked about once more
+  if (busy && await running(type, id)) return 'wait'
   return (await result()) ?? { refused: `${appName(type)} tried and imported nothing. Its own log says why` }
 }
 

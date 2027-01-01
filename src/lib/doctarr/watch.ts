@@ -23,7 +23,6 @@ export async function look() {
   const now = Date.now()
   const report = doctarr.report && now - doctarr.report.at < REPORT_MAX_AGE ? doctarr.report : undefined
   if (report?.updating) return // apps go down and come back on purpose; an update that fails is reported by itself
-  const isOpen = (kind: string) => listProblems().some((p) => p.kind === kind)
   const [apps, connection, indexers, statuses, disk] = await Promise.all([
     appsStatus(),
     Promise.all([qbit.get<{ connection_status: string }>('/transfer/info', undefined, 5000), qbit.get<{ listen_port: number }>('/app/preferences', undefined, 5000)])
@@ -32,14 +31,15 @@ export async function look() {
     arr('prowlarr', 5000).get<IndexerStatus[]>('/indexerstatus').catch(() => null),
     disks(),
   ])
+  const open = listProblems()
   const vpn = vpnObservation(connection)
   const services = serviceObservations(apps, report?.containers ?? null)
   // without the VPN every indexer fails too: one cause, one Problem
   const vpnWorks = vpn.bad === false && !services.find((s) => s.kind === 'app:gluetun')?.bad
   apply([
-    ...sameProblem(services, listProblems()), vpn,
+    ...sameProblem(services, open), vpn,
     ...(vpnWorks && statuses ? [indexersObservation(indexers, statuses, now)] : []),
     backupObservation(report && report.backup, now),
-    ...disk.map((d) => diskObservation(d, isOpen(`disk:${d.name}`))),
+    ...disk.map((d) => diskObservation(d, open.some((p) => p.kind === `disk:${d.name}`))),
   ])
 }

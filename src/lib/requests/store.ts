@@ -81,7 +81,8 @@ export function patchStep(id: number, detail: Detail, ended?: number): void {
 }
 
 export function logMoment(requestId: number, kind: string, label: string, detail: Detail = {}, startedAt = Date.now()): void {
-  patchStep(openStep(requestId, kind, label, detail, undefined, startedAt), {}, Date.now())
+  db().prepare('INSERT INTO request_steps (request_id, kind, label, started_at, ended_at, detail) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(requestId, kind, label, startedAt, Date.now(), JSON.stringify(detail))
 }
 
 /** More seasons for a show's Request, which starts over for them, also when it was Available. */

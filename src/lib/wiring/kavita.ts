@@ -18,9 +18,10 @@ async function share(libraryId: number): Promise<void> {
 /** The Admin account, and the libraries. Kavita's mounts are read-only. */
 export async function kavita(): Promise<void> {
   await app.setUp()
+  let libraries = await app.libraries()
   for (const { name, folder, ...kind } of LIBRARIES) {
-    const exists = (libraries: Awaited<ReturnType<typeof app.libraries>>) => libraries.find((l) => l.name === name || l.folders.includes(folder))
-    if (exists(await app.libraries())) continue
+    const exists = () => libraries.find((l) => l.name === name || l.folders.includes(folder))
+    if (exists()) continue
     await app.createLibrary({
       ...kind,
       id: 0,
@@ -38,7 +39,8 @@ export async function kavita(): Promise<void> {
       removePrefixForSortName: false,
       inheritWebLinksFromFirstChapter: false,
     })
-    const created = exists(await app.libraries())
+    libraries = await app.libraries()
+    const created = exists()
     if (!created) throw new Error(`Kavita did not keep the ${name} library`)
     await app.scan(created.id)
     // shortcut: tried once. After a failure here the Admin ticks the library for them in Kavita.

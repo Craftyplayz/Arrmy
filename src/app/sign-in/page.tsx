@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { currentAccount } from '../../lib/auth/session.ts'
+import { db } from '../../lib/db.ts'
 import { shown } from '../../lib/img.ts'
-import { listRequests } from '../../lib/requests/index.ts'
 import { ActionForm } from './ActionForm.tsx'
 import { signInAction } from './actions.ts'
 
@@ -12,7 +12,9 @@ const WALL = 45, ENOUGH = 10
 export default async function SignIn() {
   if (await currentAccount()) redirect('/')
   // the wall is a random pick of what is Available, never a Request still in progress; with too few posters there is none
-  const available = listRequests().filter((r) => r.status === 'available' && r.mediaType !== 'manga' && r.mediaType !== 'comic').map((r) => shown(r.poster, 'poster', true)).filter((p): p is string => Boolean(p))
+  // only the posters: anyone can load this page, so it does not build every Request
+  const rows = db().prepare("SELECT poster FROM requests WHERE available_at IS NOT NULL AND media_type NOT IN ('manga', 'comic') ORDER BY requested_at DESC, id DESC").all() as { poster: string | null }[]
+  const available = rows.map((r) => shown(r.poster, 'poster', true)).filter((p): p is string => Boolean(p))
   const posters = [...new Set(available)].sort(() => Math.random() - 0.5).slice(0, WALL)
   return (
     <div className="gate">

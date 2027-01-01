@@ -22,12 +22,15 @@ type Kind = { root: string; extension: string; find: (account: Account) => Promi
 
 const MINE = 'r.requested_by = ? COLLATE NOCASE AND r.removing = 0'
 
+// made once: localeCompare with options makes a new one for every comparison
+const { compare } = new Intl.Collator('en', { numeric: true })
+
 /** The files below a folder. Links are left out. */
 async function filesIn(root: string, folder: string, extension: string): Promise<string[]> {
   const entries = await readdir(join(/*turbopackIgnore: true*/ root, folder), { recursive: true, withFileTypes: true })
   return entries.filter((e) => e.isFile() && extname(e.name).toLowerCase() === extension)
     .map((e) => relative(root, join(e.parentPath, e.name)).split(sep).join('/'))
-    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    .sort(compare)
 }
 
 /**
@@ -137,9 +140,14 @@ async function look(account: Account): Promise<Look> {
   // counted over delivered files too, so a chapter of volume 2 never lands on one of volume 1 that is on the device already
   const to = (f: Found & { kind: string }, mark = '') => `${f.folder && `${safeSegment(f.folder)}/`}${safeSegment(f.name, mark + KINDS[f.kind]!.extension)}`
   const times = new Map<string, number>()
-  for (const f of all.values()) times.set(to(f).toLowerCase(), (times.get(to(f).toLowerCase()) ?? 0) + 1)
-  const place = (f: Found & { kind: string }) =>
-    times.get(to(f).toLowerCase()) === 1 ? to(f) : to(f, `~${createHash('sha256').update(f.path).digest('hex').slice(0, 6)}`)
+  for (const f of all.values()) {
+    const key = to(f).toLowerCase()
+    times.set(key, (times.get(key) ?? 0) + 1)
+  }
+  const place = (f: Found & { kind: string }) => {
+    const plainly = to(f)
+    return times.get(plainly.toLowerCase()) === 1 ? plainly : to(f, `~${createHash('sha256').update(f.path).digest('hex').slice(0, 6)}`)
+  }
 
   const got = new Set(db().prepare('SELECT kind, path FROM device_files WHERE account_id = ? AND delivered_at IS NOT NULL').all(account.id).map((f) => `${f.kind}/${f.path}`))
   const listed: (Found & { kind: string; size: number })[] = []

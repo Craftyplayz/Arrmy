@@ -233,17 +233,18 @@ export function init(environment, { data = '/data', config = '/config' } = {}) {
     'sonarr/config.xml': servarrConfig(environment.SONARR_API_KEY),
     'lidarr/config.xml': servarrConfig(environment.LIDARR_API_KEY),
     'prowlarr/config.xml': servarrConfig(environment.PROWLARR_API_KEY),
-    'qbittorrent/qBittorrent/qBittorrent.conf': qbitConf(environment.QBIT_PASSWORD),
+    'qbittorrent/qBittorrent/qBittorrent.conf': () => qbitConf(environment.QBIT_PASSWORD),
     'sabnzbd/sabnzbd.ini': sabIni(environment.SABNZBD_API_KEY),
     'bazarr/config/config.yaml': bazarrConfig(environment.BAZARR_API_KEY),
-    'tautulli/config.ini': tautulliConfig(environment.ADMIN_USERNAME, environment.ADMIN_PASSWORD, environment.TAUTULLI_API_KEY),
+    'tautulli/config.ini': () => tautulliConfig(environment.ADMIN_USERNAME, environment.ADMIN_PASSWORD, environment.TAUTULLI_API_KEY),
     'lazylibrarian/config.ini': llConfig(environment),
     'gluetun/auth/config.toml': gluetunAuth(environment.GLUETUN_API_KEY),
   }
   for (const [name, content] of Object.entries(files)) {
     const path = join(config, name)
     ensureDir(dirname(path), uid, gid)
-    if (!writeNew(path, content)) continue
+    // the password hashes are slow on purpose: not made for a file that is there already
+    if (existsSync(path) || !writeNew(path, typeof content === 'function' ? content() : content)) continue
     chownSync(path, uid, gid)
     console.log(`wrote ${path}`)
   }

@@ -162,7 +162,8 @@ export async function signIn(username: string, password: string, client: Client,
     else auditUnknown(detail, now)
     return { problem: 'Wrong username or password.' }
   }
-  for (const id of attempts) db().prepare('DELETE FROM sign_in_attempts WHERE rowid = ?').run(id)
+  const takeBack = db().prepare('DELETE FROM sign_in_attempts WHERE rowid = ?')
+  for (const id of attempts) takeBack.run(id)
   const session = createSession(row.id, row.password_hash)
   if (!session) return { problem: 'Wrong username or password.' }
   audit(row.username, 'Signed in', { ip: client.ip })

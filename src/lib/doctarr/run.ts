@@ -85,16 +85,16 @@ export function nextJob(): Job | null {
 }
 
 /** Between runs a Problem is open again, unless it already went to the Admin. */
-function setBack(problemId: number) {
-  if (listProblems().find((p) => p.id === problemId)?.status === 'doctarr') setProblemStatus(problemId, 'open')
+function setBack(problemId: number, problems = listProblems()) {
+  if (problems.find((p) => p.id === problemId)?.status === 'doctarr') setProblemStatus(problemId, 'open')
 }
 
 export function finishRun(runId: number, end: { sessionId: string | null; answer: string | null; error: string | null }) {
   const run = activeRun()
   if (run?.id !== runId || !endRun(runId, end)) return // a repeated report
-  const problem = listProblems(true).find((p) => p.id === run.problemId)
-  setBack(run.problemId)
-  if (runsForProblem(run.problemId).at(-1)?.kind !== 'reply' || !problem) return
+  const problems = listProblems(true), problem = problems.find((p) => p.id === run.problemId)
+  setBack(run.problemId, problems)
+  if (run.kind !== 'reply' || !problem) return
   transaction(() => {
     for (const text of messages([end.answer ? `**What it thinks:**\n${end.answer}` : `I could not finish that: ${code(end.error ?? 'no answer', 300)}`])) enqueue(run.problemId, text)
     queueAsks(run.problemId)
@@ -126,15 +126,16 @@ export async function largestTitles(count = 20): Promise<Title[]> {
     arr('sonarr').get<(App & { tvdbId?: number; statistics?: { sizeOnDisk: number } })[]>('/series'),
   ])
   const known = hasHistory()
-  const title = (type: Title['type'], t: App, bytes: number, externalId = 0): Title => {
+  const title = ({ type, t, bytes, externalId = 0 }: { type: Title['type']; t: App; bytes: number; externalId?: number }): Title => {
     const at = known ? lastWatched(type === 'movie' ? 'movie' : 'tv', externalId) : null
     return { type, id: t.id, title: t.title, year: t.year, bytes, added: t.added, ...(known && { lastWatched: at ? new Date(at).toISOString() : null }) }
   }
+  // watch history is only looked up for the ones that are listed
   const largest = [
-    ...movies.map((m) => title('movie', m, m.sizeOnDisk, m.tmdbId)),
-    ...shows.map((s) => title('show', s, s.statistics?.sizeOnDisk ?? 0, s.tvdbId)),
+    ...movies.map((m) => ({ type: 'movie' as const, t: m, bytes: m.sizeOnDisk, externalId: m.tmdbId })),
+    ...shows.map((s) => ({ type: 'show' as const, t: s, bytes: s.statistics?.sizeOnDisk ?? 0, externalId: s.tvdbId })),
   ].filter((t) => t.bytes).sort((a, b) => b.bytes - a.bytes).slice(0, count)
-  return unwatchedFirst(largest)
+  return unwatchedFirst(largest.map(title))
 }
 
 /** The media disk, and the settings disk when it is another one. */
@@ -190,8 +191,10 @@ export async function review() {
     const next = decision(problem, runsForProblem(problem.id))
     if (typeof next === 'object' && 'giveUp' in next) await giveUp(problem, next.giveUp)
   }
-  for (const run of runsUnchecked()) {
-    const problem = listProblems(true).find((p) => p.id === run.problemId)
+  const unchecked = runsUnchecked()
+  const all = unchecked.length ? listProblems(true) : []
+  for (const run of unchecked) {
+    const problem = all.find((p) => p.id === run.problemId)
     if (!problem || problem.status === 'resolved') markSolved(run.id, !!problem)
     else if (Date.now() - run.endedAt > SETTLE) markSolved(run.id, false)
   }

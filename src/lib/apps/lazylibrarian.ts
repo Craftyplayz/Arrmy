@@ -43,7 +43,6 @@ export const lazylibrarian = {
   unqueueBook: (id: string, type: BookType) => done('unqueueBook', { id, type }),
   /** Waits until every source was asked and a release, if there is one, was sent to the download client. It never says what it turned down. */
   searchBook: (id: string, type: BookType) => done('searchBook', { id, type, wait: '1' }, 280_000),
-  forceBookSearch: (type: BookType) => done('forceBookSearch', { type }),
   forceProcess: () => done('forceProcess', {}, 120_000),
   /**
    * Files what lies directly in a folder as this book, over any book of the same author and title. The files stay where they
@@ -55,8 +54,6 @@ export const lazylibrarian = {
     return answer === 'true'
   },
   getAllBooks: () => rows('getAllBooks'),
-  getWanted: () => rows('getWanted'),
-  getSnatched: () => rows('getSnatched'),
   getHistory: () => rows('getHistory'),
   /** The value as LazyLibrarian holds it: a switch that is off reads as ''. */
   readCFG: async (group: string, name: string) => {
@@ -68,5 +65,4 @@ export const lazylibrarian = {
   /** LibGen (GEN_n), Z-Library and the like; their settings are not reached with readCFG or writeCFG. */
   directProviders: async () => JSON.parse(await ll('listDirectProviders')) as Record<string, unknown>[],
   changeProvider: (settings: Record<string, string>) => ll('changeProvider', settings),
-  loadCFG: () => done('loadCFG'),
 }

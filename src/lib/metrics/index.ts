@@ -83,9 +83,9 @@ export async function metricsText(): Promise<string> {
     ({ media_type, status, n: requests.find((r) => r.media_type === media_type && r.status === status)?.n ?? 0 }))))
 
   head('arrmy_request_to_available_seconds')
-  const times = rows('SELECT media_type, (available_at - asked_at) / 1000.0 AS n FROM requests WHERE available_at IS NOT NULL')
+  const times = Map.groupBy(rows('SELECT media_type, (available_at - asked_at) / 1000.0 AS n FROM requests WHERE available_at IS NOT NULL'), (t) => t.media_type)
   for (const media_type of MEDIA) {
-    const seconds = times.filter((t) => t.media_type === media_type).map((t) => Math.max(0, t.n))
+    const seconds = (times.get(media_type) ?? []).map((t) => Math.max(0, t.n))
     for (const le of BUCKETS) line('arrmy_request_to_available_seconds_bucket', { media_type, le: String(le) }, seconds.filter((s) => s <= le).length)
     line('arrmy_request_to_available_seconds_bucket', { media_type, le: '+Inf' }, seconds.length)
     line('arrmy_request_to_available_seconds_sum', { media_type }, seconds.reduce((a, b) => a + b, 0))

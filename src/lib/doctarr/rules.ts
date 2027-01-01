@@ -247,11 +247,12 @@ export function giveUpReport(p: { mention: string; summary: string; why: string;
 }
 
 const LIMIT = 1900 // Discord takes 2000 characters
+const PIECES = new RegExp(`[^]{1,${LIMIT}}`, 'g')
 
 /** Packs lines into as few messages as fit. */
 export function messages(lines: string[]): string[] {
   const out: string[] = []
-  for (const line of lines.flatMap((l) => l.match(new RegExp(`[^]{1,${LIMIT}}`, 'g')) ?? [])) {
+  for (const line of lines.flatMap((l) => l.match(PIECES) ?? [])) {
     const last = out.at(-1)
     if (last !== undefined && last.length + line.length + 1 <= LIMIT) out[out.length - 1] = `${last}\n${line}`
     else out.push(line)
@@ -264,7 +265,7 @@ const APPS = 'arrmy|gluetun|qbittorrent|flaresolverr|prowlarr|radarr|sonarr|lida
 /** Anything with a scheme, or a name with a path behind it (discord.gg/abc). */
 const LINK = /[a-z][a-z0-9+.-]{0,30}:\/\/[^\s<>)\]`*]+|(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}\/[^\s<>)\]`*]*/gi
 const HOME_NAME = /(?:[a-z0-9-]{1,63}\.){1,8}(?:local|lan|home|internal|intranet|localdomain|arpa)(?!\.?[a-z0-9-])(?::\d{1,5})?/gi
-const NAME_AND_PORT = /((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}|(?<![a-z0-9])(?:APPS)):\d{2,5}(?!\d)/.source.replace('APPS', APPS)
+const NAME_AND_PORT = new RegExp(/((?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}|(?<![a-z0-9])(?:APPS)):\d{2,5}(?!\d)/.source.replace('APPS', APPS), 'gi')
 const IPV6 = /[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:(?:\.\d{1,3}){3})?/gi
 const IPV4 = /(?<!\d)(?:\d{1,3}\.){3}\d{1,3}(?!\d)(?::\d{1,5})?/g
 
@@ -285,7 +286,7 @@ export function publicText(text: string, domain: string | undefined): string {
     .replace(/\[\(address\)\](?::\d{1,5})?/g, '(address)')
     .replace(IPV4, '(address)')
     .replace(HOME_NAME, '(address)')
-    .replace(new RegExp(NAME_AND_PORT, 'gi'), '$1')
+    .replace(NAME_AND_PORT, '$1')
 }
 
 // --- A full disk

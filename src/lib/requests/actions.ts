@@ -164,12 +164,16 @@ const artistRow = (mbid: string) => db().prepare("SELECT * FROM requests WHERE m
 const problemOf = (id: number) =>
   db().prepare("SELECT summary, status FROM problems WHERE request_id = ? AND status <> 'resolved' ORDER BY id LIMIT 1").get(id) as Pick<Problem, 'summary' | 'status'> | undefined
 
-function reasonFor(r: RequestDbRow, detailed: boolean): string | null {
+/** downloads and books: when the caller has read them already. */
+function reasonFor(r: RequestDbRow, detailed: boolean, downloads?: Download[], books?: BookRow[]): string | null {
+  // never Stuck, and most of a long list is Available: nothing is read for those
+  if (r.available_at !== null) return null
+  const problem = problemOf(r.id)
   // waiting is not Stuck for a podcast: only a Problem is
-  if ((r.media_type === 'podcast' || r.media_type === 'manga' || r.media_type === 'comic') && !problemOf(r.id)) return null
-  const book = isBook(r.media_type)
-  const reason = stuckReason(book ? bookFacts(r) : r, downloadsOf(r.id), problemOf(r.id), Date.now(), detailed, isBook(r.media_type) ? PLACE[r.media_type] : undefined)
-  const count = reason && booksCount(r)
+  if ((r.media_type === 'podcast' || r.media_type === 'manga' || r.media_type === 'comic') && !problem) return null
+  if (isBook(r.media_type)) books ??= booksOf(r.id)
+  const reason = stuckReason(isBook(r.media_type) ? bookFacts(r, books) : r, downloads ?? downloadsOf(r.id), problem, Date.now(), detailed, isBook(r.media_type) ? PLACE[r.media_type] : undefined)
+  const count = reason && booksCount(r, books)
   if (count) return `${count.available} of ${count.total} books are Available. ${reason}`
   const albums = reason && albumsCount(r)
   return albums && albums.total > 1 ? `${albums.available} of ${albums.total} albums are Available. ${reason}` : reason
@@ -181,9 +185,9 @@ function albumsCount(r: RequestDbRow) {
   return { available: albums.filter((a) => a.available).length, total: albums.length }
 }
 
-function booksCount(r: RequestDbRow) {
+function booksCount(r: RequestDbRow, books?: BookRow[]) {
   if (r.scope === 'title') return null
-  const books = booksOf(r.id)
+  books ??= booksOf(r.id)
   return { available: books.filter((b) => b.available_at !== null).length, total: books.length }
 }
 
@@ -210,13 +214,13 @@ function comicRow(r: RequestDbRow) {
 }
 
 function toRow(r: RequestDbRow): RequestRow {
-  const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads)
+  const downloads = downloadsOf(r.id), status = statusOf(r.available_at, downloads), books = isBook(r.media_type) ? booksOf(r.id) : undefined
   const row: RequestRow = {
     id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r), follows: r.follow === 1,
-    author: isBook(r.media_type) ? booksOf(r.id)[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r), albums: albumsCount(r), chapters: null,
+    author: books ? books[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r, books), albums: albumsCount(r), chapters: null,
     status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
-    availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false),
+    availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false, downloads, books),
     waiting: r.media_type !== 'podcast' || r.available_at !== null ? null : r.added ? 'Waiting for the first episodes.' : 'Waiting to subscribe.',
   }
   return r.media_type === 'manga' ? { ...row, ...mangaRow(r) } : r.media_type === 'comic' ? { ...row, ...comicRow(r) } : row
@@ -367,7 +371,14 @@ async function createBookRequest(account: Account, { mediaType, scope, id, books
   const row = rowFor(mediaType, id, scope, narrator)!
   if (row.removing) throw new Error('This Request is being removed. Try again in a minute.')
   const insert = db().prepare('INSERT INTO request_books (request_id, work_id, title, author, year, position, releases_on, narrator) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-  const added = books.filter((b) => insert.run(row.id, b.workId, b.title, b.author, b.year, b.position, b.releasesOn, narrators.get(b.workId) ?? null).changes)
+  let added: typeof books
+  // one commit for a whole author's books; COMMIT also after a failure, which keeps what was written
+  db().exec('BEGIN IMMEDIATE')
+  try {
+    added = books.filter((b) => insert.run(row.id, b.workId, b.title, b.author, b.year, b.position, b.releasesOn, narrators.get(b.workId) ?? null).changes)
+  } finally {
+    db().exec('COMMIT')
+  }
   if (changes) logMoment(row.id, 'requested', `Requested by ${account.username}${narrator && `, read by ${narrator}`}`, scope === 'title' ? {} : { books: added.map((b) => b.title) })
   else if (added.length) {
     updateRequest(row.id, { asked_at: now, available_at: null })
@@ -503,6 +514,7 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
   const says = (ask: () => Promise<unknown>, notice: string) => ask().then(() => [], () => [notice])
   const up = (app: 'radarr' | 'sonarr' | 'lidarr', notice: string) => says(() => arr(app, 5_000).get('/system/status'), notice)
   const waiting = (type: BookMedia | 'music') => !!db().prepare('SELECT 1 FROM requests WHERE media_type = ? AND available_at IS NULL').get(type)
+  const audiobooks = waiting('audiobook'), ebooks = waiting('ebook')
   const notices = await Promise.all([
     connection(5_000).then(
       (status) => (status === 'disconnected' ? ['qBittorrent has no connection, so nothing can download. The VPN can say it is fine all the same.'] : []),
@@ -510,8 +522,8 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
     up('radarr', 'Radarr is not answering, so movies are waiting.'),
     up('sonarr', 'Sonarr is not answering, so shows are waiting.'),
     ...(waiting('music') ? [up('lidarr', 'Lidarr is not answering, so music is waiting.')] : []),
-    ...(waiting('audiobook') || waiting('ebook') ? [says(() => lazylibrarian.version(5_000), 'LazyLibrarian is not answering, so books are waiting.')] : []),
-    ...(waiting('audiobook') ? [says(() => audiobookLibrary(5_000), 'Arrmy cannot read the AudioBooks library of Audiobookshelf, so audiobooks are waiting. Check ABS_API_KEY.')] : []),
+    ...(audiobooks || ebooks ? [says(() => lazylibrarian.version(5_000), 'LazyLibrarian is not answering, so books are waiting.')] : []),
+    ...(audiobooks ? [says(() => audiobookLibrary(5_000), 'Arrmy cannot read the AudioBooks library of Audiobookshelf, so audiobooks are waiting. Check ABS_API_KEY.')] : []),
     ...(db().prepare('SELECT 1 FROM request_books WHERE narrator IS NOT NULL AND available_at IS NULL').get()
       ? [says(() => filerUp(5_000), 'The filer is not answering, so audiobooks with a chosen narrator cannot be filed.')] : []),
     ...(db().prepare("SELECT 1 FROM requests WHERE media_type = 'podcast' AND available_at IS NULL").get()
@@ -520,7 +532,7 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
       ? [says(() => mangarr(5_000).get('/system/status'), 'Mangarr is not answering, so manga is waiting.')] : []),
     ...(db().prepare("SELECT 1 FROM requests WHERE media_type = 'comic' AND available_at IS NULL").get()
       ? [says(() => kapowarr(5_000).get('/system/about'), 'Kapowarr is not answering, so comics are waiting.')] : []),
-    ...(waiting('ebook') ? [says(() => kavita.version(5_000), 'Kavita is not answering, so ebooks are waiting.')] : []),
+    ...(ebooks ? [says(() => kavita.version(5_000), 'Kavita is not answering, so ebooks are waiting.')] : []),
   ])
   const rows = db().prepare('SELECT * FROM requests WHERE available_at IS NULL ORDER BY asked_at').all() as RequestDbRow[]
   return {

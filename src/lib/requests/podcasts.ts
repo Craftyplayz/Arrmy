@@ -35,7 +35,7 @@ function refusal(p: FoundPodcast, have: ShelfPodcast[], requestId?: number): str
   const folder = folderName(p.title)
   if (!folder) return 'This podcast has a title that cannot be used as a folder name.'
   if (sameAs(p, have)) return 'Audiobookshelf already has a podcast of that name.'
-  const others = db().prepare("SELECT * FROM requests WHERE media_type = 'podcast' AND id <> ?").all(requestId ?? 0) as RequestDbRow[]
+  const others = db().prepare("SELECT podcast FROM requests WHERE media_type = 'podcast' AND id <> ?").all(requestId ?? 0) as RequestDbRow[]
   if (others.some((r) => sameFolder(folderName(podcastOf(r).title), folder))) {
     return `There is already a Request for a podcast named "${folder}".`
   }

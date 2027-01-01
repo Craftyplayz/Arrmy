@@ -11,21 +11,22 @@ export type DoctarrRun = {
 }
 const DAY = 86_400_000
 
-function toRun(row: any): DoctarrRun {
-  const steps = db().prepare('SELECT at, kind, command, ok, result FROM doctarr_steps WHERE run_id = ? ORDER BY id').all(row.id) as any[]
-  return {
+function toRuns(rows: any[]): DoctarrRun[] {
+  if (!rows.length) return []
+  const stepsOf = db().prepare('SELECT at, kind, command, ok, result FROM doctarr_steps WHERE run_id = ? ORDER BY id')
+  return rows.map((row) => ({
     id: row.id, problemId: row.problem_id, kind: row.kind, model: row.model,
     startedAt: new Date(row.started_at).toISOString(), endedAt: row.ended_at && new Date(row.ended_at).toISOString(),
     sessionId: row.session_id, answer: row.answer, error: row.error, solved: row.solved === null ? null : !!row.solved,
-    steps: steps.map((s) => ({ at: new Date(s.at).toISOString(), kind: s.kind, command: s.command, ok: !!s.ok, result: s.result })),
-  }
+    steps: (stepsOf.all(row.id) as any[]).map((s) => ({ at: new Date(s.at).toISOString(), kind: s.kind, command: s.command, ok: !!s.ok, result: s.result })),
+  }))
 }
 
 /** Newest first, with steps. */
-export const doctarrRuns = (limit = 50): DoctarrRun[] => db().prepare('SELECT * FROM doctarr_runs ORDER BY id DESC LIMIT ?').all(limit).map(toRun)
+export const doctarrRuns = (limit = 50): DoctarrRun[] => toRuns(db().prepare('SELECT * FROM doctarr_runs ORDER BY id DESC LIMIT ?').all(limit))
 
 /** Oldest first, with steps. */
-export const runsForProblem = (problemId: number): DoctarrRun[] => db().prepare('SELECT * FROM doctarr_runs WHERE problem_id = ? ORDER BY id').all(problemId).map(toRun)
+export const runsForProblem = (problemId: number): DoctarrRun[] => toRuns(db().prepare('SELECT * FROM doctarr_runs WHERE problem_id = ? ORDER BY id').all(problemId))
 
 export const runsToday = (kind: DoctarrRun['kind'], now = Date.now()) =>
   db().prepare('SELECT count(*) AS n FROM doctarr_runs WHERE kind = ? AND started_at > ?').get(kind, now - DAY)!.n as number
@@ -34,7 +35,7 @@ export const requestRunsToday = (now = Date.now()) =>
   db().prepare(`SELECT count(*) AS n FROM doctarr_runs r JOIN problems p ON p.id = r.problem_id
     WHERE r.kind = 'investigation' AND r.started_at > ? AND p.request_id IS NOT NULL`).get(now - DAY)!.n as number
 
-export const activeRun = () => db().prepare('SELECT id, problem_id AS problemId FROM doctarr_runs WHERE ended_at IS NULL').get() as { id: number; problemId: number } | undefined
+export const activeRun = () => db().prepare('SELECT id, problem_id AS problemId, kind FROM doctarr_runs WHERE ended_at IS NULL').get() as { id: number; problemId: number; kind: DoctarrRun['kind'] } | undefined
 
 /** today: investigations started in the last 24 hours. running: the Problem being looked at. */
 export const doctarrBudget = (): { today: number; dailyLimit: number; running: number | null } =>

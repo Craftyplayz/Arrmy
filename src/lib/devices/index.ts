@@ -39,7 +39,8 @@ export function linkDevice(typed: unknown, name: unknown, client: Client): { tok
   const found = db().prepare('DELETE FROM device_codes WHERE code_hash = ? RETURNING account_id').get(sha256(code))
   if (!found) {
     db().prepare('UPDATE device_codes SET wrong_tries = wrong_tries + 1 WHERE prefix = ?').run(code.slice(0, CODE_PREFIX))
-    for (const [bucket] of limits) db().prepare('INSERT INTO sign_in_attempts (bucket, at) VALUES (?, ?)').run(bucket, now)
+    const count = db().prepare('INSERT INTO sign_in_attempts (bucket, at) VALUES (?, ?)')
+    for (const [bucket] of limits) count.run(bucket, now)
     return 'code'
   }
   const id = found.account_id as number, token = `${id}.${randomBytes(32).toString('base64url')}`, called = deviceName(name)
