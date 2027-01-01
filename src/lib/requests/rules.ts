@@ -207,7 +207,8 @@ function downloadReason(d: DownloadFacts, now: number): string | null {
   if (d.protocol !== 'torrent') return null
   if (/^(stopped|paused)/.test(d.torrent_state ?? '')) return 'Paused in qBittorrent'
   if (d.torrent_state === 'queuedDL') return 'Waiting its turn in qBittorrent'
-  if (!d.has_metadata) return 'Fetching file list'
+  // the loop swaps a torrent with no file list after NO_METADATA_LIMIT; until then it is still starting
+  if (!d.has_metadata) return d.idle_ms < NO_METADATA_LIMIT ? null : 'Fetching file list'
   if (d.idle_ms < STALLED_AFTER) return null
   return `Stalled at ${percentText(d.progress)}, last moved ${agoText(now - (d.moved_at ?? d.grabbed_at))}, ${d.seeders} seeder${d.seeders === 1 ? '' : 's'}`
 }

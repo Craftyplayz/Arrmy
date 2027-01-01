@@ -215,7 +215,7 @@ test('a movie, from Request to Available, with the whole log', async () => {
   const [added] = world.library
   assert.deepEqual([added.qualityProfileId, added.monitored, added.addOptions.searchForMovie, added.rootFolderPath], [9, true, false, '/data/media/movies'])
   assert.deepEqual(world.grabs, ['GOOD-1'])
-  assert.deepEqual([getRequest(id)!.status, getRequest(id)!.percent, getRequest(id)!.stuckReason], ['downloading', 0, 'Fetching file list'])
+  assert.deepEqual([getRequest(id)!.status, getRequest(id)!.percent, getRequest(id)!.stuckReason], ['downloading', 0, null], 'a fresh torrent fetching its file list is not Stuck')
 
   Object.assign(world.torrent('GOOD-1'), { state: 'downloading', has_metadata: true, progress: 0.5, downloaded: 500, size: 1000, dlspeed: 50, num_seeds: 8 })
   await pass(1)
