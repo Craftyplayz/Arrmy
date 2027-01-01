@@ -255,7 +255,7 @@ Anything listened to after the backup was taken is not in it.
 
 ### The nightly backup, and how to restore one app from it
 
-The `backup` container writes `arrmy-YYYY-MM-DD-HHMM.tar.gz` into `BACKUP_DIR` at 04:00 server time and whenever the stack starts, and keeps a week of them. Each archive holds every app's config folder, without caches and logs. The archives hold every app's keys, so only root can read them.
+The `backup` container writes `arrmy-YYYY-MM-DD-HHMM.tar.gz` into `BACKUP_DIR` at 04:00 server time, and when the stack starts if the newest one is over 12 hours old, and keeps a week of them. `BACKUP_DIR/offsite` always holds the newest one alone, for a sync to another machine. Each archive holds every app's config folder, without caches and logs. The archives hold every app's keys, so only root can read them.
 
 To put one app back, for example Radarr:
 
