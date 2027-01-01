@@ -25,16 +25,23 @@ export async function searchSeries(term: string): Promise<FoundSeries[]> {
 
 export type SeriesBook = { position: number; title: string; releasesOn: string | null }
 
-/** Its books in order: one per position, no merged duplicates, parts or compilations (as Hardcover's own guide does it). */
+// Hardcover often files a box set under book 1 without marking it a compilation, and it outranks the book itself
+export const BOX_SET = /\b(collection|omnibus|box(ed)? ?set|boxset|anthology|trilogy|\w+ (books|stories|novels|titles) in one|complete series)\b|\bx\s?\d+\b/i
+
+/** Its books in order: one per position, no merged duplicates, parts, compilations or box sets (as Hardcover's own guide does it). */
 export async function seriesBooks(id: number): Promise<{ name: string; author: string | null; books: SeriesBook[] } | undefined> {
   if (!env.HARDCOVER_TOKEN) return
   const { series: [found] } = await ask<{ series: any[] }>(`query ($id: Int!) { series(where: {id: {_eq: $id}}) { name author { name } book_series(
-    distinct_on: position, order_by: [{position: asc}, {book: {users_count: desc}}],
+    order_by: [{position: asc}, {book: {users_count: desc}}],
     where: {position: {_is_null: false}, compilation: {_eq: false}, book: {canonical_id: {_is_null: true}, is_partial_book: {_eq: false}}}
   ) { position book { title release_date } } } }`, { id })
-  return found && {
-    name: found.name, author: found.author?.name ?? null,
-    // 200: no real series is longer, and each book costs an OpenLibrary lookup
-    books: found.book_series.slice(0, 200).map((b: any) => ({ position: Number(b.position), title: b.book.title, releasesOn: b.book.release_date ?? null })),
+  if (!found) return
+  // the most read book at each position, once box sets are out: distinct_on in the query would pick before they are
+  const books = new Map<number, SeriesBook>()
+  for (const b of found.book_series) {
+    const position = Number(b.position)
+    if (!books.has(position) && !BOX_SET.test(b.book.title)) books.set(position, { position, title: b.book.title, releasesOn: b.book.release_date ?? null })
   }
+  // 200: no real series is longer, and each book costs an OpenLibrary lookup
+  return { name: found.name, author: found.author?.name ?? null, books: [...books.values()].slice(0, 200) }
 }

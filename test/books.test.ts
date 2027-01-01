@@ -10,6 +10,7 @@ import type { Account } from '../src/lib/accounts.ts'
 import { db } from '../src/lib/db.ts'
 import { listProblems } from '../src/lib/problems.ts'
 import { forgetCatalog } from '../src/lib/books/gutenberg.ts'
+import { BOX_SET, seriesBooks } from '../src/lib/books/hardcover.ts'
 import { bookSearches } from '../src/lib/requests/books.ts'
 import { bookStates, createRequest, findGroups, getRequest, releasesFor, removeRequest, requestLog, searchAgain, stuck, tryAnotherRelease } from '../src/lib/requests/index.ts'
 import { checkSoon, tick } from '../src/lib/requests/loop.ts'
@@ -158,7 +159,7 @@ process.env.HARDCOVER_URL = await serve(({ data, headers }) => {
   if (data.query.includes('search(')) return { data: { search: { ids: ['12'] } } }
   if (data.variables.ids) return { data: { series: [{ id: 12, name: 'Austen', books_count: 3, author: { name: 'Jane Austen' } }] } }
   return { data: { series: [{ name: 'Austen', author: { name: 'Jane Austen' }, book_series: [
-    { position: 1, book: { title: 'Emma', release_date: '1815-01-01' } }, { position: 1.5, book: { title: 'Persuasion', release_date: null } },
+    { position: 1, book: { title: 'The Austen Collection', release_date: null } }, { position: 1, book: { title: 'Emma', release_date: '1815-01-01' } }, { position: 1.5, book: { title: 'Persuasion', release_date: null } },
     { position: 2, book: { title: 'Lost Pages', release_date: null } }, { position: 3, book: { title: 'Sanditon', release_date: '2999-02-01' } }] }] } }
 })
 
@@ -298,12 +299,18 @@ test('audiobooks: everything by an author is for the Admin alone; ebooks for any
 
 test('a series comes from Hardcover, and more of its books can be added later', async () => {
   assert.deepEqual((await findGroups('austen')).series, [{ id: 12, name: 'Austen', author: 'Jane Austen', books: 3 }])
+  assert.deepEqual((await seriesBooks(12))!.books.map((b) => b.title), ['Emma', 'Persuasion', 'Lost Pages', 'Sanditon'], 'the box set is not book 1')
   const { id, books } = await createRequest(mum, { mediaType: 'ebook', scope: 'series', id: 12 })
   assert.equal(books!.total, 2, 'without the story in between and the book OpenLibrary lacks')
   await assert.rejects(createRequest(mum, { mediaType: 'ebook', scope: 'series', id: 12, books: [99] }), /not on the list/)
   await assert.rejects(createRequest(mum, { mediaType: 'ebook', scope: 'series', id: 12, books: [] }), /at least one/)
   const again = await createRequest(mum, { mediaType: 'ebook', scope: 'series', id: 12, books: [1, 2] })
   assert.deepEqual([again.id, again.books!.total], [id, 3])
+})
+
+test('box sets are told from books by their titles', () => {
+  for (const t of ['The Magic Faraway Tree Collection', 'Faraway Tree Stories: Three Books in One', 'Farawaytree X3 S', 'The Complete Series', 'Narnia Boxed Set']) assert.ok(BOX_SET.test(t), t)
+  for (const t of ['The Enchanted Wood', 'Adventure of the Goblin Dog', "The Magic Faraway Tree: Moonface's Story", 'The Collector', 'Emma']) assert.ok(!BOX_SET.test(t), t)
 })
 
 test('nothing found: the waits grow, then a Problem opens, and a find closes it', async () => {
