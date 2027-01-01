@@ -2,7 +2,8 @@
 
 # Arrmy
 
-*One website to request them all.*
+<i>One website to request them all, one website to find them,<br>
+One website to fetch them all, and in the server bind them.</i>
 
 **The family asks for something to watch, read or listen to, and it simply turns up.**
 
