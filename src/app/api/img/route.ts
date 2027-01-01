@@ -60,7 +60,7 @@ export async function GET(request: Request) {
       },
     })
   } catch (error) {
-    console.error(`[img] ${url?.hostname}: ${(error as Error).message} ${((error as Error).cause as Error | undefined)?.message ?? ''}`)
+    console.error(`[img] ${url?.hostname}: ${(error as Error).message} ${((error as Error).cause as NodeJS.ErrnoException | undefined)?.code ?? ''}`)
     return refused(502, 'The picture could not be fetched')
   } finally {
     going--

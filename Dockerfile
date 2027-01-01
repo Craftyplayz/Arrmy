@@ -22,4 +22,5 @@ COPY monitoring ./monitoring
 RUN chmod +x scripts/doctarr/bin/*
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+# Node gives the first address of a site 250 ms to connect, then tries the IPv6 one, which the container cannot reach: a slow connect failed outright
+CMD ["node", "--network-family-autoselection-attempt-timeout=2000", "server.js"]
