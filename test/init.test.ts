@@ -33,7 +33,20 @@ test('the other apps get their key and require a login', () => {
   assert.match(sabIni('k1'), /api_key = k1\n[\s\S]*complete_dir = \/data\/usenet\/complete/)
   assert.match(bazarrConfig('k1'), /type: form\n {2}apikey: "k1"/)
   assert.match(gluetunAuth('k1'), /apikey = "k1"/)
-  assert.match(tautulliConfig('me', 'pw'), /http_username = "me"\nhttp_password = "pw"/)
+})
+
+test('Tautulli: the login is a hash its own check_hash accepts, never the password itself', () => {
+  const conf = tautulliConfig('me', 'secret')
+  const [, stored] = conf.match(/^http_username = "me"\nhttp_password = "(.+)"\nhttp_hashed_password = 1$/m)!
+  // check_hash, as Tautulli does it: the salt stays text, the key length comes from the stored hash
+  const check = (password: string) => {
+    const [algorithm, fn, rounds, salt, key] = stored.split('$')
+    const expected = Buffer.from(key, 'base64')
+    return algorithm === 'PBKDF2' && pbkdf2Sync(password, salt, Number(rounds), expected.length, fn).equals(expected)
+  }
+  assert.match(stored, /^PBKDF2\$sha256\$600000\$[A-Za-z0-9+/]{22}==\$[A-Za-z0-9+/]{32}$/)
+  assert.ok(check('secret'))
+  assert.ok(!check('wrong'))
 })
 
 test('LazyLibrarian starts with a login, its key and the folders, and nothing that touches books already there', () => {

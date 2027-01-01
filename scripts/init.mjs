@@ -60,10 +60,16 @@ download_dir = /data/usenet/incomplete
 complete_dir = /data/usenet/complete
 `
 
-// Login required from the first start; Tautulli hashes the password itself. Its own wizard then asks for the Plex sign-in.
+// Tautulli's own format (lib/hashing_passwords.py): PBKDF2-HMAC-SHA256, 600000 rounds, 24-byte key; the salt is used as its base64 text, not decoded.
+export function tautulliPasswordHash(password, salt = randomBytes(16).toString('base64')) {
+  return `PBKDF2$sha256$600000$${salt}$${pbkdf2Sync(password, salt, 600000, 24, 'sha256').toString('base64')}`
+}
+
+// Login required from the first start, with the hash already made: Tautulli checks the login against it. Its own wizard then asks for the Plex sign-in.
 export const tautulliConfig = (username, password) => `[General]
 http_username = "${username}"
-http_password = "${password}"
+http_password = "${tautulliPasswordHash(password)}"
+http_hashed_password = 1
 
 [PMS]
 pms_ip = plex
