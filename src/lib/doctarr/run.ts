@@ -10,10 +10,10 @@ import { publicUrl } from '../publicUrl.ts'
 import { hasHistory, lastWatched } from '../requests/history.ts'
 import { getRequest, releasesFor } from '../requests/index.ts'
 import {
-  code, DAILY_REPLIES, decide, giveUpReport, investigationPrompt, isDisk, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size, updateDetail,
+  code, DAILY_REPLIES, daysLeft, decide, FULL_SOON, giveUpReport, investigationPrompt, isDisk, lessons, messages, MODELS, orderReleases, releaseLine, replyPrompt, SETTLE, SILENT_AFTER, size, updateDetail,
   type Container, type Disk, unwatchedFirst,
 } from './rules.ts'
-import { activeRun, endRun, markSolved, pendingAsks, requestRunsToday, runsForProblem, runsToday, runsUnchecked, savedReleases, saveReleases, setQueued, startRun, transaction, type DoctarrRun } from './store.ts'
+import { activeRun, diskSamples, endRun, markSolved, pendingAsks, requestRunsToday, runsForProblem, runsToday, runsUnchecked, savedReleases, saveReleases, setQueued, solvedRuns, startRun, transaction, type DoctarrRun } from './store.ts'
 
 // on globalThis: Next can load this module once for instrumentation and again for routes
 const shared = globalThis as { arrmyDoctarr?: { seen: number; report?: { at: number; containers: Container[] | null; backup: string | null; updating: boolean } } }
@@ -52,7 +52,7 @@ export function nextJob(): Job | null {
     setBack(lost.problemId)
   }
   const problems = listProblems()
-  const fresh = (p: Problem, runs: DoctarrRun[]) => investigationPrompt(p, p.requestId === null ? null : getRequest(p.requestId), runs, nonce())
+  const fresh = (p: Problem, runs: DoctarrRun[]) => investigationPrompt(p, p.requestId === null ? null : getRequest(p.requestId), runs, nonce(), lessons(solvedRuns(p.kind, p.id)))
 
   // the Admin is waiting for an answer: that goes first
   for (const problem of problems.filter((p) => p.status === 'needs-admin')) {
@@ -148,6 +148,15 @@ export async function disks(): Promise<Disk[]> {
   }
   const [data, config] = await Promise.all([read('data', '/data'), read('config', '/config')])
   return [data, config?.dev === data?.dev ? null : config].flatMap((d) => (d ? [{ name: d.name, free: d.free, total: d.total }] : []))
+}
+
+/** Each disk in words for the Admin page; soon: it is full within two weeks at the rate it fills. */
+export async function diskForecast(now = Date.now()): Promise<{ name: Disk['name']; says: string; soon: boolean }[]> {
+  return (await disks()).map((d) => {
+    const left = daysLeft(diskSamples(d.name), now)
+    const rate = left === undefined ? 'Too few days of readings to say when it is full.' : left === null ? 'It is not filling up.' : `Full in about ${left} ${left === 1 ? 'day' : 'days'} at the rate of the last two weeks.`
+    return { name: d.name, says: `The ${d.name === 'data' ? 'media' : 'settings'} disk has ${size(d.free)} free of ${size(d.total)}. ${rate}`, soon: typeof left === 'number' && left < FULL_SOON }
+  })
 }
 
 /** Tells the Admin, once, in one thread. Messages are queued with the new status, so a restart neither loses nor repeats them. */

@@ -213,6 +213,36 @@ function downloadReason(d: DownloadFacts, now: number): string | null {
   return `Stalled at ${percentText(d.progress)}, last moved ${agoText(now - (d.moved_at ?? d.grabbed_at))}, ${d.seeders} seeder${d.seeders === 1 ? '' : 's'}`
 }
 
+// --- What the Admin could remove
+
+export const COULD_GO_AVAILABLE_FOR = 90 * DAY
+export const COULD_GO_UNPLAYED_FOR = 180 * DAY
+
+/** Available for 90 days and not played for 180; one never played counts from the day it became Available. The largest first. Nothing is removed by this. */
+export const couldGo = <T extends { availableAt: number | null; lastWatched: number | null; bytes: number }>(titles: T[], now: number): T[] =>
+  titles.filter((t) => t.bytes > 0 && t.availableAt !== null && now - t.availableAt >= COULD_GO_AVAILABLE_FOR && now - (t.lastWatched ?? t.availableAt) >= COULD_GO_UNPLAYED_FOR)
+    .sort((a, b) => b.bytes - a.bytes)
+
+// --- Indexers
+
+export type IndexerResult = { indexer: string; grabbed: number; finished: number; poor: boolean }
+const POOR_FROM = 10
+const POOR_UNDER = 0.2
+/** The reasons that say something about the release itself. A swap the Admin asked for, a failed import and a removal by hand do not. */
+const RELEASE_DIED = /^(It never started|It stopped at|The app reports that it failed)/
+
+/** How many of each indexer's releases finished, the most used first. poor: 10 or more grabbed and under 1 in 5 finished. */
+export function indexerResults(downloads: { indexer: string | null; state: string; forced: number; reason: string | null }[]): IndexerResult[] {
+  const results = new Map<string, IndexerResult>()
+  for (const d of downloads) {
+    const finished = d.state === 'imported'
+    if (!d.indexer || !(finished || (d.state === 'dead' && !d.forced && RELEASE_DIED.test(d.reason ?? '')))) continue
+    const r = results.get(d.indexer) ?? { indexer: d.indexer, grabbed: 0, finished: 0, poor: false }
+    results.set(d.indexer, { ...r, grabbed: r.grabbed + 1, finished: r.finished + Number(finished) })
+  }
+  return [...results.values()].map((r) => ({ ...r, poor: r.grabbed >= POOR_FROM && r.finished / r.grabbed < POOR_UNDER })).sort((a, b) => b.grabbed - a.grabbed)
+}
+
 // --- Request Log
 
 export type LogStep = {

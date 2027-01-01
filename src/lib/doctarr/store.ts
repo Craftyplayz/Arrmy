@@ -28,7 +28,21 @@ export const doctarrRuns = (limit = 50): DoctarrRun[] => toRuns(db().prepare('SE
 /** Oldest first, with steps. */
 export const runsForProblem = (problemId: number): DoctarrRun[] => toRuns(db().prepare('SELECT * FROM doctarr_runs WHERE problem_id = ? ORDER BY id').all(problemId))
 
-export const runsToday = (kind: DoctarrRun['kind'], now = Date.now()) =>
+/** The newest investigations that solved another Problem of this kind, with steps. */
+export const solvedRuns = (kind: string, notProblem: number, limit = 3): DoctarrRun[] =>
+  toRuns(db().prepare(`SELECT r.* FROM doctarr_runs r JOIN problems p ON p.id = r.problem_id
+    WHERE p.kind = ? AND r.problem_id <> ? AND r.kind = 'investigation' AND r.solved = 1 ORDER BY r.id DESC LIMIT ?`).all(kind, notProblem, limit))
+
+const SAMPLES_KEPT = 60
+/** Keeps the day's first reading of each disk, and 60 days of them. */
+export function addDiskSamples(disks: { name: string; free: number }[], now = Date.now()) {
+  const add = db().prepare('INSERT OR IGNORE INTO disk_samples (day, name, free) VALUES (?, ?, ?)')
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10)
+  for (const d of disks) if (add.run(day(now), d.name, d.free).changes) db().prepare('DELETE FROM disk_samples WHERE day < ?').run(day(now - SAMPLES_KEPT * DAY))
+}
+export const diskSamples = (name: string) => db().prepare('SELECT day, free FROM disk_samples WHERE name = ? ORDER BY day').all(name) as { day: string; free: number }[]
+
+export const runsToday =(kind: DoctarrRun['kind'], now = Date.now()) =>
   db().prepare('SELECT count(*) AS n FROM doctarr_runs WHERE kind = ? AND started_at > ?').get(kind, now - DAY)!.n as number
 
 export const requestRunsToday = (now = Date.now()) =>

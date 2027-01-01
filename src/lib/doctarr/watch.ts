@@ -5,6 +5,7 @@ import { listProblems, openProblem, resolveProblem } from '../problems.ts'
 import { appsStatus } from '../wiring/status.ts'
 import { backupObservation, debounce, diskObservation, indexersObservation, sameProblem, serviceObservations, vpnObservation, type IndexerStatus, type Observation } from './rules.ts'
 import { disks, doctarr } from './run.ts'
+import { addDiskSamples } from './store.ts'
 
 const REPORT_MAX_AGE = 3 * 60_000
 const counts = new Map<string, number>()
@@ -31,6 +32,7 @@ export async function look() {
     arr('prowlarr', 5000).get<IndexerStatus[]>('/indexerstatus').catch(() => null),
     disks(),
   ])
+  addDiskSamples(disk, now)
   const open = listProblems()
   const vpn = vpnObservation(connection)
   const services = serviceObservations(apps, report?.containers ?? null)

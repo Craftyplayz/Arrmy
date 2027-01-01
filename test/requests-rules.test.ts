@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, backoffRanOut, commonestReasons, deadReason, type DownloadFacts, importStep, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
+  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, importStep, indexerResults, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
   SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
 } from '../src/lib/requests/rules.ts'
 
@@ -132,4 +132,26 @@ test('a Requester sees steps and times, and nothing else', () => {
   const step = { id: 1, kind: 'grab', label: 'Release picked', startedAt: 'a', endedAt: 'b', durationMs: 1, detail: { release: 'Secret.Name.1080p' }, extra: 'Secret' }
   assert.deepEqual(stepsFor([step], 'requester'), [{ id: 1, kind: 'grab', label: 'Release picked', startedAt: 'a', endedAt: 'b', durationMs: 1 }])
   assert.equal(stepsFor([step], 'admin')[0].detail?.release, 'Secret.Name.1080p')
+})
+
+test('could go: not played for 180 days, counted from Available when never played, largest first', () => {
+  const DAY = 86_400_000, now = 1000 * DAY
+  const t = (name: string, availableDays: number | null, playedDays: number | null, bytes = 1) =>
+    ({ name, availableAt: availableDays === null ? null : now - availableDays * DAY, lastWatched: playedDays === null ? null : now - playedDays * DAY, bytes })
+  const names = couldGo([
+    t('never played, old', 180, null, 5), t('never played, new', 179, null), t('played lately', 400, 179), t('played long ago', 400, 180, 9),
+    t('not Available', null, null), t('no files', 400, null, 0),
+  ], now).map((x) => x.name)
+  assert.deepEqual(names, ['played long ago', 'never played, old'])
+})
+
+test('indexer results count what says something about the release, and flag 10 grabs with under 1 in 5 finished', () => {
+  const d = (indexer: string | null, state: string, reason: string | null = null, forced = 0) => ({ indexer, state, reason, forced })
+  const results = indexerResults([
+    ...Array.from({ length: 9 }, () => d('Bad', 'dead', 'It never started: no file list after 5 minutes')), d('Bad', 'imported'),
+    d('Good', 'imported'), d('Good', 'dead', 'It stopped at 40%: no progress for 15 minutes'), d('Good', 'dead', 'The app reports that it failed'),
+    d('Good', 'dead', 'The Admin asked for another release', 1), d('Good', 'dead', 'It could not be imported: no video'), d('Good', 'dead', 'It was removed outside Arrmy'),
+    d('Good', 'active'), d(null, 'imported'),
+  ])
+  assert.deepEqual(results, [{ indexer: 'Bad', grabbed: 10, finished: 1, poor: true }, { indexer: 'Good', grabbed: 3, finished: 1, poor: false }])
 })

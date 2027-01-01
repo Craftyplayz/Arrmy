@@ -92,6 +92,50 @@ Every other kind gets its own folder. Ebooks, comics and manga the Admin request
 
 Open: Audiobookshelf has a "Books" library that reads `media/books` (74 ebooks). Arrmy never asks it to scan, and never removes it; whether it stays is the Admin's decision.
 
+## Stages 9 to 12: planned (2027-01-01)
+
+Twelve pieces, none started. Each names what it reuses, what is new, and what has to be seen on the server. Hours are a rough guess for the build, without the live check.
+
+### Stage 9: what the Admin sees
+
+| Piece | Reuses | New | Hours |
+|---|---|---|---|
+| Disk forecast | `disks()` in `src/lib/doctarr/run.ts`, read every minute by the stack check | Table `disk_samples (day, name, free)`, one row a day. Pure `daysLeft(samples)` in `src/lib/doctarr/rules.ts`: a straight line through the last 14 days. "Full in about N days" on the Admin page; under 14 days it is a notice in "Needs you", not a Problem, so it costs no Doctarr run. | 3 |
+| Cleanup suggestions | `plays`, `lastWatched`, `unwatchedFirst`, `removeRequest` | Pure `couldGo(requests, plays, now)` in `src/lib/requests/rules.ts`: Movie and TV Requests Available for 90 days and not played for 180, largest first. A "Could go" list on the Admin page; each row's button is the existing Remove. Nothing is removed by itself. | 4 |
+| Indexer results | `downloads.indexer`, `state`, `forced`, `reason` | Pure `indexerResults(rows)`: grabbed, finished and dead per indexer, without forced swaps and copies that lost to a better one. A table on the Admin page; a notice for an indexer with 10 grabs and under 1 in 5 finished. Then, between two releases the quality rules score the same, the one from the indexer that finishes more often. | 4 |
+| What worked before | `doctarr_runs.solved`, `doctarr_steps`, `investigationPrompt` | Pure `lessons(kind, runs, steps)`: the `fix` commands of the last 3 solved runs for the same kind of Problem, added to the prompt. Commands only, never an answer or a result, so nothing a release name said can reach the prompt. Measured by how many runs need the second model. | 3 |
+
+State (2027-01-01): all four built. Unit: the forecast's line, what could go, the indexers' counts, what worked before and that no result reaches the prompt, the daily reading. Not yet live. Left out: the choice between two equal releases by indexer. Arrmy does not read the score the quality rules give a release, and the counts are near empty since the reset, so it waits until the table shows a difference worth acting on.
+
+Limits known beforehand: Remove deletes a Request's downloads, so an indexer's count forgets them (`shortcut:` in the code, a table of its own if the numbers prove useful). Tautulli was emptied on 2026-12-31, so "Could go" says little before July 2027.
+
+### Stage 10: requesting
+
+| Piece | Reuses | New | Hours |
+|---|---|---|---|
+| Movie collections | `details()` in `src/lib/tmdb.ts` already fetches `/movie/{id}`; `createRequest` | Read `belongs_to_collection`; `collection(id)` for its films. On the title page and the Request page: "Part of …", its films with their status, and "Request all N", one `createRequest` per film not yet requested. | 3 |
+| Follow after finishing | `requests.follow`, `followShows()`, `plays` | Pure `finishedNewest(plays, seasons)`: someone finished the last episode of the newest requested season. `syncHistory` then sets `follow = 1`. The Admin gets a switch to stop following on the Request page; nothing turns it off today. | 3 |
+| Upcoming | Sonarr and Radarr `/calendar`, which lists monitored titles only, and only requested titles are monitored | Page `/upcoming` in the nav: the next 30 days, by day. Then `/api/calendar/<token>.ics`, one token per account shown on the Account page, since a calendar app sends no cookie. | 6 |
+
+### Stage 11: the Request page, for the family
+
+| Piece | Reuses | New | Hours |
+|---|---|---|---|
+| Open in Plex, Audiobookshelf, Kavita | `plexHas` finds the item and drops its key; `audiobooks()` and `kavitaHas` drop the ids; `publicUrl` | Keep the key or id when a Request becomes Available (`requests.shown_as`, `request_books.shown_as`); Plex's machine id read once from `/identity`. A button on an Available Request. Plex opens through `app.plex.tv`, the two others through `publicUrl`; no id, no button. `safeRequest` has to copy the new field. | 6 |
+| Subtitles in another language | `bazarr.get` and `bazarr.post`; the wiring's English profile | On a Movie or TV Request: the subtitles it has, and "Ask for subtitles in …". Arrmy switches the language on in Bazarr, gives the title a profile with English and that language, and starts a search. Bazarr's calls are checked against its documentation first. | 8 |
+| Report | `openProblem` with `request_id`; the Doctarr's `grab`, `search` and release list | On an Available Request, a Requester picks one of: the wrong film or episode, no sound or the wrong language, it stops or will not play. Fixed choices and an episode number, no free text, so a Requester's words never reach the Doctarr's prompt. Kind `reported:<choice>`. `scripts/doctarr/prompt.md` says what each choice calls for. A "Mark as resolved" button for the Admin on a Problem (`setProblemStatus` has the case, nothing calls it). | 10 |
+
+The Report changes the glossary: a new term **Report**, and the Requester's entry, which says a Requester sees no errors and changes nothing. A security review covers the Report and the calendar token.
+
+### Stage 12: Audiobookshelf
+
+| Piece | Reuses | New | Hours |
+|---|---|---|---|
+| Covers and chapters | `audiobooks()`, which must keep the item id | For an audiobook that came through a Request and has no cover or no chapters: Audiobookshelf's own match and chapter lookup, for those two fields alone. Never the title, author or narrator, which Arrmy sets for an Edition. First a list of what it would change on the Admin page, then one button a book. | 8 |
+| The year | `plays`; `shared_accounts.app_user_id`, else the username | The Admin links an account to its name in Plex on the Accounts panel (`plays.who` is free text today). Audiobookshelf's listening statistics per user, read only. Page `/account/year`: hours watched, films, shows, hours listened, books finished. Each account sees its own. | 12 |
+
+Covers and chapters is a new write to Audiobookshelf, which the code treats as protected: it waits for the Admin's yes, and is tried on a restored backup before the real library.
+
 ## Out of scope
 
 Tdarr, Kometa, autobrr, colour themes, Discord slash commands, Requesters editing or removing Requests, request limits and approvals, and any notification to Requesters.

@@ -21,6 +21,7 @@ import { type ComicInfo, isComicId } from './comicrules.ts'
 import { comicOf, findComics, removeVolume, searchComic } from './comics.ts'
 import { narratorKey } from './editionrules.ts'
 import { seriesOf } from './editions.ts'
+import { hasHistory } from './history.ts'
 import { checkSoon, grab, ready, remove, searchFor } from './loop.ts'
 import { findManga, mangaOf, removeSeries, searchManga } from './manga.ts'
 import { isMangaId, type MangaInfo } from './mangarules.ts'
@@ -28,7 +29,7 @@ import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, rea
 import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
-  type BookMedia, CATEGORY, isBook, type LogStep, type MediaType, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
+  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, type LogStep, type MediaType, percentOf, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
 import {
   addSeasons, type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
@@ -543,6 +544,32 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
     }),
   }
 }
+
+// --- What could go, and how the indexers did
+
+export type CouldGo = { id: number; mediaType: 'movie' | 'tv'; title: string; year: number | null; bytes: number; availableAt: number; lastWatched: number | null }
+
+/** Movies and shows nobody has played for long, largest first. bytes: of the whole show, also where Remove would leave seasons nobody requested. Empty while no play was ever recorded: "never watched" would be a guess. */
+export async function couldGoList(now = Date.now()): Promise<CouldGo[]> {
+  if (!hasHistory()) return []
+  const rows = db().prepare(`SELECT id, title, year, media_type AS mediaType, app_id, available_at AS availableAt,
+      (SELECT max(watched_at) FROM plays p WHERE p.media_type = r.media_type AND p.external_id = r.external_id) AS lastWatched
+    FROM requests r WHERE media_type IN ('movie', 'tv') AND available_at IS NOT NULL AND app_id IS NOT NULL AND NOT removing`).all() as (Omit<CouldGo, 'bytes'> & { app_id: number })[]
+  if (!rows.length) return []
+  const [movies, shows] = await Promise.all([
+    arr('radarr', 5_000).get<{ id: number; sizeOnDisk?: number }[]>('/movie'),
+    arr('sonarr', 5_000).get<{ id: number; statistics?: { sizeOnDisk?: number } }[]>('/series'),
+  ])
+  const sizes = { movie: new Map(movies.map((m) => [m.id, m.sizeOnDisk ?? 0])), tv: new Map(shows.map((s) => [s.id, s.statistics?.sizeOnDisk ?? 0])) }
+  return couldGo(rows.map(({ app_id, ...r }) => ({ ...r, bytes: sizes[r.mediaType].get(app_id) ?? 0 })), now)
+}
+
+/**
+ * How each indexer's releases ended.
+ * shortcut: Remove deletes a Request's downloads, so they are forgotten here; a table of its own once these numbers decide anything.
+ */
+export const indexersSeen = (): IndexerResult[] =>
+  indexerResults(db().prepare("SELECT indexer, state, forced, reason FROM downloads WHERE indexer IS NOT NULL AND manual IS NULL AND state IN ('imported', 'dead')").all() as Parameters<typeof indexerResults>[0])
 
 // --- The Admin's
 

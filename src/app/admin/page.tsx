@@ -1,14 +1,14 @@
 import Link from 'next/link'
 import { auditLog } from '../../lib/audit.ts'
 import { requireAdmin } from '../../lib/auth/session.ts'
-import { doctarrBudget, doctarrRuns } from '../../lib/doctarr/index.ts'
+import { diskForecast, doctarrBudget, doctarrRuns } from '../../lib/doctarr/index.ts'
 import { shown } from '../../lib/img.ts'
 import { listProblems } from '../../lib/problems.ts'
 import { publicUrl } from '../../lib/publicUrl.ts'
-import { stuck } from '../../lib/requests/index.ts'
+import { couldGoList, indexersSeen, stuck } from '../../lib/requests/index.ts'
 import { appsStatus, wiringStatus } from '../../lib/wiring/status.ts'
-import { Manage } from '../requests/Manage.tsx'
-import { when } from '../requests/view.ts'
+import { Manage, Remove } from '../requests/Manage.tsx'
+import { size, when } from '../requests/view.ts'
 import { AccountsPanel } from './accounts/AccountsPanel.tsx'
 import { Cases, Resolved, Runs } from './Problems.tsx'
 import { SettingsLog } from './SettingsLog.tsx'
@@ -38,7 +38,9 @@ const AUDIT_SHOWN = 100
 
 export default async function Admin() {
   await requireAdmin()
-  const [{ notices, requests }, apps] = await Promise.all([stuck(), appsStatus()])
+  // the list needs Radarr and Sonarr: with one down there is no list, and the notices say which
+  const [{ notices, requests }, apps, disks, couldGo] = await Promise.all([stuck(), appsStatus(), diskForecast(), couldGoList().catch(() => [])])
+  const indexers = indexersSeen()
   const problems = listProblems(true)
   const open = problems.filter((p) => p.status !== 'resolved'), resolved = problems.filter((p) => p.status === 'resolved').slice(0, 20)
   const wiring = wiringStatus(), budget = doctarrBudget(), runs = doctarrRuns()
@@ -53,7 +55,7 @@ export default async function Admin() {
           <div className="main-col">
             <section className="needs" aria-labelledby="needs">
               <h2 id="needs">Needs you {needs > 0 && <span className="count">{needs}</span>}</h2>
-              {notices.map((notice) => <p key={notice} className="alert" role="alert">{notice}</p>)}
+              {[...notices, ...disks.filter((d) => d.soon).map((d) => d.says), ...indexers.filter((i) => i.poor).map((i) => `Few releases from ${i.indexer} finish: ${i.finished} of ${i.grabbed}. Consider switching it off in Prowlarr.`)].map((notice) => <p key={notice} className="alert" role="alert">{notice}</p>)}
               <Cases problems={needsAdmin} />
               {requests.map(({ request, reason }) => (
                 <article key={request.id} className="case">
@@ -73,6 +75,23 @@ export default async function Admin() {
               <section aria-labelledby="watched">
                 <h2 id="watched">Being looked at</h2>
                 <Cases problems={watched} />
+              </section>
+            )}
+
+            {couldGo.length > 0 && (
+              <section aria-labelledby="could-go">
+                <h2 id="could-go">Could go</h2>
+                <details>
+                  <summary>{couldGo.length} {couldGo.length === 1 ? 'title' : 'titles'} not played for 6 months, using {size(couldGo.reduce((sum, t) => sum + t.bytes, 0))}</summary>
+                  <ul className="lines">
+                    {couldGo.map((t) => (
+                      <li key={t.id}>
+                        <b><Link href={`/requests/${t.id}`}>{t.title}{t.year ? ` (${t.year})` : ''}</Link></b> {size(t.bytes)}, {t.lastWatched ? <>last played <time dateTime={new Date(t.lastWatched).toISOString()}>{when(new Date(t.lastWatched).toISOString())}</time></> : 'never played'}
+                        <Remove id={t.id} title={t.title} mediaType={t.mediaType} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               </section>
             )}
 
@@ -116,6 +135,17 @@ export default async function Admin() {
               {publicUrl('grafana') && (
                 <p className="in"><a href={publicUrl('grafana')!}>Open Grafana</a> for graphs and every container's logs. <a href={publicUrl('tautulli')!}>Open Tautulli</a> for who watched what in Plex.</p>
               )}
+              {indexers.length > 0 && (
+                <details>
+                  <summary>Indexers: {indexers.length} used</summary>
+                  <table>
+                    <thead><tr><th scope="col">Indexer</th><th scope="col">Grabbed</th><th scope="col">Finished</th></tr></thead>
+                    <tbody>
+                      {indexers.map((i) => <tr key={i.indexer} className={i.poor ? 'bad' : undefined}><td>{i.indexer}</td><td>{i.grabbed}</td><td>{i.finished}</td></tr>)}
+                    </tbody>
+                  </table>
+                </details>
+              )}
               {wiring.length ? (
                 <details open={wiringFailed > 0}>
                   <summary>The Wiring: {wiringFailed ? `${wiringFailed} of ${wiring.length} steps failed` : `${wiring.length} steps done`}</summary>
@@ -129,6 +159,13 @@ export default async function Admin() {
                 </details>
               ) : <p className="muted">The Wiring has not run yet.</p>}
             </section>
+
+            {disks.length > 0 && (
+              <section aria-labelledby="disks">
+                <h2 id="disks">Disk space</h2>
+                {disks.map((d) => <p key={d.name} className="in">{d.says}</p>)}
+              </section>
+            )}
 
             <details className="people-fold"><summary>Accounts</summary><AccountsPanel /></details>
           </div>
