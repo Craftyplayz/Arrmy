@@ -53,7 +53,7 @@ export default async function Admin() {
   return (
     <main id="content" tabIndex={-1} className="compact">
       <div className="page">
-        <h1>Admin</h1>
+        <div className="dhead"><h1>Admin</h1><Link href="/admin/dashboard">Dashboard</Link></div>
         {/* the four figures the Admin looks for first; each leads to its part of the page */}
         <div className="stats">
           <a className="stat" href="#needs">

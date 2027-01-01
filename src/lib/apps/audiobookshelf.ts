@@ -44,6 +44,45 @@ export const listeningDays = async (userId: string, timeout?: number) =>
 export const mediaProgress = async (userId: string, timeout?: number) =>
   (await call<{ mediaProgress?: Progress[] }>(`/users/${encodeURIComponent(userId)}`, 'GET', timeout)).mediaProgress ?? []
 
+/** One stretch of listening. deviceInfo also holds an IP address, which is never read. */
+export type Listening = {
+  id: string; userId: string; libraryItemId: string; mediaType: 'book' | 'podcast'; displayTitle?: string; displayAuthor?: string
+  mediaMetadata?: { title?: string; author?: string; authors?: { name: string }[]; narrators?: string[]; genres?: string[] }
+  duration?: number; currentTime?: number; timeListening?: number; startedAt: number; updatedAt?: number
+  deviceInfo?: { clientName?: string; deviceName?: string; osName?: string; browserName?: string }
+}
+
+/** Who has something open now, with the user's name. Admin key. */
+export async function listeningNow(timeout = 5000): Promise<(Listening & { username: string })[]> {
+  const { usersOnline = [], openSessions = [] } = await call<{ usersOnline?: { id: string; username: string }[]; openSessions?: Listening[] }>('/users/online', 'GET', timeout)
+  return openSessions.map((s) => ({ ...s, username: usersOnline.find((u) => u.id === s.userId)?.username ?? 'Someone' }))
+}
+
+/** Every stretch of listening that started at or after this moment, newest first. Admin key. */
+export async function listeningSince(since: number): Promise<Listening[]> {
+  const all: Listening[] = []
+  for (let page = 0; ; page++) {
+    const { sessions = [], numPages = 0 } = await call<{ sessions?: Listening[]; numPages?: number }>(`/sessions?itemsPerPage=500&page=${page}&sort=startedAt&desc=1`)
+    all.push(...sessions.filter((s) => s.startedAt >= since))
+    if (page + 1 >= numPages || !sessions.length || sessions.at(-1)!.startedAt < since) return all
+  }
+}
+
+export type AbsUser = { id: string; username: string; lastSeen?: number | null }
+export const listeners = async (timeout = 5000) => (await call<{ users?: AbsUser[] }>('/users', 'GET', timeout)).users ?? []
+
+/** Each library's name, kind and size. */
+export async function shelves(timeout = 5000) {
+  const { libraries } = await call<{ libraries: { id: string; name: string; mediaType: 'book' | 'podcast' }[] }>('/libraries', 'GET', timeout)
+  return Promise.all(libraries.map(async (l) => ({ ...l, ...(await call<{ totalItems?: number; totalDuration?: number; largestItems?: { title: string; size: number }[] }>(`/libraries/${l.id}/stats`, 'GET', timeout)) })))
+}
+
+/** A cover as Audiobookshelf serves it, for the Dashboard's picture route. */
+export const absCover = (itemId: string) => {
+  if (!env.ABS_API_KEY) throw new Error('ABS_API_KEY is not set')
+  return http('audiobookshelf', `${env.ABS_URL}/api/items/${encodeURIComponent(itemId)}/cover?width=240`, { headers: { Authorization: `Bearer ${env.ABS_API_KEY}` } }, 10_000)
+}
+
 export const scanAudiobooks = async () => { await call(`/libraries/${await audiobookLibrary()}/scan`, 'POST') }
 
 export const audiobookItem = (id: string) =>

@@ -69,6 +69,10 @@ export const env = {
   get TAUTULLI_URL() { return or('TAUTULLI_URL', 'http://tautulli:8181') },
   /** Without it no watch history is read. */
   get TAUTULLI_API_KEY() { return opt('TAUTULLI_API_KEY') },
+  /** Keeps the download speeds of the last hours. Without an answer the Dashboard shows no speed graph. */
+  get PROMETHEUS_URL() { return or('PROMETHEUS_URL', 'http://prometheus:9090') },
+  /** The Reading Nook's public, read-only port: what a Kindle has read. Without it the Dashboard has no Kindle. */
+  get READING_NOOK_URL() { return opt('READING_NOOK_URL')?.replace(/\/+$/, '') },
   get ABS_URL() { return or('ABS_URL', 'http://audiobookshelf:80') },
   /** An admin's API key. Without it Arrmy cannot tell which audiobooks exist, so none is downloaded. */
   get ABS_API_KEY() { return opt('ABS_API_KEY') },

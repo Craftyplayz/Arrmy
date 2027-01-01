@@ -7,6 +7,8 @@ type User = { apiKey?: string | null; authKeys?: { name: string | null; key: str
 export type Library = { id: number; name: string; type: number; folders: string[] }
 
 let key: string | undefined
+let signing: Promise<void> | undefined // one sign-in for calls made together: Kavita answers 500 to several at once
+const signedIn = (timeout?: number) => (signing ??= signIn('login', timeout).finally(() => { signing = undefined }))
 
 // not the shared wrapper: Kavita lists what is wrong with a new password as descriptions, which it would drop
 async function send<T>(method: string, path: string, json?: unknown, headers: Record<string, string> = {}, timeout = 30_000): Promise<T> {
@@ -43,7 +45,7 @@ async function signIn(how: 'login' | 'register', timeout?: number): Promise<void
 
 async function call<T>(method: string, path: string, json?: unknown, timeout?: number): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    if (!key) await signIn('login', timeout)
+    if (!key) await signedIn(timeout)
     try {
       return await send<T>(method, path, json, { 'x-api-key': key! }, timeout)
     } catch (error) {
@@ -62,6 +64,26 @@ export const kavita = {
   libraries: () => call<Library[]>('GET', '/api/Library/libraries'),
   createLibrary: (library: Record<string, unknown>) => call('POST', '/api/Library/create', library),
   scan: (libraryId: number, force = false) => call('POST', `/api/Library/scan?libraryId=${libraryId}&force=${force}`),
+}
+
+/** Someone reading now. clientInfo also holds an IP address, which is never read. */
+export type Reading = {
+  username: string; startTimeUtc: string
+  activityData: { startTimeUtc?: string; endTimeUtc?: string | null; seriesId: number; seriesName: string; chapterTitle?: string; libraryName?: string; startPage?: number; endPage?: number; totalPages?: number; clientInfo?: { browser?: string; deviceType?: string } }[]
+}
+
+/** What the Dashboard reads. Kavita 0.9's routes. */
+export const kavitaStats = {
+  reading: (timeout = 5000) => call<Reading[]>('GET', '/api/Activity/current', undefined, timeout),
+  totals: (timeout = 5000) => call<{ seriesCount: number; totalFiles: number; totalSize: number }>('GET', '/api/Stats/server/stats', undefined, timeout),
+  files: (timeout = 5000) => call<{ fileBreakdown?: { extension: string; totalFiles: number }[] }>('GET', '/api/Stats/server/file-breakdown', undefined, timeout),
+  /** A series' cover. The key goes in the address because Kavita reads it nowhere else for pictures; the address is never shown or logged. */
+  cover: async (seriesId: number) => {
+    if (!key) await signedIn(10_000)
+    const response = await fetch(`${env.KAVITA_URL}/api/image/series-cover?seriesId=${seriesId}&apiKey=${encodeURIComponent(key!)}`, { signal: AbortSignal.timeout(10_000) })
+    if (!response.ok) throw new HttpError(`kavita GET /api/image/series-cover: ${response.status}`, response.status)
+    return response
+  },
 }
 
 type Member = { id: number; username: string; email: string | null; isPending: boolean }

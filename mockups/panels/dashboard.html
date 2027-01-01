@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dashboard - Arrmy</title>
+<link rel="stylesheet" href="../../src/app/globals.css">
+<link rel="stylesheet" href="panels.css">
+<style>
+/* Only what the Dashboard adds. Sample figures throughout: the real server was idle when this was drawn. */
+.dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-bottom: 18px; }
+.dhead h1 { margin: 0; }
+.dhead a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--soft); }
+.dhead time { margin-left: auto; color: var(--muted); }
+.sub { margin: 14px 0 8px; font-size: 13px; font-weight: 650; color: var(--muted); }
+
+/* Who is doing what */
+/* A dashboard uses the whole screen: the Admin page's 1500px limit would leave a wide one half empty. */
+.compact .page { max-width: none; }
+.playing { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 10px; }
+@media (min-width: 1700px) { .dash { grid-template-columns: minmax(0, 1fr) 440px; } }
+.play { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; padding: 14px; border-radius: var(--r); background: #151518; }
+.play img { width: 56px; border-radius: 6px; object-fit: cover; }
+.play img.poster { aspect-ratio: 2 / 3; }
+.play img.cover { aspect-ratio: 1; }
+.play .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); }
+.play .meta b { color: var(--text); font-size: 15px; }
+.play h3 { margin: 4px 0 0; font-size: 16px; font-weight: 700; line-height: 1.35; }
+.play p { color: var(--soft); }
+.play progress { margin: 8px 0 4px; }
+.play .ends { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.flag.quiet { color: var(--muted); }
+.idle { margin-top: 10px; color: var(--muted); }
+
+/* A choice of period */
+.range { display: flex; flex-wrap: wrap; gap: 6px; }
+.range button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--raise-2); font-size: 13px; font-weight: 600; }
+.range button[aria-pressed=true] { background: var(--text); color: #0a0a0b; }
+
+/* Ranked lists */
+.tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 10px; }
+.rank { counter-reset: n; }
+.rank li { counter-increment: n; display: grid; grid-template-columns: 18px 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 58px; }
+.rank li + li { border-top: 1px solid var(--line); }
+.rank li::before { content: counter(n); color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rank img { width: 36px; border-radius: 4px; object-fit: cover; }
+.rank .poster { aspect-ratio: 2 / 3; }
+.rank .cover { aspect-ratio: 1; }
+.rank b { display: block; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank small { color: var(--muted); font-size: 13px; }
+.rank .n { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rank .n small { display: block; font-weight: 400; }
+.rank.plain li { grid-template-columns: 18px minmax(0, 1fr) auto; min-height: 40px; }
+
+/* Bars: white, as everywhere in Admin areas */
+.bars { display: flex; align-items: flex-end; gap: 3px; height: 96px; }
+.bars i { flex: 1; min-width: 0; height: calc(var(--v) * 1%); min-height: 2px; border-radius: 2px 2px 0 0; background: var(--text); }
+.bars i.b { background: #8a8a93; }
+.bars i.c { background: #4c4c54; }
+.bars.stack > span { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column-reverse; gap: 1px; }
+.bars.stack i { flex: none; border-radius: 0; }
+.axis { display: flex; justify-content: space-between; margin-top: 5px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; color: var(--soft); }
+.key span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--text); }
+.key .b::before { background: #8a8a93; }
+.key .c::before { background: #4c4c54; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 10px; }
+.share li { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 32px; }
+.share progress { height: 8px; border-radius: 4px; }
+.share .n { font-variant-numeric: tabular-nums; color: var(--soft); }
+
+/* Downloads */
+.speed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 6px; }
+.speed b { display: block; font-size: 30px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.speed b i { font-style: normal; font-size: 15px; font-weight: 650; letter-spacing: 0; color: var(--muted); }
+.speed span { color: var(--soft); }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.facts dt { color: var(--muted); font-size: 13px; }
+.facts dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.dl li { padding: 9px 0; }
+.dl li + li { border-top: 1px solid var(--line); }
+.dl b { display: block; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl progress { margin: 6px 0 4px; }
+.dl .ends { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.added { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.added img { width: 100%; border-radius: 6px; object-fit: cover; }
+.added .poster { aspect-ratio: 2 / 3; }
+.added .cover { aspect-ratio: 1; }
+</style>
+</head>
+<body data-page="admin" data-variant="dashboard">
+<main id="content" tabindex="-1" class="compact">
+<div class="page">
+<div class="dhead"><h1>Dashboard</h1><a href="admin-b.html">Back to Admin</a><time datetime="2027-01-01T21:50">Updated 1 Jan 2027, 21:50. Refreshes every 10 seconds.</time></div>
+
+<div class="stats">
+<a class="stat" href="#now"><b>5</b>Active now<small>2 watching, 2 listening, 1 reading</small></a>
+<a class="stat" href="#downloads"><b>2.1 <i>MB/s</i></b>Download speed<progress max="2.15" value="2.1" aria-label="Download speed against the limit"></progress></a>
+<a class="stat" href="#popular"><b>11.1 <i>hours</i></b>Played today<small>6.2 watched, 3.2 listened, 1.7 read, by 6 people</small></a>
+<a class="stat" href="#disks"><b>26 <i>%</i></b>Media disk used<progress max="100" value="26" aria-label="Media disk used"></progress></a>
+</div>
+
+<div class="dash">
+<div>
+
+<section id="now" aria-labelledby="now-h"><div class="sec-h"><h2 id="now-h">Now <span class="count">5</span></h2></div>
+<div class="playing">
+<article class="play"><img class="poster" src="../img/severance.jpg" alt=""><div>
+<p class="meta"><b>Sam</b>Plex on Apple TV, Living Room<span class="flag quiet">Direct play</span></p>
+<h3>Severance, season 2, episode 4: Woe's Hollow</h3>
+<progress max="50" value="31" aria-label="Sam's place in the episode"></progress>
+<p class="ends"><span>31 min of 50 min</span><span>1080p, 8.2 Mbps, at home</span></p></div></article>
+
+<article class="play"><img class="poster" src="../img/dune-part-two-2024.jpg" alt=""><div>
+<p class="meta"><b>Priya</b>Plex on Chrome<span class="flag stuck">Transcode</span><span class="flag quiet">Paused</span></p>
+<h3>Dune: Part Two (2024)</h3>
+<progress max="166" value="72" aria-label="Priya's place in the film"></progress>
+<p class="ends"><span>1 h 12 min of 2 h 46 min</span><span>4K to 1080p, 4.1 Mbps, away from home</span></p></div></article>
+
+<article class="play"><img class="cover" src="../img/audiobook-project-hail-mary.jpg" alt=""><div>
+<p class="meta"><b>Crafty</b>Audiobookshelf on Android<span class="flag quiet">Audiobook</span></p>
+<h3>Project Hail Mary</h3><p>Andy Weir, read by Ray Porter</p>
+<progress max="976" value="402" aria-label="Crafty's place in the book"></progress>
+<p class="ends"><span>6 h 42 min of 16 h 16 min</span><span>Listening for 38 min</span></p></div></article>
+
+<article class="play"><img class="cover" src="../img/podcast-the-rest-is-history.jpg" alt=""><div>
+<p class="meta"><b>Basia</b>Audiobookshelf on iPhone<span class="flag quiet">Podcast</span></p>
+<h3>The Rest Is History: 512. The Fall of the Aztecs</h3>
+<progress max="58" value="12" aria-label="Basia's place in the episode"></progress>
+<p class="ends"><span>12 min of 58 min</span><span>Listening for 12 min</span></p></div></article>
+
+<article class="play"><img class="poster" src="../img/manga-one-piece-vol-1.jpg" alt=""><div>
+<p class="meta"><b>Sarah</b>Kavita on Safari, iPad<span class="flag quiet">Manga</span></p>
+<h3>One Piece, volume 1, chapter 4</h3>
+<progress max="212" value="88" aria-label="Sarah's place in the volume"></progress>
+<p class="ends"><span>Page 88 of 212</span><span>Reading for 21 min</span></p></div></article>
+</div>
+<h3 class="sub" style="margin-top:22px">Last heard from the Kindle</h3>
+<div class="playing">
+<article class="play"><img class="poster" src="../img/ebook-dune.jpg" alt=""><div>
+<p class="meta"><b>Crafty</b>Kindle with KOReader<span class="flag quiet">Synced 40 min ago</span></p>
+<h3>Dune</h3><p>Frank Herbert</p>
+<progress max="100" value="62" aria-label="Crafty's place in the book"></progress>
+<p class="ends"><span>62%, 48 min read today</span><span>A Kindle reports when a book is closed or it sleeps</span></p></div></article>
+</div>
+</section>
+
+<section id="popular" aria-labelledby="popular-h"><div class="sec-h"><h2 id="popular-h">Most popular</h2>
+<div class="range" role="group" aria-label="Period"><button aria-pressed="false">7 days</button><button aria-pressed="true">30 days</button><button aria-pressed="false">This year</button><button aria-pressed="false">All time</button></div></div>
+<div class="tops">
+<div class="panel"><h2>Films</h2><ol class="rank">
+<li><img class="poster" src="../img/dune-part-two-2024.jpg" alt=""><span><b>Dune: Part Two</b><small>4 people</small></span><span class="n">7<small>plays</small></span></li>
+<li><img class="poster" src="../img/the-wild-robot-2024.jpg" alt=""><span><b>The Wild Robot</b><small>3 people</small></span><span class="n">5<small>plays</small></span></li>
+<li><img class="poster" src="../img/paddington-2-2017.jpg" alt=""><span><b>Paddington 2</b><small>3 people</small></span><span class="n">4<small>plays</small></span></li>
+<li><img class="poster" src="../img/oppenheimer-2023.jpg" alt=""><span><b>Oppenheimer</b><small>2 people</small></span><span class="n">2<small>plays</small></span></li>
+<li><img class="poster" src="../img/interstellar-2014.jpg" alt=""><span><b>Interstellar</b><small>1 person</small></span><span class="n">2<small>plays</small></span></li>
+</ol></div>
+<div class="panel"><h2>Shows</h2><ol class="rank">
+<li><img class="poster" src="../img/severance.jpg" alt=""><span><b>Severance</b><small>4 people</small></span><span class="n">38<small>episodes</small></span></li>
+<li><img class="poster" src="../img/slow-horses.jpg" alt=""><span><b>Slow Horses</b><small>2 people</small></span><span class="n">24<small>episodes</small></span></li>
+<li><img class="poster" src="../img/the-bear.jpg" alt=""><span><b>The Bear</b><small>3 people</small></span><span class="n">21<small>episodes</small></span></li>
+<li><img class="poster" src="../img/andor.jpg" alt=""><span><b>Andor</b><small>2 people</small></span><span class="n">12<small>episodes</small></span></li>
+<li><img class="poster" src="../img/fallout.jpg" alt=""><span><b>Fallout</b><small>1 person</small></span><span class="n">8<small>episodes</small></span></li>
+</ol></div>
+<div class="panel"><h2>Audiobooks</h2><ol class="rank">
+<li><img class="cover" src="../img/audiobook-project-hail-mary.jpg" alt=""><span><b>Project Hail Mary</b><small>Andy Weir. 3 people</small></span><span class="n">31<small>hours</small></span></li>
+<li><img class="cover" src="../img/audiobook-dune.jpg" alt=""><span><b>Dune</b><small>Frank Herbert. 2 people</small></span><span class="n">22<small>hours</small></span></li>
+<li><img class="cover" src="../img/audiobook-dune.jpg" alt=""><span><b>Harry Potter and the Order of the Phoenix</b><small>J. K. Rowling. 2 people</small></span><span class="n">14<small>hours</small></span></li>
+<li><img class="cover" src="../img/audiobook-project-hail-mary.jpg" alt=""><span><b>The Two Towers</b><small>J. R. R. Tolkien. 1 person</small></span><span class="n">9<small>hours</small></span></li>
+</ol></div>
+<div class="panel"><h2>Books, comics and manga</h2><ol class="rank">
+<li><img class="poster" src="../img/manga-one-piece-vol-1.jpg" alt=""><span><b>One Piece</b><small>Kavita. 2 people</small></span><span class="n">14<small>hours</small></span></li>
+<li><img class="poster" src="../img/ebook-dune.jpg" alt=""><span><b>Dune</b><small>Kindle. 1 person</small></span><span class="n">9<small>hours</small></span></li>
+<li><img class="poster" src="../img/comic-dune-house-atreides-3.jpg" alt=""><span><b>Dune: House Atreides</b><small>Kavita. 1 person</small></span><span class="n">3<small>hours</small></span></li>
+</ol></div>
+<div class="panel"><h2>Podcasts</h2><ol class="rank">
+<li><img class="cover" src="../img/podcast-the-rest-is-history.jpg" alt=""><span><b>The Rest Is History</b><small>2 people</small></span><span class="n">18<small>hours</small></span></li>
+<li><img class="cover" src="../img/podcast-the-rest-is-history.jpg" alt=""><span><b>The Unbelievable Truth</b><small>1 person</small></span><span class="n">11<small>hours</small></span></li>
+<li><img class="cover" src="../img/podcast-the-rest-is-history.jpg" alt=""><span><b>Potterless</b><small>1 person</small></span><span class="n">6<small>hours</small></span></li>
+</ol></div>
+</div>
+<details><summary>Authors, narrators and genres listened to most</summary>
+<div class="tops">
+<div class="panel"><h2>Authors</h2><ol class="rank plain"><li><b>J. K. Rowling</b><span class="n">41 h</span></li><li><b>Andy Weir</b><span class="n">31 h</span></li><li><b>Frank Herbert</b><span class="n">22 h</span></li></ol></div>
+<div class="panel"><h2>Narrators</h2><ol class="rank plain"><li><b>Stephen Fry</b><span class="n">38 h</span></li><li><b>Ray Porter</b><span class="n">31 h</span></li><li><b>Andy Serkis</b><span class="n">9 h</span></li></ol></div>
+<div class="panel"><h2>Genres</h2><ol class="rank plain"><li><b>Fantasy</b><span class="n">52 h</span></li><li><b>Science fiction</b><span class="n">53 h</span></li><li><b>Comedy</b><span class="n">11 h</span></li></ol></div>
+</div></details>
+</section>
+
+<section id="people" aria-labelledby="people-h"><div class="sec-h"><h2 id="people-h">People, last 30 days</h2></div>
+<div class="scroll" tabindex="0" role="region" aria-label="People, last 30 days"><table>
+<thead><tr><th scope="col">Person</th><th scope="col">Watched</th><th scope="col">Listened</th><th scope="col">Read</th><th scope="col">Requests</th><th scope="col">Last seen</th><th scope="col">Last played</th><th scope="col">Mostly on</th></tr></thead>
+<tbody>
+<tr><td><b>Crafty</b></td><td>21 h, 34 plays</td><td>46 h</td><td>11 h, 2 books</td><td>41</td><td>Now</td><td class="wrap">Project Hail Mary</td><td>Chrome, Android</td></tr>
+<tr><td><b>Sam</b></td><td>38 h, 52 plays</td><td>4 h</td><td>None</td><td>9</td><td>Now</td><td class="wrap">Severance, season 2, episode 4</td><td>Apple TV</td></tr>
+<tr><td><b>Priya</b></td><td>17 h, 19 plays</td><td>None</td><td>None</td><td>4</td><td>Now</td><td class="wrap">Dune: Part Two (2024)</td><td>Chrome</td></tr>
+<tr><td><b>Basia</b></td><td>None</td><td>19 h</td><td>None</td><td>2</td><td>Now</td><td class="wrap">The Rest Is History</td><td>iPhone</td></tr>
+<tr><td><b>Sarah</b></td><td>6 h, 8 plays</td><td>12 h</td><td>14 h, 6 volumes</td><td>6</td><td>Now</td><td class="wrap">One Piece, volume 1</td><td>Fire TV, iPad</td></tr>
+<tr><td><b>Jonas</b></td><td>None</td><td>None</td><td>None</td><td>None</td><td>Never</td><td class="wrap"></td><td></td></tr>
+</tbody></table></div>
+</section>
+
+<section id="when" aria-labelledby="when-h"><div class="sec-h"><h2 id="when-h">When and how, last 30 days</h2></div>
+<div class="charts">
+<div class="panel"><h2>Hours a day</h2>
+<div class="bars stack" role="img" aria-label="Hours played each day for 30 days: watching between 1 and 9 hours, listening between 1 and 5, reading up to 2. The busiest day was 27 Dec with 13 hours.">
+<span><i style="--v:22"></i><i class="b" style="--v:14"></i><i class="c" style="--v:4"></i></span><span><i style="--v:30"></i><i class="b" style="--v:10"></i><i class="c" style="--v:8"></i></span><span><i style="--v:12"></i><i class="b" style="--v:18"></i><i class="c" style="--v:0"></i></span><span><i style="--v:18"></i><i class="b" style="--v:12"></i><i class="c" style="--v:6"></i></span><span><i style="--v:26"></i><i class="b" style="--v:20"></i><i class="c" style="--v:10"></i></span><span><i style="--v:48"></i><i class="b" style="--v:16"></i><i class="c" style="--v:3"></i></span><span><i style="--v:55"></i><i class="b" style="--v:9"></i><i class="c" style="--v:0"></i></span><span><i style="--v:20"></i><i class="b" style="--v:14"></i><i class="c" style="--v:7"></i></span><span><i style="--v:16"></i><i class="b" style="--v:22"></i><i class="c" style="--v:12"></i></span><span><i style="--v:24"></i><i class="b" style="--v:12"></i><i class="c" style="--v:5"></i></span><span><i style="--v:14"></i><i class="b" style="--v:16"></i><i class="c" style="--v:4"></i></span><span><i style="--v:28"></i><i class="b" style="--v:18"></i><i class="c" style="--v:8"></i></span><span><i style="--v:44"></i><i class="b" style="--v:12"></i><i class="c" style="--v:0"></i></span><span><i style="--v:52"></i><i class="b" style="--v:10"></i><i class="c" style="--v:6"></i></span><span><i style="--v:18"></i><i class="b" style="--v:20"></i><i class="c" style="--v:10"></i></span><span><i style="--v:22"></i><i class="b" style="--v:14"></i><i class="c" style="--v:3"></i></span><span><i style="--v:10"></i><i class="b" style="--v:24"></i><i class="c" style="--v:0"></i></span><span><i style="--v:26"></i><i class="b" style="--v:12"></i><i class="c" style="--v:7"></i></span><span><i style="--v:30"></i><i class="b" style="--v:16"></i><i class="c" style="--v:12"></i></span><span><i style="--v:46"></i><i class="b" style="--v:14"></i><i class="c" style="--v:5"></i></span><span><i style="--v:58"></i><i class="b" style="--v:8"></i><i class="c" style="--v:4"></i></span><span><i style="--v:24"></i><i class="b" style="--v:18"></i><i class="c" style="--v:8"></i></span><span><i style="--v:20"></i><i class="b" style="--v:20"></i><i class="c" style="--v:0"></i></span><span><i style="--v:36"></i><i class="b" style="--v:22"></i><i class="c" style="--v:6"></i></span><span><i style="--v:50"></i><i class="b" style="--v:26"></i><i class="c" style="--v:10"></i></span><span><i style="--v:62"></i><i class="b" style="--v:30"></i><i class="c" style="--v:3"></i></span><span><i style="--v:40"></i><i class="b" style="--v:18"></i><i class="c" style="--v:0"></i></span><span><i style="--v:34"></i><i class="b" style="--v:16"></i><i class="c" style="--v:7"></i></span><span><i style="--v:28"></i><i class="b" style="--v:20"></i><i class="c" style="--v:12"></i></span><span><i style="--v:42"></i><i class="b" style="--v:22"></i><i class="c" style="--v:5"></i></span>
+</div>
+<p class="axis"><span>3 Dec</span><span>17 Dec</span><span>1 Jan</span></p>
+<p class="key"><span>Watched</span><span class="b">Listened</span><span class="c">Read</span></p></div>
+
+<div class="panel"><h2>Hour of the day</h2>
+<div class="bars" role="img" aria-label="Plays by the hour they started: almost none before 07:00, a small rise at 08:00, and most between 19:00 and 22:00.">
+<i style="--v:6"></i><i style="--v:3"></i><i style="--v:1"></i><i style="--v:0"></i><i style="--v:0"></i><i style="--v:1"></i><i style="--v:4"></i><i style="--v:14"></i><i style="--v:22"></i><i style="--v:12"></i><i style="--v:8"></i><i style="--v:9"></i><i style="--v:14"></i><i style="--v:16"></i><i style="--v:12"></i><i style="--v:18"></i><i style="--v:26"></i><i style="--v:38"></i><i style="--v:56"></i><i style="--v:82"></i><i style="--v:100"></i><i style="--v:88"></i><i style="--v:52"></i><i style="--v:20"></i>
+</div>
+<p class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></p></div>
+
+<div class="panel"><h2>Day of the week</h2>
+<ul class="share">
+<li>Monday<progress max="40" value="14" aria-label="Monday"></progress><span class="n">14 h</span></li>
+<li>Tuesday<progress max="40" value="12" aria-label="Tuesday"></progress><span class="n">12 h</span></li>
+<li>Wednesday<progress max="40" value="17" aria-label="Wednesday"></progress><span class="n">17 h</span></li>
+<li>Thursday<progress max="40" value="15" aria-label="Thursday"></progress><span class="n">15 h</span></li>
+<li>Friday<progress max="40" value="28" aria-label="Friday"></progress><span class="n">28 h</span></li>
+<li>Saturday<progress max="40" value="39" aria-label="Saturday"></progress><span class="n">39 h</span></li>
+<li>Sunday<progress max="40" value="34" aria-label="Sunday"></progress><span class="n">34 h</span></li>
+</ul></div>
+
+<div class="panel"><h2>How Plex played it</h2>
+<p class="sub">Stream</p>
+<ul class="share">
+<li>Direct play<progress max="113" value="71" aria-label="Direct play"></progress><span class="n">71</span></li>
+<li>Direct stream<progress max="113" value="28" aria-label="Direct stream"></progress><span class="n">28</span></li>
+<li>Transcode<progress max="113" value="14" aria-label="Transcode"></progress><span class="n">14</span></li>
+</ul>
+<p class="sub">Device</p>
+<ul class="share">
+<li>Apple TV<progress max="113" value="52" aria-label="Apple TV"></progress><span class="n">52</span></li>
+<li>Chrome<progress max="113" value="41" aria-label="Chrome"></progress><span class="n">41</span></li>
+<li>Android<progress max="113" value="12" aria-label="Android"></progress><span class="n">12</span></li>
+<li>Fire TV<progress max="113" value="8" aria-label="Fire TV"></progress><span class="n">8</span></li>
+</ul>
+<p class="sub">Picture</p>
+<ul class="share">
+<li>4K<progress max="113" value="19" aria-label="4K"></progress><span class="n">19</span></li>
+<li>1080p<progress max="113" value="78" aria-label="1080p"></progress><span class="n">78</span></li>
+<li>720p<progress max="113" value="16" aria-label="720p"></progress><span class="n">16</span></li>
+</ul></div>
+</div>
+</section>
+
+</div>
+<div>
+
+<section class="panel" id="downloads"><h2>Downloads</h2>
+<div class="speed">
+<p><b>2.1 <i>MB/s</i></b><span>Down, limit 2.1 MB/s</span></p>
+<p><b>1.4 <i>MB/s</i></b><span>Up, limit 2 MB/s</span></p>
+</div>
+<div class="bars" style="height:56px" role="img" aria-label="Download speed over the last hour: at the limit for most of it, with two short drops to about half."><i style="--v:96"></i><i style="--v:98"></i><i style="--v:97"></i><i style="--v:99"></i><i style="--v:94"></i><i style="--v:52"></i><i style="--v:48"></i><i style="--v:90"></i><i style="--v:98"></i><i style="--v:99"></i><i style="--v:97"></i><i style="--v:96"></i><i style="--v:99"></i><i style="--v:98"></i><i style="--v:95"></i><i style="--v:97"></i><i style="--v:60"></i><i style="--v:55"></i><i style="--v:93"></i><i style="--v:98"></i><i style="--v:97"></i><i style="--v:99"></i><i style="--v:98"></i><i style="--v:96"></i><i style="--v:97"></i><i style="--v:99"></i><i style="--v:98"></i><i style="--v:97"></i><i style="--v:96"></i><i style="--v:98"></i></div>
+<p class="axis"><span>20:50</span><span>Down, last hour</span><span>21:50</span></p>
+
+<p class="sub">Downloading now</p>
+<ul class="dl">
+<li><b>Thunderbolts* (2025)</b><progress max="100" value="59" aria-label="Thunderbolts*"></progress><p class="ends"><span>59%, 1.2 MB/s, 14 seeds</span><span>12 min left</span></p></li>
+<li><b>Loki, season 2</b><progress max="100" value="9" aria-label="Loki, season 2"></progress><p class="ends"><span>9%, 0.7 MB/s, 6 seeds</span><span>3 h 50 min left</span></p></li>
+<li><b>Helluva Boss, season 3, episode 7</b><progress max="100" value="34" aria-label="Helluva Boss, season 3, episode 7"></progress><p class="ends"><span>34%, 0.2 MB/s, 3 seeds</span><span>41 min left</span></p></li>
+</ul>
+<details><summary>6 more have no seeds and are waiting</summary><ul class="lines"><li><b>Captain Marvel (2019)</b> 2%, no seeds</li><li><b>Black Widow (2021)</b> 9%, no seeds</li><li><b>Deadpool &amp; Wolverine (2024)</b> 2%, no seeds</li></ul></details>
+
+<p class="sub">Waiting in line</p>
+<dl class="facts"><div><dt>Films</dt><dd>55</dd></div><div><dt>Episodes</dt><dd>122</dd></div><div><dt>Music</dt><dd>0</dd></div><div><dt>Books</dt><dd>2</dd></div></dl>
+
+<p class="sub">Since the start</p>
+<dl class="facts"><div><dt>Downloaded</dt><dd>164 GB</dd></div><div><dt>Uploaded</dt><dd>70 GB</dd></div><div><dt>Ratio</dt><dd>0.42</dd></div><div><dt>Torrents</dt><dd>212</dd></div></dl>
+
+<ul class="dots" style="margin:14px 0 0"><li><b>VPN</b><span class="v">Port 41,822 forwarded</span></li><li><b>qBittorrent</b><span class="v">361 peers found</span></li></ul>
+</section>
+
+<section class="panel" id="library"><h2>Library</h2>
+<dl class="facts">
+<div><dt>Films</dt><dd>66 <span class="muted">(57 missing)</span></dd></div>
+<div><dt>Shows</dt><dd>9 <span class="muted">(123 episodes missing)</span></dd></div>
+<div><dt>Audiobooks</dt><dd>214, 2,940 hours</dd></div>
+<div><dt>Podcasts</dt><dd>9 shows</dd></div>
+<div><dt>Ebooks</dt><dd>134</dd></div>
+<div><dt>Comics and manga</dt><dd>84 series, 369 files</dd></div>
+</dl>
+<p class="sub">Added lately</p>
+<div class="added">
+<img class="poster" src="../img/gladiator-ii-2024.jpg" alt="Poster of Gladiator II, added today">
+<img class="poster" src="../img/wicked-2024.jpg" alt="Poster of Wicked, added today">
+<img class="poster" src="../img/the-last-of-us.jpg" alt="Poster of The Last of Us, added yesterday">
+<img class="cover" src="../img/audiobook-dune.jpg" alt="Cover of Dune, added 30 Dec 2026">
+</div>
+<details><summary>The largest on disk</summary><ul class="lines"><li><b>Avatar: Braving the Elements</b> podcast, 16.3 GB</li><li><b>Potterless</b> podcast, 13.5 GB</li><li><b>Torchwood: The Main Range</b> audiobook, 5.6 GB</li></ul></details>
+</section>
+
+<section class="panel" id="reading"><h2>Crafty's Kindle, 2026</h2>
+<dl class="facts"><div><dt>Read</dt><dd>61 hours</dd></div><div><dt>Books finished</dt><dd>13</dd></div><div><dt>Words</dt><dd>1,152,997</dd></div><div><dt>Comic and manga pages</dt><dd>2,631</dd></div><div><dt>Best streak</dt><dd>14 days</dd></div><div><dt>Reading now</dt><dd>Yu-Gi-Oh!, Vol. 5</dd></div></dl>
+<p class="in" style="margin-top:10px"><a href="https://reading.craftyplayz.com/">The Reading Nook</a></p>
+</section>
+
+<section class="panel" id="disks"><h2>Disk space</h2>
+<div class="disk"><p><b>Media disk</b><span>512 GB of 1.97 TB</span></p><progress max="1970" value="512" aria-label="Media disk used"></progress><small>1.46 TB free.</small></div>
+<div class="disk"><p><b>System disk</b><span>274 GB of 499 GB</span></p><progress max="499" value="274" aria-label="System disk used"></progress><small>225 GB free.</small></div>
+</section>
+
+</div>
+</div>
+</div>
+</main>
+<script src="panels.js"></script>
+<script>
+// Mockup only: the period buttons show which is chosen; the figures stay the same.
+for (const b of document.querySelectorAll('.range button')) b.onclick = () => document.querySelectorAll('.range button').forEach((o) => o.setAttribute('aria-pressed', o === b))
+</script>
+</body>
+</html>

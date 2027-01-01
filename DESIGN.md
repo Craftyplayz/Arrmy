@@ -129,6 +129,15 @@ One look. Colour themes and a light mode are out of scope.
 - **Full width at the bottom, all folded:** Doctarr runs, resolved Problems, Settings changes and the Audit log; a table scrolls inside its own box.
 - Bars in Admin areas are white, not amber.
 
+### Dashboard
+
+- The Admin's alone, at `/admin/dashboard`, reached from a link beside the Admin page's title. The reference is `mockups/panels/dashboard.html`.
+- Compact like Admin, but it uses the whole width of the screen: on a wide monitor the cards and lists stand side by side.
+- On top, four figures: active now, download speed, hours played today and the media disk.
+- Left: who is watching, listening or reading now, the most popular of each kind for a chosen period, people, and when and how things were played. Right: downloads, the library, the Kindle and disk space.
+- It asks the server again every 10 seconds. An app that does not answer leaves its part out and says so in one line on top.
+- Never shown: IP addresses, places and email addresses.
+
 ### Account
 
 - A Requester's page: comfortable sizes, amber focus. The reference is `mockups/panels/account-a.html`.
