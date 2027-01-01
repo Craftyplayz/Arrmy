@@ -56,7 +56,7 @@ async function serve(handle: (call: Call) => unknown): Promise<string> {
 const WORKS = [
   { key: '/works/OL1W', title: 'Emma', author_key: ['OL7A'], author_name: ['Jane Austen'], edition_count: 9, first_publish_year: 1815, cover_i: 3 },
   { key: '/works/OL2W', title: 'Persuasion', author_key: ['OL7A'], author_name: ['Jane Austen'], edition_count: 9, first_publish_year: 1817 },
-  { key: '/works/OL3W', title: 'Sanditon', author_key: ['OL7A'], author_name: ['Jane Austen'], edition_count: 1, first_publish_year: 2027 },
+  { key: '/works/OL3W', title: 'Sanditon', author_key: ['OL7A'], author_name: ['Jane Austen'], edition_count: 1, first_publish_year: 2999 },
 ]
 
 /** LazyLibrarian, Audiobookshelf, Kavita and qBittorrent, as far as books need them. */
@@ -154,7 +154,7 @@ process.env.HARDCOVER_URL = await serve(({ data, headers }) => {
   if (data.variables.ids) return { data: { series: [{ id: 12, name: 'Austen', books_count: 3, author: { name: 'Jane Austen' } }] } }
   return { data: { series: [{ name: 'Austen', author: { name: 'Jane Austen' }, book_series: [
     { position: 1, book: { title: 'Emma', release_date: '1815-01-01' } }, { position: 1.5, book: { title: 'Persuasion', release_date: null } },
-    { position: 2, book: { title: 'Lost Pages', release_date: null } }, { position: 3, book: { title: 'Sanditon', release_date: '2027-02-01' } }] }] } }
+    { position: 2, book: { title: 'Lost Pages', release_date: null } }, { position: 3, book: { title: 'Sanditon', release_date: '2999-02-01' } }] }] } }
 })
 
 beforeEach(() => {
@@ -266,7 +266,7 @@ test('everything by an author is one Request; its books have their own states', 
   await bookSearches()
   assert.deepEqual(wrote(), ['addBook OL1W', 'queueBook OL1W eBook', 'searchBook OL1W eBook'], 'neither the owned book nor the unreleased one')
   assert.deepEqual(bookStates(id).map((b) => [b.title, b.state]), [
-    ['Emma', 'Not found yet, searched again later'], ['Persuasion', 'Available'], ['Sanditon', 'Not released yet, expected 2027-01-01']])
+    ['Emma', 'Not found yet, searched again later'], ['Persuasion', 'Available'], ['Sanditon', 'Not released yet, expected 2999-01-01']])
   assert.match(getRequest(id)!.stuckReason!, /^1 of 3 books are Available\. Nothing acceptable found/)
   world.kavita.push('Emma')
   mock.timers.tick(20 * MINUTE)
