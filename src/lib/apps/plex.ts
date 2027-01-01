@@ -47,3 +47,35 @@ export async function plexHas(type: Kind, id: number, wanted: { season: number |
 export async function plexScan(type: Kind): Promise<void> {
   for (const section of await sections(type)) await plex(`/library/sections/${section.key}/refresh`)
 }
+
+// plex.tv, as the server owner. Not documented: these are the calls python-plexapi's createExistingUser makes.
+const plexTv = (path: string, init: RequestInit = {}) => http('plex.tv', env.PLEXTV_URL + path, {
+  ...init,
+  headers: { 'X-Plex-Token': env.PLEX_TOKEN ?? '', 'X-Plex-Client-Identifier': 'arrmy', 'X-Plex-Product': 'Arrmy', ...init.headers },
+})
+
+/** Invites this email into the owner's Plex Home, then shares every library of this server with it. */
+export async function inviteToPlexHome(email: string): Promise<void> {
+  if (!env.PLEX_TOKEN) throw new Error('PLEX_TOKEN is not set.')
+  const identity = await body<any>(await http('plex', `${env.PLEX_URL}/identity`, { headers: { Accept: 'application/json' } }))
+  const server = identity?.MediaContainer?.machineIdentifier
+  if (!server) throw new Error('Plex did not say which server it is.')
+  await plexTv(`/api/home/users?invitedEmail=${encodeURIComponent(email)}`, { method: 'POST' })
+  try {
+    // plex.tv answers this one in XML only; its library ids are not the server's section keys
+    const xml = await (await plexTv(`/api/servers/${encodeURIComponent(server)}`)).text()
+    const libraries = [...xml.matchAll(/<Section\b[^>]*\sid="(\d+)"/g)].map((m) => Number(m[1]))
+    if (!libraries.length) throw new Error('plex.tv lists no libraries on this server.')
+    await plexTv(`/api/servers/${encodeURIComponent(server)}/shared_servers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        server_id: server,
+        shared_server: { library_section_ids: libraries, invited_email: email },
+        sharing_settings: { allowSync: '0', allowCameraUpload: '0', allowChannels: '0', filterMovies: '', filterTelevision: '', filterMusic: '' },
+      }),
+    })
+  } catch (error) {
+    throw new Error(`the Plex Home invite went, but the libraries were not shared: ${error instanceof Error ? error.message : error}`)
+  }
+}
