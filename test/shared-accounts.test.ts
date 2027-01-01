@@ -8,7 +8,7 @@ import { after, beforeEach, test } from 'node:test'
 import { createRequester, deleteRequester, listAccounts } from '../src/lib/accounts.ts'
 import { auditLog } from '../src/lib/audit.ts'
 import { db } from '../src/lib/db.ts'
-import { shareAccount, sharedAccounts } from '../src/lib/shared-accounts/index.ts'
+import { shareAccount, sharedAccounts, unshareAccount } from '../src/lib/shared-accounts/index.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-shared-'))
 Object.assign(process.env, { ARRMY_DB: join(dir, 'arrmy.db'), ADMIN_USERNAME: 'Boss', ADMIN_PASSWORD: 'boss password', ABS_API_KEY: 'abs-key' })
@@ -42,6 +42,8 @@ process.env.ABS_URL = await serve((req, path, json) => {
     abs.push({ ...json, id: `abs-${++nextId}` })
     return [200, { user: { id: `abs-${nextId}`, username: json.username } }]
   }
+  const gone = abs.findIndex((u) => path === `DELETE /api/users/${u.id}`)
+  if (gone >= 0) return abs.splice(gone, 1) && [200, { success: true }]
   const user = abs.find((u) => path === `PATCH /api/users/${u.id}`)
   if (!user) return [404]
   assert.deepEqual(Object.keys(json), ['password'])
@@ -70,6 +72,8 @@ process.env.KAVITA_URL = await serve((req, path, json) => {
     if (member) member.password = json.password
     return [200]
   }
+  const gone = members.findIndex((m) => path === `DELETE /api/Users/delete-user?userId=${m.id}`)
+  if (gone >= 0) return members.splice(gone, 1) && [200]
   const pending = members.find((m) => path === `GET /api/Account/invite-url?userId=${m.id}&withBaseUrl=false`)
   return pending ? [200, link(pending)] : [404]
 })
@@ -188,4 +192,22 @@ test('two runs at once for one account: one creates, the other changes the passw
     ['Audiobookshelf: made. Kavita: made.', 'Audiobookshelf: password changed. Kavita: password changed.'])
   assert.deepEqual(says(sam.id), ['made by Arrmy', 'made by Arrmy'])
   assert.deepEqual([abs.length, members.length, abs[1].password, members[1].password], [2, 2, 'second password', 'second password'])
+})
+
+test('deleting removes the users Arrmy made, and only those', async () => {
+  abs.push({ id: 'abs-mum', username: 'Mum', password: 'hers' })
+  const mum = await add('mum'), sam = await add('sam')
+  await shareAccount('Boss', mum, 'first password')
+  await shareAccount('Boss', sam, 'first password')
+  assert.equal(await unshareAccount('Boss', mum), 'Audiobookshelf: already existed, left alone. Kavita: removed.')
+  assert.equal(await unshareAccount('Boss', await add('new')), 'Audiobookshelf: none made. Kavita: none made.')
+
+  // a reinstalled Kavita gave sam's id to someone else
+  Object.assign(members.find((m) => m.username === 'sam')!, { username: 'other', email: 'other' })
+  failing = 'DELETE /api/users'
+  assert.equal(await unshareAccount('Boss', sam), `Audiobookshelf: not removed: audiobookshelf DELETE /api/users/${abs[2].id}: 500 broken: . Kavita: already gone.`)
+  failing = ''
+  assert.equal(await unshareAccount('Boss', sam), 'Audiobookshelf: removed. Kavita: already gone.')
+  assert.deepEqual([abs.map((u) => u.username), members.map((m) => m.username)], [['Boss', 'Mum'], ['Boss', 'other']])
+  assert.equal(auditLog()[0].action, 'Shared accounts removed')
 })

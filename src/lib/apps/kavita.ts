@@ -105,4 +105,6 @@ export const kavitaUsers = {
     if (member.isPending) await confirm(await call<string>('GET', `/api/Account/invite-url?userId=${member.id}&withBaseUrl=false`), member, password)
     else await call('POST', '/api/Account/reset-password', { userName: member.username, password, oldPassword: '' })
   },
+  // by id: Kavita 0.9 answers 404 to the username this took before
+  remove: async ({ id }: Member) => { await call('DELETE', `/api/Users/delete-user?userId=${id}`) },
 }

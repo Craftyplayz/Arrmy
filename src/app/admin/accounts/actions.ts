@@ -3,7 +3,7 @@
 import { refresh } from 'next/cache'
 import { createRequester, deleteRequester, listAccounts, resetPassword, setPlaysAs } from '../../../lib/accounts.ts'
 import { requireAdmin } from '../../../lib/auth/session.ts'
-import { shareAccount } from '../../../lib/shared-accounts/index.ts'
+import { shareAccount, unshareAccount } from '../../../lib/shared-accounts/index.ts'
 import { emailProblem, invitePlex } from '../../../lib/shared-accounts/plex.ts'
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '')
@@ -34,9 +34,14 @@ export async function resetAction(_previous: string | undefined, form: FormData)
 
 export async function deleteAction(_previous: string | undefined, form: FormData) {
   const admin = await requireAdmin()
-  const problem = deleteRequester(admin.username, Number(form.get('id')))
+  const id = Number(form.get('id'))
+  const account = listAccounts().find((a) => a.id === id && a.role === 'requester')
+  if (!account) return 'That account no longer exists.'
+  // first: the rows that say which users Arrmy made go with the account. An app that fails does not keep the account.
+  const shared = await unshareAccount(admin.username, account)
+  const problem = deleteRequester(admin.username, id)
   refresh()
-  return problem
+  return problem ?? `Account deleted. ${shared}`
 }
 
 export async function playsAsAction(_previous: string | undefined, form: FormData) {

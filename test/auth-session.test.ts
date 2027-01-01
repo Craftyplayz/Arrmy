@@ -132,6 +132,6 @@ test('the Admin actions refuse a Requester and a signed-out visitor', async () =
   await startSession('Boss', 'first password')
   assert.match((await all[0]())!, /^Account created\. Audiobookshelf: not made: .* Kavita: not made: /)
   assert.match((await all[1]())!, /^Password changed\. Audiobookshelf: not made: .* Kavita: not made: /)
-  assert.equal(await all[2](), undefined)
+  assert.equal(await all[2](), 'Account deleted. Audiobookshelf: none made. Kavita: none made.')
   assert.deepEqual(listAccounts().map((a) => a.username), ['Boss', 'kim'])
 })

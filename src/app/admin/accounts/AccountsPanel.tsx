@@ -51,7 +51,7 @@ export async function AccountsPanel() {
                 <details>
                   <summary>Delete {username}</summary>
                   <ActionForm action={deleteAction} submit="Delete this account">
-                    <p>Only the Arrmy account goes. The Audiobookshelf and Kavita accounts, and their place in your Plex Home, stay.</p>
+                    <p>Also removes the Audiobookshelf and Kavita accounts Arrmy made. One that already existed there stays, and so does their place in your Plex Home.</p>
                     <input type="hidden" name="id" value={id} />
                   </ActionForm>
                 </details>

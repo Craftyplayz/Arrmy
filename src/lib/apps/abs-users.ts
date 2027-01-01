@@ -1,4 +1,4 @@
-// The only writes to Audiobookshelf's users: a new user, and the password of a user Arrmy made. Never add another.
+// The only writes to Audiobookshelf's users: a new user, and the password or the removal of a user Arrmy made. Never add another.
 import { env } from '../env.ts'
 import { body, http, HttpError } from './http.ts'
 
@@ -33,4 +33,5 @@ export const absUsers = {
     created(user.id)
   },
   setPassword: async ({ id }: User, password: string) => { await call('PATCH', `/api/users/${encodeURIComponent(id)}`, { password }) },
+  remove: async ({ id }: User) => { await call('DELETE', `/api/users/${encodeURIComponent(id)}`) },
 }
