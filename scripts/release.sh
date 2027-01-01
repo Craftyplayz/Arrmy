@@ -29,7 +29,8 @@ done
 [ -n "$RUN" ] || die "No image build started for $SHA (only main, rebuild and v* tags build)."
 gh run watch "$RUN" --exit-status >/dev/null || die "The image build failed: gh run view $RUN --log-failed"
 
-api() { curl -fsS -H "X-API-Key: $PORTAINER_TOKEN" -H 'Content-Type: application/json' "$@"; }
+# PORTAINER_CURL=-k with PORTAINER_URL=https://<LAN IP>:9443 skips Cloudflare, whose 100 s limit cuts a slow pull short (524)
+api() { curl -fsS ${PORTAINER_CURL:-} -H "X-API-Key: $PORTAINER_TOKEN" -H 'Content-Type: application/json' "$@"; }
 
 # Pull only Arrmy's image, first: the redeploy then starts Arrmy's containers on it without pulling the rest.
 PULL="$(api -X POST "$PORTAINER_URL/api/endpoints/$ENDPOINT/docker/images/create?fromImage=ghcr.io/craftyplayz/arrmy&tag=rebuild")"
