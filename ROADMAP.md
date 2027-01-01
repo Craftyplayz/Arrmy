@@ -153,7 +153,11 @@ Limits: watching is counted only after the Admin chose the account's name in Ple
 | Time left on a download | The answer of qBittorrent's `torrents/info`, which the requests loop reads every 5 seconds and keeps `progress` from | Keep `eta` and `dlspeed` with each download. The Request page and the list say "about 25 minutes left" beside the percentage; qBittorrent's "no estimate" value reads as "no estimate yet". No new call to qBittorrent. | 3 |
 | qBittorrent in the metrics | `/api/metrics`, which Prometheus reads already | Gauges: download speed, upload speed, torrents downloading, torrents stalled, bytes still to come, and the download limit that is set. Counts only, as the rest: never a release name. A Grafana panel for them. | 2 |
 
-No separate exporter container: it would hold qBittorrent's password and put release names into Prometheus.
+State (2027-01-01): both built. Unit: the time left as the longest of a Request's downloads and unknown when one has no estimate, its words, that qBittorrent's figure reaches the Request, what is still to fetch, and no limit claimed while qBittorrent is down. Not yet live, nothing seen in a browser or in Grafana.
+
+What the plan got wrong: the stack already had a qBittorrent exporter and a "Downloads and speeds" dashboard with speed and torrents by state. So the second piece is two gauges of Arrmy's own, `arrmy_downloads_bytes_left` and `arrmy_download_limit_bytes`, the limit drawn on the speed graph and a "Still to download" figure. `dlspeed` is not kept with a download: `download_samples` has it already.
+
+Limits: the time left shows for torrents only, not for usenet, books counted by the book, manga or comics. It is the figure from the last 5-second reading.
 
 The download limit is 2 MB/s while the line is 40 Mbps. After the Admin's move the line is about 300 Mbps and the limit goes or rises a lot, so nothing here assumes a speed: the time left is qBittorrent's own, and the limit is a gauge to read the speed graph against. To check before the move: whether any wait before a download counts as stuck assumes the slow line.
 

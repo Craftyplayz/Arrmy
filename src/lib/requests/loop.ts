@@ -115,12 +115,12 @@ export async function progress(): Promise<void> {
     // a torrent the Admin pointed at counts in whatever category it is
     const t = torrents.get(d.hash!), category = d.manual && t ? t.category : CATEGORY[d.media_type]
     if (!t) {
-      updateDownload(d.id, { absent_since: d.absent_since ?? now })
+      updateDownload(d.id, { absent_since: d.absent_since ?? now, eta: null })
       continue
     }
     const { idleMs, moved } = watch(d, t, category, connected, now)
     updateDownload(d.id, {
-      absent_since: null, seen_at: now, torrent_state: t.state, has_metadata: Number(hasMetadata(t)), bytes: t.downloaded, progress: t.progress,
+      absent_since: null, seen_at: now, torrent_state: t.state, has_metadata: Number(hasMetadata(t)), bytes: t.downloaded, progress: t.progress, eta: t.eta ?? null,
       idle_ms: idleMs, seeders: t.num_seeds, best_seeders: Math.max(d.best_seeders, t.num_seeds), best_peers: Math.max(d.best_peers, t.num_leechs),
       ...(moved && { moved_at: now }), ...(t.size > 0 && { size: t.size }), ...(d.manual && t.name && { title: t.name }),
     })

@@ -30,7 +30,7 @@ import { appFor, connection, deleteTorrents, lookup, lookupOne, readHistory, rea
 import { artistAlbums, artistOf, findMusic, removeAlbums } from './music.ts'
 import { checkPodcast, findPodcasts, podcastOf } from './podcasts.ts'
 import {
-  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, type LogStep, type MediaType, percentOf, ranked, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
+  type BookMedia, CATEGORY, couldGo, type IndexerResult, indexerResults, isBook, leftText, type LogStep, type MediaType, percentOf, secondsLeft, ranked, type Release, type RequestStatus, type Scope, STALLED_AFTER, statusOf, stepsFor, stuckReason,
 } from './rules.ts'
 import {
   addSeasons, type Album, albumsOf, allSteps, attempt, type BookRow, booksOf, type Download, downloadsOf, isLive, itemsOf, lock, logMoment, type RequestDbRow, requestRow, seasonsOf, updateRequest,
@@ -47,6 +47,8 @@ export type RequestRow = {
   /** Of a manga Request, once Mangarr has listed the chapters; of a comic, the released issues. */
   chapters: { available: number; total: number } | null
   status: RequestStatus; percent: number | null; requestedBy: string; requestedAt: string; availableAt: string | null
+  /** "About 25 minutes left", while it downloads and qBittorrent has an estimate. */
+  left: string | null
   /** Safe for a Requester: no release names, no reasons from the apps. stuck() says more. */
   stuckReason: string | null
   /** Of a podcast, manga or comic that is not Available: what it waits for, in words anyone may read. */
@@ -228,7 +230,7 @@ function toRow(r: RequestDbRow): RequestRow {
   const row: RequestRow = {
     id: r.id, mediaType: r.media_type, title: r.title, year: r.year, poster: r.poster, seasons: seasonsOf(r), follows: r.follow === 1,
     author: books ? books[0]?.author ?? null : r.media_type === 'podcast' ? podcastOf(r).artist : null, narrator: r.narrator || null, books: booksCount(r, books), albums: albumsCount(r), chapters: null,
-    status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null,
+    status, percent: status === 'downloading' ? percentOf(downloads, r.asked_at) : null, left: status === 'downloading' ? leftText(secondsLeft(downloads)) : null,
     requestedBy: r.requested_by, requestedAt: new Date(r.requested_at).toISOString(),
     availableAt: r.available_at === null ? null : new Date(r.available_at).toISOString(), stuckReason: reasonFor(r, false, downloads, books),
     waiting: r.media_type !== 'podcast' || r.available_at !== null ? null : r.added ? 'Waiting for the first episodes.' : 'Waiting to subscribe.',

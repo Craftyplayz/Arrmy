@@ -46,6 +46,15 @@
           "refId": "B",
           "expr": "qbittorrent_global_upload_speed_bytes",
           "legendFormat": "up"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "arrmy_download_limit_bytes > 0",
+          "legendFormat": "download limit"
         }
       ],
       "fieldConfig": {
@@ -232,6 +241,38 @@
           },
           "refId": "A",
           "expr": "qbittorrent_global_session_downloaded_bytes",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Still to download",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "arrmy_downloads_bytes_left",
           "instant": true
         }
       ],

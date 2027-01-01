@@ -32,6 +32,7 @@ test('counts from the tables, and never a title, name or release', async () => {
       VALUES (1, 'movie', 1, 'SecretTitle', 'mum', 0, 1000, 601000), (2, 'tv', 2, 'SecretShow', 'mum', 0, 0, NULL);
     INSERT INTO downloads (request_id, state, title, items, grabbed_at, reason)
       VALUES (2, 'dead', 'SecretRelease', '[]', 0, 'It could not be imported: SecretRelease.mkv'), (2, 'active', 'x', '[]', 0, NULL);
+    UPDATE downloads SET size = 1000, progress = 0.25 WHERE state = 'active';
     INSERT INTO problems (id, kind, summary, detail, opened_at, status, resolution) VALUES
       (1, 'vpn', 's', '{}', 0, 'resolved', 'It works again'), (2, 'indexers', 's', '{}', 0, 'resolved', 'Marked as resolved');
     INSERT INTO doctarr_runs (problem_id, kind, model, started_at, ended_at, solved) VALUES (1, 'investigation', 'haiku', 0, 1, 1);
@@ -46,12 +47,14 @@ test('counts from the tables, and never a title, name or release', async () => {
     'arrmy_request_to_available_seconds_bucket{media_type="movie",le="900"} 1',
     'arrmy_request_to_available_seconds_sum{media_type="movie"} 600',
     'arrmy_downloads_ended{state="dead",reason="import_failed"} 1',
+    'arrmy_downloads_bytes_left 750',
     'arrmy_problems_resolved{kind="vpn",by="doctarr"} 1',
     'arrmy_problems_resolved{kind="indexers",by="admin"} 1',
     'arrmy_doctarr_runs{kind="investigation",model="haiku",outcome="solved"} 1',
     'arrmy_app_up{app="radarr"} 0',
     'arrmy_vpn_forwarded_port 0',
   ]) assert.ok(text.split('\n').includes(line), line)
+  assert.ok(!text.includes('arrmy_download_limit_bytes '), 'no limit is claimed while qBittorrent is down')
   assert.doesNotMatch(text, /Secret|mum/)
   for (const line of text.trim().split('\n')) if (!line.startsWith('#')) assert.ok(METRIC_NAMES.includes(line.split(/[{ ]/)[0]), line)
 })

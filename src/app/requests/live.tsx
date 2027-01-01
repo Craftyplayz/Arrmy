@@ -35,11 +35,12 @@ function useRequests(initial: RequestRow[]) {
 }
 
 /** The status in words, with a bar while it downloads. */
-function Status({ request: { status, percent, stuckReason, waiting, title } }: { request: RequestRow }) {
+function Status({ request: { status, percent, left, stuckReason, waiting, title } }: { request: RequestRow }) {
   return (
     <>
       <p className={`state st-${status}`}><span>{STATUS[status]}</span>{percent !== null && <span className="pc">{percent}%</span>}</p>
       {percent !== null && <progress max={100} value={percent} aria-label={`Downloading ${title}`}>{percent}%</progress>}
+      {left && !stuckReason && <p className="muted">{left}</p>}
       {stuckReason ? <p className="stuck-note">{stuckReason}</p> : waiting && <p className="muted">{waiting}</p>}
     </>
   )

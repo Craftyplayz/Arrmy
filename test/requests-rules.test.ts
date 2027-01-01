@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, markTried, percentOf, phaseOf, pickRelease, type Release,
+  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, leftText, markTried, percentOf, secondsLeft, phaseOf, pickRelease, type Release,
   ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, watch,
 } from '../src/lib/requests/rules.ts'
 
@@ -104,6 +104,15 @@ test('status and percent, by size over all torrents', () => {
   assert.equal(percentOf([download({ state: 'imported', size: 100 }), download({ size: 100, progress: 0 })], 0), 50)
   assert.equal(percentOf([download({ state: 'imported', size: 100, grabbed_at: 1 }), download({ size: 100, progress: 0, grabbed_at: 9 })], 5), 0, 'imported before seasons were added')
   assert.equal(percentOf([download({ state: 'imported' })], 0), null)
+})
+
+test('the time left is the longest of the downloads under way, and unknown when one has no estimate', () => {
+  assert.equal(secondsLeft([download({ eta: 600 }), download({ eta: 1500 }), download({ state: 'dead', eta: 9 }), download({ state: 'imported' })]), 1500)
+  assert.equal(secondsLeft([download({ eta: 600 }), download({ eta: 100, finished_at: 5 })]), 600)
+  for (const none of [undefined, null, 8_640_000, -1]) assert.equal(secondsLeft([download({ eta: 600 }), download({ eta: none })]), null)
+  assert.equal(secondsLeft([download({ state: 'imported' })]), null)
+  assert.deepEqual([null, 20, 1500, 5400, 7000, 36 * 3600, 4 * 86400].map(leftText),
+    [null, 'About a minute left', 'About 25 minutes left', 'About 2 hours left', 'About 2 hours left', 'About 2 days left', 'About 4 days left'])
 })
 
 test('backoff and import retries', () => {

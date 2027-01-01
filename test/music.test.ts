@@ -130,7 +130,7 @@ class World {
 
   start(albumId: number) {
     const downloadId = HASH(albumId), title = `Band - ${albumId} FLAC`
-    this.torrents.push({ hash: downloadId.toLowerCase(), name: title, state: 'downloading', category: 'music', progress: 0.5, downloaded: 500, size: 1000, dlspeed: 1, num_seeds: 3, num_leechs: 0, has_metadata: true })
+    this.torrents.push({ hash: downloadId.toLowerCase(), name: title, state: 'downloading', category: 'music', progress: 0.5, downloaded: 500, size: 1000, dlspeed: 1, num_seeds: 3, num_leechs: 0, has_metadata: true, eta: albumId * 10 })
     this.queue.push({ id: albumId * 10, artistId: 5, albumId, downloadId, title, size: 1000, sizeleft: 500, status: 'downloading', trackedDownloadState: 'downloading', protocol: 'TorrentDownloadProtocol' })
     this.history.push({ albumId, artistId: 5, eventType: 'grabbed', date: new Date().toISOString(), downloadId, sourceTitle: title, data: { guid: `g${albumId}` } })
   }
@@ -211,6 +211,7 @@ test('the artist is added with nothing monitored but the chosen albums, and each
   assert.ok(!world.commands.some((c) => /search/i.test(c.name)))
   await later()
   assert.deepEqual(albumStates(id).map((a) => a.state), ['Downloading 50%', 'Downloading 50%'])
+  assert.equal(getRequest(id)!.left, 'About 17 minutes left') // qBittorrent's own figure, of the slower of the two
 
   world.import(101)
   await later()

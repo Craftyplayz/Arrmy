@@ -1,6 +1,7 @@
 // What /api/metrics says, in Prometheus' text format. Counts only: never a title, a username or a release name.
 import { createHmac } from 'node:crypto'
 import { body, http } from '../apps/http.ts'
+import { qbit } from '../apps/qbit.ts'
 import { db } from '../db.ts'
 import { doctarrBudget } from '../doctarr/store.ts'
 import { env } from '../env.ts'
@@ -19,6 +20,8 @@ const METRICS = {
   arrmy_requests: ['gauge', 'Requests by status and media type'],
   arrmy_request_to_available_seconds: ['histogram', 'From asking to Available, over the Requests that exist'],
   arrmy_downloads_ended: ['gauge', 'Downloads that were dropped, by state and reason'],
+  arrmy_downloads_bytes_left: ['gauge', 'What the downloads under way still have to fetch'],
+  arrmy_download_limit_bytes: ['gauge', 'The download speed limit set in qBittorrent per second, 0 when there is none'],
   arrmy_problems: ['gauge', 'Problems ever opened, by kind and status'],
   arrmy_problems_resolved: ['gauge', 'Resolved Problems, by kind and by who resolved them'],
   arrmy_doctarr_runs: ['gauge', 'Doctarr runs by kind, model and outcome'],
@@ -59,7 +62,8 @@ async function vpnValue(path: string, key: string): Promise<unknown> {
 }
 
 export async function metricsText(): Promise<string> {
-  const [apps, port, ip] = await Promise.all([appsStatus(), vpnValue('/v1/openvpn/portforwarded', 'port'), vpnValue('/v1/publicip/ip', 'public_ip')])
+  const [apps, port, ip, transfer] = await Promise.all([appsStatus(), vpnValue('/v1/openvpn/portforwarded', 'port'), vpnValue('/v1/publicip/ip', 'public_ip'),
+    qbit.get<{ dl_rate_limit?: number }>('/transfer/info', undefined, 5000).catch(() => undefined)])
   const out: string[] = []
   const line = (name: string, labels: Record<string, string | number>, value: number) => {
     const inner = Object.entries(labels).map(([k, v]) => `${k}="${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`).join(',')
@@ -93,6 +97,9 @@ export async function metricsText(): Promise<string> {
   }
 
   family('arrmy_downloads_ended', rows(`SELECT state, ${REASON} AS reason, count(*) AS n FROM downloads WHERE state IN ('dead', 'refused') GROUP BY 1, 2`))
+  single('arrmy_downloads_bytes_left', Math.round(rows("SELECT coalesce(sum(size * (1 - progress)), 0) AS n FROM downloads WHERE state = 'active'")[0]!.n))
+  // left out while qBittorrent does not answer: a 0 would read as no limit
+  if (typeof transfer?.dl_rate_limit === 'number') single('arrmy_download_limit_bytes', transfer.dl_rate_limit)
   family('arrmy_problems', rows('SELECT kind, status, count(*) AS n FROM problems GROUP BY 1, 2'))
   // the Admin's own words first; then a Doctarr run Arrmy judged to have worked; anything else went away by itself
   family('arrmy_problems_resolved', rows(`SELECT kind, CASE

@@ -149,6 +149,8 @@ export function finishedNewest(plays: { season: number | null; episode: number |
 export type Torrent = {
   hash: string; state: string; category: string; progress: number; downloaded: number; size: number; dlspeed: number
   num_seeds: number; num_leechs: number; has_metadata?: boolean; name?: string; content_path?: string; save_path?: string
+  /** Seconds; 8640000 when qBittorrent has no estimate. */
+  eta?: number
 }
 type Watched = { seen_at: number | null; has_metadata: number; bytes: number; idle_ms: number }
 
@@ -180,6 +182,7 @@ const percentText = (progress: number) => `${Math.floor(progress * 100)}%`
 export type DownloadFacts = {
   state: string; size: number; progress: number; has_metadata: number; torrent_state: string | null; idle_ms: number
   moved_at: number | null; seeders: number; finished_at: number | null; grabbed_at: number; protocol: string
+  eta?: number | null
 }
 
 export const statusOf = (availableAt: number | null, downloads: DownloadFacts[]): RequestStatus =>
@@ -191,6 +194,25 @@ export function percentOf(downloads: DownloadFacts[], askedAt: number): number |
   const counted = downloads.filter((d) => d.state === 'active' || (d.state === 'imported' && d.grabbed_at >= askedAt))
   const total = counted.reduce((sum, d) => sum + Math.max(d.size, 1), 0)
   return Math.floor((100 * counted.reduce((sum, d) => sum + Math.max(d.size, 1) * (d.state === 'imported' ? 1 : d.progress), 0)) / total)
+}
+
+const NO_ETA = 8_640_000 // qBittorrent's "no estimate"
+
+/**
+ * Seconds until the last of a Request's downloads is in: they run side by side, so the longest. null when any of them
+ * has no estimate, since then nobody knows. It is qBittorrent's own figure, so it follows whatever speed limit is set.
+ */
+export function secondsLeft(downloads: DownloadFacts[]): number | null {
+  const active = downloads.filter((d) => d.state === 'active' && d.finished_at === null)
+  if (!active.length || active.some((d) => d.eta == null || d.eta < 0 || d.eta >= NO_ETA)) return null
+  return Math.max(...active.map((d) => d.eta!))
+}
+
+export function leftText(seconds: number | null): string | null {
+  if (seconds === null) return null
+  const minutes = Math.round(seconds / 60), hours = Math.round(seconds / 3600)
+  const about = minutes < 2 ? 'a minute' : minutes < 90 ? `${minutes} minutes` : hours < 36 ? `${hours} hours` : `${Math.round(hours / 24)} days`
+  return `About ${about} left`
 }
 
 /** Whether to ask the app again to import a finished download, or to give up. */
