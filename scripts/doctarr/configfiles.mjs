@@ -20,7 +20,7 @@ export const FILES = {
     file: 'qBittorrent/qBittorrent.conf', line: ini,
     keys: {
       'Session\\Port': /^[1-9]\d{3,4}$/, 'Session\\Interface': /^tun0$/, 'Session\\InterfaceName': /^tun0$/, 'Session\\DefaultSavePath': /^\/data\/torrents$/,
-      'Session\\QueueingSystemEnabled': /^false$/, 'Session\\DHTEnabled': bool, 'Session\\PeXEnabled': bool, 'Session\\LSDEnabled': bool,
+      'Session\\QueueingSystemEnabled': bool, 'Session\\DHTEnabled': bool, 'Session\\PeXEnabled': bool, 'Session\\LSDEnabled': bool,
       'Session\\MaxConnections': /^[1-9]\d{1,3}$/, 'WebUI\\Port': /^8080$/, 'WebUI\\Address': /^\*$/,
     },
   },

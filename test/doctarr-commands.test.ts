@@ -297,6 +297,13 @@ async function setup() {
   return { does, writes, asked, stack, fake, HASH, fix: (...words: string[]) => does.fix(words) }
 }
 
+test('queueing goes both ways: switched off to rule it out, and back on after', async () => {
+  const { fix } = await setup()
+  assert.match(await fix('setting', 'qbittorrent', 'queueing_enabled', 'true'), /-> true$/)
+  assert.match(await fix('setting', 'qbittorrent', 'queueing_enabled', 'false'), /-> false$/)
+  await fix('config', 'qbittorrent', 'Session\\QueueingSystemEnabled', 'true')
+})
+
 test('nothing can raise the upload cap', async () => {
   const { fix, does, writes, stack } = await setup()
   for (const path of ['/app/setPreferences?json={"up_limit":0}', '/transfer/setUploadLimit?limit=0', '/transfer/toggleSpeedLimitsMode', '/torrents/delete?hashes=all&deleteFiles=true'])

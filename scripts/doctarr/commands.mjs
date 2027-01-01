@@ -15,7 +15,7 @@ export const REGIONS = [
 const bool = /^(true|false)$/
 // qBittorrent settings the Doctarr may change. The upload limits are not in it, and see uploadGuard.
 export const QBIT_KEYS = {
-  current_network_interface: /^tun0$/, current_interface_address: /^$/, listen_port: /^[1-9]\d{3,4}$/, dht: bool, pex: bool, lsd: bool, queueing_enabled: /^false$/,
+  current_network_interface: /^tun0$/, current_interface_address: /^$/, listen_port: /^[1-9]\d{3,4}$/, dht: bool, pex: bool, lsd: bool, queueing_enabled: bool,
   max_connec: /^[1-9]\d{1,3}$/, max_connec_per_torrent: /^[1-9]\d{1,2}$/, announce_to_all_trackers: bool, announce_to_all_tiers: bool,
 }
 /** The 2 MB/s cap protects everyone else on the network. Nothing can raise it, not even the Admin's click. */
