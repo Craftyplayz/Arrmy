@@ -16,7 +16,7 @@ When something breaks on the way, the Doctarr fixes it by itself.
 
 <br>
 
-<img src="mockups/shots/refined/search-desktop.jpg" alt="The Search page: a Wicked backdrop, the search field, and rows of Popular and Upcoming posters" width="100%">
+<img src="docs/screenshots/search-desktop.png" alt="The Search page: the search field, Media Type chips, and rows of Popular and Upcoming posters" width="100%">
 
 </div>
 
@@ -29,22 +29,28 @@ Arrmy is built for people who use Netflix and nothing more. The pictures carry t
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="mockups/shots/refined/title-desktop.jpg" alt="A title page with backdrop, poster, overview and the Request button">
-      <p align="center"><b>Find it</b><br>Every title has its backdrop, cast, trailer and one amber Request button.</p>
+      <img src="docs/screenshots/title-desktop.png" alt="A title page with backdrop, poster, overview and the Request button">
+      <p align="center"><b>Find it</b><br>Every title has its backdrop, overview, trailer and one amber Request button.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="mockups/shots/refined/request-desktop.jpg" alt="A Request page showing Downloading at 43 percent with a four-step tracker">
+      <img src="docs/screenshots/request-desktop.png" alt="A Request page showing Downloading at 36 percent with a four-step tracker">
       <p align="center"><b>Watch it arrive</b><br>Requested, Found, Downloading, Available: live, with the percentage.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="mockups/shots/refined/requests-desktop.jpg" alt="The Requests list with posters, who asked, and each status">
+      <img src="docs/screenshots/requests-desktop.png" alt="The Requests list with posters, who asked, and each status">
       <p align="center"><b>See everyone's Requests</b><br>Who asked for what, and where each one is.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="mockups/shots/refined/later-desktop.jpg" alt="One search for dune returning movies, TV, ebooks, audiobooks, music, comics, manga and podcasts">
+      <img src="docs/screenshots/results-desktop.png" alt="A search for harry potter returning the movie, the TV show, the audiobook, the ebook and a podcast">
       <p align="center"><b>Every Media Type in one search</b><br>Movies, TV, audiobooks, ebooks, music, comics, manga and podcasts.</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <img src="docs/screenshots/discover-desktop.png" alt="The Discover page: shows on the air soon, and movies and shows by genre">
+      <p align="center"><b>Not sure what to watch?</b><br>Discover shows what is trending, what is coming soon, and every genre.</p>
     </td>
   </tr>
 </table>
@@ -55,10 +61,10 @@ One layout from 320px to 2560px. On a phone the links move to a bottom tab bar.
 
 <table>
   <tr>
-    <td align="center"><img src="mockups/shots/refined/sign-in-phone.jpg" alt="Sign-in on a phone" width="180"><br><sub>Sign in</sub></td>
-    <td align="center"><img src="mockups/shots/refined/search-phone.jpg" alt="Search on a phone" width="180"><br><sub>Search</sub></td>
-    <td align="center"><img src="mockups/shots/refined/title-phone.jpg" alt="A title on a phone" width="180"><br><sub>A title</sub></td>
-    <td align="center"><img src="mockups/shots/refined/request-phone.jpg" alt="A Request on a phone" width="180"><br><sub>A Request</sub></td>
+    <td align="center"><img src="docs/screenshots/search-phone.png" alt="Search on a phone" width="180"><br><sub>Search</sub></td>
+    <td align="center"><img src="docs/screenshots/title-phone.png" alt="A title on a phone" width="180"><br><sub>A title</sub></td>
+    <td align="center"><img src="docs/screenshots/request-phone.png" alt="A Request on a phone" width="180"><br><sub>A Request</sub></td>
+    <td align="center"><img src="docs/screenshots/requests-phone.png" alt="The Requests list on a phone" width="180"><br><sub>Requests</sub></td>
   </tr>
 </table>
 
@@ -71,12 +77,12 @@ Requesters never see the machinery. The Admin sees all of it, in a quieter grey 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="mockups/shots/refined/admin-desktop.jpg" alt="The Admin page: Needs you panels, connected apps, accounts">
+      <img src="docs/screenshots/admin-desktop.png" alt="The Admin page: Needs you panels with the Doctarr answer, and every connected app up">
       <p align="center"><b>The Admin page</b><br>What needs you, every connected app and its version, the Doctarr's runs, accounts and the audit log.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="mockups/shots/refined/request-admin-desktop.jpg" alt="A Request with the Admin area: Problems, Manage buttons and the Request Log">
-      <p align="center"><b>The Request Log</b><br>Every step of a Request with its release, indexer, size and speed. Search again or try another release in one click.</p>
+      <img src="docs/screenshots/request-admin-desktop.png" alt="A Request with the Admin area: magnet and file upload, Manage buttons and the Request Log">
+      <p align="center"><b>The Request Log</b><br>Every step of a Request with its release. Paste a magnet, upload a file, search again or try another release in one click.</p>
     </td>
   </tr>
 </table>
@@ -164,7 +170,7 @@ Every download goes through qBittorrent inside gluetun's VPN.
 - **Nightly backup and updates.** A backup at 04:00, updates at 04:30, and a rollback when a new image will not start.
 - **Uploads and magnets.** The Admin can upload a file or paste a magnet straight into a Request.
 
-> The screens above are from the design reference in [`mockups/`](mockups/index.html), which the live pages follow. The rules behind them are in [DESIGN.md](DESIGN.md).
+> Every screenshot is of the live site. The design rules behind it are in [DESIGN.md](DESIGN.md).
 
 <br>
 
