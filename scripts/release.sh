@@ -36,10 +36,10 @@ git push origin "$TAG"
 SHA="$(git rev-parse HEAD)"
 echo "Waiting for the image of ${SHA:0:7}..."
 RUN=""
-for _ in $(seq 1 30); do
+for _ in $(seq 1 100); do
   RUN="$(gh run list --workflow image.yml --commit "$SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
   [ -n "$RUN" ] && break
-  sleep 10
+  sleep 3
 done
 [ -n "$RUN" ] || die "No image build started for $SHA (only v* tags build)."
 gh run watch "$RUN" --exit-status >/dev/null || die "The image build failed: gh run view $RUN --log-failed"
@@ -63,12 +63,12 @@ light() {
   [ -n "$hook" ] || return 1
   api -X POST "$PORTAINER_URL/api/stacks/webhooks/$hook" >/dev/null || return 1
   echo "Portainer is deploying $REF: only what changed."
-  for i in $(seq 1 60); do
-    sleep 10
+  for i in $(seq 1 200); do
+    sleep 3
     case "$(status)" in
       4) return 1 ;;
       1) if [ "$(field GitConfig.ConfigHash)" = "$SHA" ]; then return 0; fi
-         [ "$i" -lt 12 ] || return 1 ;; # two minutes and it never started
+         [ "$i" -lt 40 ] || return 1 ;; # two minutes and it never started
     esac
   done
   return 1
