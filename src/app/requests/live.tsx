@@ -159,7 +159,7 @@ export function RequestsTable({ initial, me, admin }: { initial: ListedRequest[]
           <ul className="rshelf">
             {done.slice(0, all ? undefined : SHELF).map((r) => (
               <li key={r.id} data-request={r.id}>
-                {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : <span />}
+                {r.poster ? <img src={r.poster} {...(r.small && { srcSet: `${r.small} 342w, ${r.poster} 500w`, sizes: '(min-width: 700px) 170px, 43vw' })} alt="" loading="lazy" decoding="async" /> : <span />}
                 <h3><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
                 <p>{titleLine(r)}</p>
                 {r.availableAt && <p className="st-available">Since <time dateTime={r.availableAt} suppressHydrationWarning>{whenDay(r.availableAt)}</time></p>}
