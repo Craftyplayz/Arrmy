@@ -33,5 +33,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: ARRMY_VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # The last image is the cache. GitHub's own cache is kept per tag, so no release ever found the one before it,
+          # and writing it took 49 s of each build. With this the layer that holds the Doctarr's tools stays the same one,
+          # which the server then does not fetch again.
+          cache-from: type=registry,ref=ghcr.io/craftyplayz/arrmy:latest
+          cache-to: type=inline

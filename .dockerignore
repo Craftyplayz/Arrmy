@@ -7,5 +7,6 @@
 .mcp.json
 config
 docs
+mockups
 node_modules
 *.tsbuildinfo
