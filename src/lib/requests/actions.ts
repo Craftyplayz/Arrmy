@@ -606,6 +606,25 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
 export type CouldGo = { id: number; mediaType: 'movie' | 'tv'; title: string; year: number | null; poster: string | null; bytes: number; availableAt: number; lastWatched: number | null; keptAt: number | null }
 
 /** Movies and shows nobody has played for long, largest first. bytes: of the whole show, also where Remove would leave seasons nobody requested. Empty while no play was ever recorded: "never watched" would be a guess. */
+let sizesKept: { at: number; sizes: ReturnType<typeof readSizes> } | undefined
+
+async function readSizes() {
+  const [movies, shows] = await Promise.all([
+    arr('radarr', 5_000).get<{ id: number; sizeOnDisk?: number }[]>('/movie'),
+    arr('sonarr', 5_000).get<{ id: number; statistics?: { sizeOnDisk?: number } }[]>('/series'),
+  ])
+  return { movie: new Map(movies.map((m) => [m.id, m.sizeOnDisk ?? 0])), tv: new Map(shows.map((s) => [s.id, s.statistics?.sizeOnDisk ?? 0])) }
+}
+
+/** What each movie and show takes on disk, as Radarr and Sonarr said up to 5 minutes ago: both whole libraries were fetched at every view of the Admin page. */
+function librarySizes() {
+  if (sizesKept && Date.now() - sizesKept.at < 300_000) return sizesKept.sizes
+  const sizes = readSizes()
+  sizes.catch(() => { if (sizesKept?.sizes === sizes) sizesKept = undefined }) // a failure is asked again next time
+  sizesKept = { at: Date.now(), sizes }
+  return sizes
+}
+
 export async function couldGoList(now = Date.now()): Promise<CouldGo[]> {
   if (!hasHistory()) return []
   const rows = db().prepare(`SELECT id, title, year, poster, media_type AS mediaType, app_id, available_at AS availableAt,
@@ -613,11 +632,7 @@ export async function couldGoList(now = Date.now()): Promise<CouldGo[]> {
       (SELECT max(watched_at) FROM plays p WHERE p.media_type = r.media_type AND p.external_id = r.external_id) AS lastWatched
     FROM requests r WHERE media_type IN ('movie', 'tv') AND available_at IS NOT NULL AND app_id IS NOT NULL AND NOT removing`).all() as (Omit<CouldGo, 'bytes'> & { app_id: number })[]
   if (!rows.length) return []
-  const [movies, shows] = await Promise.all([
-    arr('radarr', 5_000).get<{ id: number; sizeOnDisk?: number }[]>('/movie'),
-    arr('sonarr', 5_000).get<{ id: number; statistics?: { sizeOnDisk?: number } }[]>('/series'),
-  ])
-  const sizes = { movie: new Map(movies.map((m) => [m.id, m.sizeOnDisk ?? 0])), tv: new Map(shows.map((s) => [s.id, s.statistics?.sizeOnDisk ?? 0])) }
+  const sizes = await librarySizes()
   return couldGo(rows.map(({ app_id, ...r }) => ({ ...r, bytes: sizes[r.mediaType].get(app_id) ?? 0 })), now)
 }
 

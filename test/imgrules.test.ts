@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { allowed, isPicture, sized } from '../src/lib/imgrules.ts'
+import { allowed, isPicture, pictureStore, sized } from '../src/lib/imgrules.ts'
 
 test('only https addresses on the known art sites are fetched', () => {
   for (const ok of ['https://image.tmdb.org/t/p/w500/a.jpg', 'https://artworks.thetvdb.com/banners/x.jpg', 'https://ia800100.us.archive.org/1/items/x.jpg', 'https://archive.org/download/x/a.jpg', 'https://comicvine.gamespot.com/a/uploads/scale_medium/1/a.jpg', 'https://is1-ssl.mzstatic.com/image/a.jpg'])
@@ -24,4 +24,14 @@ test('a TMDB original is asked for at the width the page needs; other addresses 
 test('only real picture types are passed on, never SVG or a web page', () => {
   for (const ok of ['image/jpeg', 'image/png', 'image/webp; charset=binary', 'IMAGE/AVIF']) assert.equal(isPicture(ok), true, ok)
   for (const bad of ['image/svg+xml', 'text/html', 'image/jpegx', '', null]) assert.equal(isPicture(bad), false, String(bad))
+})
+
+test('kept pictures: the least recently asked for goes first, and a large one is not kept', () => {
+  const store = pictureStore(10, 6), of = (n: number) => new Uint8Array(n)
+  store.set('a', 'image/png', of(4))
+  store.set('b', 'image/png', of(4))
+  store.set('big', 'image/png', of(7))
+  assert.deepEqual([store.get('a')?.bytes.length, store.get('big')], [4, undefined])
+  store.set('c', 'image/png', of(4)) // 12 bytes: b, which was not asked for again, goes
+  assert.deepEqual(['a', 'b', 'c'].map((url) => Boolean(store.get(url))), [true, false, true])
 })

@@ -251,11 +251,15 @@ export async function reconcile(): Promise<void> {
   // not added yet: that is the search's first step
   const ids = new Set(db().prepare(`SELECT id FROM requests r WHERE added = 1 AND media_type IN ('movie', 'tv', 'music') AND (available_at IS NULL OR next_search_at IS NOT NULL
     OR EXISTS (SELECT 1 FROM downloads WHERE request_id = r.id AND state IN ('grabbing', 'active', 'removing')))`).all().map((r) => r.id as number))
+  // an app's queue is read once for the round, not once for each of its Requests
+  const queues = new Map<string, ReturnType<typeof readQueue>>()
+  const queueOf = (type: RequestDbRow['media_type']) => queues.get(type) ?? queues.set(type, readQueue(type)).get(type)!
   // downloads the apps started by themselves for Available Requests: upgrades and new episodes
   for (const type of ['movie', 'tv', 'music'] as const) {
     if (!db().prepare('SELECT 1 FROM requests WHERE media_type = ? AND available_at IS NOT NULL').get(type)) continue
     await attempt(`${appName(type)} queue`, async () => {
-      for (const { appId } of await readQueue(type)) {
+      // a season pack is one line for each episode, all of the same show
+      for (const appId of new Set((await queueOf(type)).map((q) => q.appId))) {
         const row = db().prepare('SELECT id FROM requests WHERE media_type = ? AND app_id = ?').get(type, appId)
         if (row) ids.add(row.id as number)
       }
@@ -267,7 +271,7 @@ export async function reconcile(): Promise<void> {
     if (!type || down.has(type) || isLocked(id)) continue // locked: it is being worked on, the next round is 30 seconds away
     let seen: Seen | null = null
     await attempt(`request ${id}`, () => lock(id, async () => {
-      seen = await look(id).catch((error) => {
+      seen = await look(id, queueOf).catch((error) => {
         if (!(error instanceof HttpError)) down.add(type) // not answering: don't wait for it again for every Request
         throw error
       })
@@ -283,7 +287,7 @@ type Seen = { media: Media; phase: Phase; uncovered: Item[] }
  * Reads everything the app says of a Request and brings its rows and log up to date. Call it inside lock().
  * Null when the Request is gone or the app doesn't have the title (yet).
  */
-async function look(id: number): Promise<Seen | null> {
+async function look(id: number, queueOf: (type: RequestDbRow['media_type']) => ReturnType<typeof readQueue> = readQueue): Promise<Seen | null> {
   const r = requestRow(id)
   if (!r || r.removing) return null
   const media = await readMedia(r)
@@ -292,7 +296,7 @@ async function look(id: number): Promise<Seen | null> {
     return null
   }
   const ours = new Set(media.items.map((i) => i.id))
-  const queue = (await readQueue(r.media_type)).filter((q) => ours.has(q.itemId))
+  const queue = (await queueOf(r.media_type)).filter((q) => ours.has(q.itemId))
   if (r.app_id !== media.appId) updateRequest(id, { app_id: media.appId })
   if (media.albums) {
     // read again: more albums may have been asked for meanwhile

@@ -1,6 +1,6 @@
 import { accountOrRefusal } from '../../../lib/auth/session.ts'
 import { vouchedFor } from '../../../lib/img.ts'
-import { allowed, isPicture, MAX_BYTES } from '../../../lib/imgrules.ts'
+import { allowed, isPicture, MAX_BYTES, pictureStore } from '../../../lib/imgrules.ts'
 
 const refused = (status: number, error: string) => Response.json({ error }, { status })
 
@@ -11,7 +11,16 @@ let going = 0
 /** Next would answer HEAD by running GET, downloading the picture for nobody. */
 export const HEAD = () => new Response(null, { status: 405, headers: { allow: 'GET' } })
 
-// shortcut: nothing is kept on the server, only in the browser for 30 days; keep files on disk if the art sites get slow or rate-limit.
+// The same posters are on everyone's home page: 32 MB of the small ones stay in memory, so only the first to ask waits for the art site.
+// shortcut: nothing is kept on disk, and a browser keeps its own copy for 30 days; keep files on disk if the art sites get slow or rate-limit.
+const store = pictureStore(32 * 1024 * 1024, 300 * 1024)
+const sent = (type: string, bytes: Uint8Array) => new Response(bytes as BodyInit, {
+  headers: {
+    'content-type': type, 'cache-control': 'private, max-age=2592000, immutable',
+    'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+  },
+})
+
 /** A poster, backdrop or photo from one of the known art sites, fetched by Arrmy so the browser never contacts that site. */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams, asked = query.get('u') ?? ''
@@ -21,6 +30,8 @@ export async function GET(request: Request) {
     const account = await accountOrRefusal(request)
     if (account instanceof Response) return account
   }
+  const have = store.get(asked)
+  if (have) return sent(have.type, have.bytes)
   if (going >= MOST_AT_ONCE) return refused(503, 'Too many pictures at once')
   going++
   try {
@@ -53,12 +64,9 @@ export async function GET(request: Request) {
       if ((bytes += part.length) > MAX_BYTES) return refused(502, 'Not a picture, or too large')
       parts.push(part)
     }
-    return new Response(Buffer.concat(parts), {
-      headers: {
-        'content-type': type!, 'cache-control': 'private, max-age=2592000, immutable',
-        'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
-      },
-    })
+    const picture = Buffer.concat(parts)
+    store.set(asked, type!, picture)
+    return sent(type!, picture)
   } catch (error) {
     console.error(`[img] ${url?.hostname}: ${(error as Error).message} ${((error as Error).cause as NodeJS.ErrnoException | undefined)?.code ?? ''}`)
     return refused(502, 'The picture could not be fetched')

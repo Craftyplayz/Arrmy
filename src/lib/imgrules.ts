@@ -25,5 +25,28 @@ export const sized = (url: string, kind: Kind) =>
   url.replace(kind === 'thumb' ? /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\// : /^(https:\/\/image\.tmdb\.org\/t\/p\/)original\//, `$1${WIDTH[kind]}/`)
 
 export const MAX_BYTES = 8 * 1024 * 1024
+
+/** Pictures kept in memory, the least recently asked for dropped first once they pass maxBytes together. One over maxEach is not kept. */
+export function pictureStore(maxBytes: number, maxEach: number) {
+  const kept = new Map<string, { type: string; bytes: Uint8Array }>()
+  let total = 0
+  return {
+    get(url: string) {
+      const hit = kept.get(url)
+      if (hit) kept.delete(url), kept.set(url, hit) // asked for again: the last to go
+      return hit
+    },
+    set(url: string, type: string, bytes: Uint8Array) {
+      if (bytes.length > maxEach || kept.has(url)) return
+      kept.set(url, { type, bytes })
+      total += bytes.length
+      for (const [old, picture] of kept) {
+        if (total <= maxBytes) break
+        kept.delete(old)
+        total -= picture.bytes.length
+      }
+    },
+  }
+}
 /** No SVG: it can carry script, and it would be served from Arrmy's own address. */
 export const isPicture = (contentType: string | null) => /^image\/(jpeg|png|webp|gif|avif)\s*(;|$)/i.test(contentType ?? '')

@@ -21,10 +21,21 @@ export async function plexMachineId(timeout?: number): Promise<string | null> {
 const plex = async (path: string): Promise<any> =>
   (await body<any>(await http('plex', env.PLEX_URL + path, { headers: { Accept: 'application/json', 'X-Plex-Token': env.PLEX_TOKEN ?? '' } })))?.MediaContainer
 
+const kept = new Map<string, { at: number; got: Promise<any> }>()
+/** A listing of the library, kept for 20 seconds: a round that checks several Requests reads each section once, not once for each. */
+function listed(path: string): Promise<any> {
+  const hit = kept.get(path)
+  if (hit && Date.now() - hit.at < 20_000) return hit.got
+  const got = plex(path)
+  got.catch(() => kept.delete(path))
+  kept.set(path, { at: Date.now(), got })
+  return got
+}
+
 type Kind = 'movie' | 'tv' | 'music'
 const SECTION: Record<Kind, string> = { movie: 'movie', tv: 'show', music: 'artist' }
 const sections = async (type: Kind): Promise<any[]> =>
-  ((await plex('/library/sections'))?.Directory ?? []).filter((s: any) => s.type === SECTION[type])
+  ((await listed('/library/sections'))?.Directory ?? []).filter((s: any) => s.type === SECTION[type])
 
 const filesIn = (item: any): string[] => (item.Media ?? []).flatMap((m: any) => (m.Part ?? []).map((p: any) => p.file))
 
@@ -38,10 +49,10 @@ export async function plexHas(type: Kind, id: number, wanted: { season: number |
   for (const section of await sections(type)) {
     // shortcut: every track of the library, matched by file alone (Plex shares no id with Lidarr); page it if a big library makes this slow
     if (type === 'music') {
-      for (const track of (await plex(`/library/sections/${section.key}/all?type=10`))?.Metadata ?? []) for (const file of filesIn(track)) files.set(file, String(track.grandparentRatingKey ?? ''))
+      for (const track of (await listed(`/library/sections/${section.key}/all?type=10`))?.Metadata ?? []) for (const file of filesIn(track)) files.set(file, String(track.grandparentRatingKey ?? ''))
       continue
     }
-    const items: any[] = (await plex(`/library/sections/${section.key}/all?type=${type === 'movie' ? 1 : 2}&includeGuids=1`))?.Metadata ?? []
+    const items: any[] = (await listed(`/library/sections/${section.key}/all?type=${type === 'movie' ? 1 : 2}&includeGuids=1`))?.Metadata ?? []
     const matches = items.filter((i) => i.Guid?.some((g: any) => g.id === guid))
     if (type === 'movie') {
       if (matches.length) return String(matches[0].ratingKey ?? '')
