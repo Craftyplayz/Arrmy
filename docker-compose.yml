@@ -703,6 +703,10 @@ services:
     pull_policy: missing
     restart: unless-stopped
     logging: *logging
+    # Stopped within a minute or two of a start, it is still writing out what it read back from its write-ahead log, a
+    # stream every 80 ms, and took the full 10 s (runs 18b to 21). What is not written out stays in that log (/loki/wal)
+    # and is read back at the next start, which is what the log is for.
+    stop_grace_period: 3s
     command: [-config.file=/etc/loki/config.yml]
     volumes:
       - ${CONFIG_DIR:?}/monitoring/loki.yml:/etc/loki/config.yml:ro
