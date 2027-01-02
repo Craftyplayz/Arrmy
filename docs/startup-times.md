@@ -105,7 +105,7 @@ You said yes to what was recommended. In v2.11.0:
 - Shelf headers are as tall as their arrows on a laptop, so the shelves below no longer move. The sign-in wall loads the 185 px posters. The Requests page asks every 30 s while every Request is Available. Cards no longer fetch their page's Loading shell when they scroll into view.
 - The settings log reads the apps every 30 minutes. Mangarr's and Kapowarr's lists are read every 10 minutes while every manga or comic Request is Available; a new Request or a finished download still asks at once. The Doctarr asks for a job every 20 s.
 
-The unused images were removed from the server after that release (see the numbers below).
+After that release 134 unused images were removed from the server, all of them old versions of images the server still runs (115 were old Arrmy releases): Docker's images went from 46.9 GB to 29.2 GB. Left alone, as nothing runs them and they may be wanted: Tdarr (3.1 GB), Kometa, autobrr and two unnamed images.
 
 Said no to: an own image of LazyLibrarian, and reading waiting Requests less often (files added by hand must show soon).
 
