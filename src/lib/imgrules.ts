@@ -22,8 +22,14 @@ const WIDTH = { poster: 'w500', backdrop: 'w1280', face: 'w185', thumb: 'w185', 
 /** TMDB's full-size originals are several megabytes: the width a page needs is asked for instead.
  * thumb: a poster shown under 100 pixels wide, whatever width its address names: a fifth of the bytes of the usual one.
  * card: the same for a card on a screen that cannot show 500 pixels of it. */
-export const sized = (url: string, kind: Kind) =>
-  url.replace(kind === 'thumb' || kind === 'card' ? /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\// : /^(https:\/\/image\.tmdb\.org\/t\/p\/)original\//, `$1${WIDTH[kind]}/`)
+export const sized = (url: string, kind: Kind) => (kind === 'thumb' || kind === 'card'
+  ? url.replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\//, `$1${WIDTH[kind]}/`).replace(TVDB_POSTER, '$1_t$2')
+  : url.replace(/^(https:\/\/image\.tmdb\.org\/t\/p\/)original\//, `$1${WIDTH[kind]}/`))
+
+// TheTVDB's posters are 680 pixels wide and 350 to 570 KB; name_t.jpg is the same one 340 wide, 50 to 190 KB
+const TVDB_POSTER = /^(https:\/\/artworks\.thetvdb\.com\/banners\/(?:[\w-]+\/)*posters\/[\w-]+?)(?<!_t)(\.(?:jpg|png))$/
+/** The full-size address of a small TheTVDB poster, for one that has no small version; null for any other address. */
+export const fullSize = (url: string) => (/^https:\/\/artworks\.thetvdb\.com\/banners\/(?:[\w-]+\/)*posters\/[\w-]+_t\.(?:jpg|png)$/.test(url) ? url.replace(/_t(\.\w+)$/, '$1') : null)
 
 export const MAX_BYTES = 8 * 1024 * 1024
 

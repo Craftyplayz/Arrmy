@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { allowed, isPicture, pictureStore, sized } from '../src/lib/imgrules.ts'
+import { allowed, fullSize, isPicture, pictureStore, sized } from '../src/lib/imgrules.ts'
 
 test('only https addresses on the known art sites are fetched', () => {
   for (const ok of ['https://image.tmdb.org/t/p/w500/a.jpg', 'https://artworks.thetvdb.com/banners/x.jpg', 'https://ia800100.us.archive.org/1/items/x.jpg', 'https://archive.org/download/x/a.jpg', 'https://comicvine.gamespot.com/a/uploads/scale_medium/1/a.jpg', 'https://is1-ssl.mzstatic.com/image/a.jpg'])
@@ -20,6 +20,13 @@ test('a TMDB original is asked for at the width the page needs; other addresses 
   for (const from of ['original', 'w500']) assert.equal(sized(`https://image.tmdb.org/t/p/${from}/a.jpg`, 'thumb'), 'https://image.tmdb.org/t/p/w185/a.jpg')
   assert.equal(sized('https://artworks.thetvdb.com/w500/a.jpg', 'thumb'), 'https://artworks.thetvdb.com/w500/a.jpg')
   assert.equal(sized('https://image.tmdb.org/t/p/w500/a.jpg', 'card'), 'https://image.tmdb.org/t/p/w342/a.jpg')
+  // TheTVDB's small posters, and the way back for one that has none
+  for (const path of ['posters/262131-1', 'v4/series/433637/posters/6ae35ebfc7ce8']) {
+    const full = `https://artworks.thetvdb.com/banners/${path}.jpg`, small = `https://artworks.thetvdb.com/banners/${path}_t.jpg`
+    assert.deepEqual([sized(full, 'card'), sized(full, 'thumb'), sized(small, 'card'), sized(full, 'poster'), fullSize(small), fullSize(full)], [small, small, small, full, full, null])
+  }
+  assert.equal(sized('https://artworks.thetvdb.com/banners/fanart/original/1.jpg', 'card'), 'https://artworks.thetvdb.com/banners/fanart/original/1.jpg')
+  assert.equal(fullSize('https://image.tmdb.org/t/p/w342/a_t.jpg'), null)
 })
 
 test('only real picture types are passed on, never SVG or a web page', () => {

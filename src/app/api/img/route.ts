@@ -1,6 +1,6 @@
 import { accountOrRefusal } from '../../../lib/auth/session.ts'
 import { vouchedFor } from '../../../lib/img.ts'
-import { allowed, isPicture, MAX_BYTES, pictureStore } from '../../../lib/imgrules.ts'
+import { allowed, fullSize, isPicture, MAX_BYTES, pictureStore } from '../../../lib/imgrules.ts'
 
 const refused = (status: number, error: string) => Response.json({ error }, { status })
 
@@ -43,6 +43,13 @@ export async function GET(request: Request) {
       const get = () => fetch(url!, { redirect: 'manual', signal, headers: { accept: 'image/avif,image/webp,image/*' } })
       // once more: a connection the art site closed while it sat unused fails the first fetch that takes it
       answer = await get().catch((error) => { if (signal.aborted) throw error; return get() })
+      const full = answer.status === 404 ? fullSize(url.href) : null
+      if (full) { // a poster TheTVDB has no small version of
+        await answer.body?.cancel()
+        url = allowed(full)
+        answer = undefined
+        continue
+      }
       if (answer.status < 300 || answer.status >= 400) break
       await answer.body?.cancel()
       const next = answer.headers.get('location')
