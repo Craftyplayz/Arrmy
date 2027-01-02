@@ -113,3 +113,5 @@ A second agent read every commit of the night for bugs. It found no lost data, n
 4. An old TMDB answer was shown once more however old it was. Now only when it is under a day old.
 5. Cloudflare marks the Requests poll's tag as weak, so the empty 304 never happened for anyone outside the house.
 6. A failed reading of an app's queue was kept for the whole round.
+
+A third agent read v2.8.0 to v2.9.1 the same way and found no serious fault and three small ones, fixed in v2.9.2: an empty list of suggestions (which may be a source that was down for a moment) was kept by the browser for a minute; the pages of a narrator search stayed in memory until the next search; and a podcast search without results failed when the shelf could not be read, where it used to say nothing was found.

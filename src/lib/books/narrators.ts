@@ -93,7 +93,9 @@ function once<T>(key: string, work: () => Promise<T>): Promise<T> {
   for (const [k, old] of asked) if (now - old.at >= 2 * MINUTE) asked.delete(k)
   const answer = work()
   asked.set(key, { at: now, answer })
-  answer.catch(() => { if (asked.get(key)?.answer === answer) asked.delete(key) })
+  const drop = () => { if (asked.get(key)?.answer === answer) asked.delete(key) }
+  answer.catch(drop)
+  setTimeout(drop, 2 * MINUTE).unref() // a page can be 5 MB: not held until the next search
   return answer
 }
 

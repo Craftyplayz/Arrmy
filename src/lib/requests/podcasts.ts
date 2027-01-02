@@ -24,7 +24,11 @@ function freeFolder(p: FoundPodcast, have: ShelfPodcast[]): string | undefined {
 
 /** The search's results, each with whether Audiobookshelf has it already. */
 export async function findPodcasts(term: string): Promise<(FoundPodcast & { owned: boolean })[]> {
-  const [found, have] = await Promise.all([searchPodcasts(term), shelfPodcasts()])
+  const shelf = shelfPodcasts() // asked together with the search
+  shelf.catch(() => {})
+  const found = await searchPodcasts(term)
+  if (!found.length) return [] // as before, whatever the shelf says
+  const have = await shelf
   return found.map((p) => ({ ...p, owned: !!sameAs(p, have) }))
 }
 
