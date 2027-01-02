@@ -10,6 +10,9 @@ x-linuxserver: &linuxserver
     PUID: ${PUID:-1000}
     PGID: ${PGID:-1000}
     TZ: ${TZ:-Etc/UTC}
+    # linuxserver images wait 3 s at the end of every stop for stray processes, after the app itself has gone (tried on a
+    # throwaway container: an app that takes 6 s to save is still waited for in full). Half a second of that is enough
+    S6_KILL_GRACETIME: 500
 
 # Writes the service's name into every log line, so Alloy can name it without the Docker socket.
 x-logging: &logging
@@ -475,6 +478,7 @@ services:
     logging: *logging # only names its log lines; nothing about its data changes
     environment:
       <<: *env
+      S6_KILL_GRACETIME: 3000 # the image's own: Plex starts transcoders beside itself
       VERSION: docker
       PLEX_CLAIM: ${PLEX_CLAIM:-}
     volumes:
