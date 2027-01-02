@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { kavitaSession } from '../src/lib/dashboard/index.ts'
+import { absPlay, kavitaSession } from '../src/lib/dashboard/index.ts'
 import {
   clock, hours, named, peopleRows, perDay, perHour, periodOf, perWeekday, pictureAsked, type Play, share, since, speed, streamName, top,
 } from '../src/lib/dashboard/rules.ts'
@@ -17,6 +17,13 @@ test('a period is one of the four, and starts at midnight', () => {
   for (const junk of ['8', '', undefined, ['7'], '__proto__', 'constructor']) assert.equal(periodOf(junk), '30')
   assert.equal(since('7', at(10, 15)), new Date(2027, 0, 4).getTime())
   assert.equal(since('all', at(10)), 0)
+})
+
+test('a podcast that Audiobookshelf no longer holds has no cover; unknown keeps it', () => {
+  const s = { userId: 'u', libraryItemId: 'gone', mediaType: 'podcast', displayTitle: 'Episode', startedAt: 1, timeListening: 60 } as Parameters<typeof absPlay>[0]
+  assert.equal(absPlay(s, new Map(), new Set(['here'])).cover, null)
+  assert.ok(absPlay(s, new Map(), new Set(['gone'])).cover)
+  assert.ok(absPlay(s, new Map(), null).cover)
 })
 
 test('a title removed and added again is one title, with the newest id and cover', () => {

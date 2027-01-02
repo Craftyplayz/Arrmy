@@ -2,7 +2,7 @@
 // Read only. An app that does not answer leaves its part out and adds a notice; it never fails the page.
 // Never read or kept: IP addresses, places and email addresses, which the apps would also give.
 import { arr } from '../apps/arr.ts'
-import { type Listening, listeners, listeningNow, listeningSince, shelves } from '../apps/audiobookshelf.ts'
+import { itemIds, type Listening, listeners, listeningNow, listeningSince, shelves } from '../apps/audiobookshelf.ts'
 import { vpnPort, vpnStatus } from '../apps/gluetun.ts'
 import { body, http } from '../apps/http.ts'
 import { kavitaStats, type Reading } from '../apps/kavita.ts'
@@ -112,11 +112,12 @@ const plexPlay = (row: HistoryRow): Play | null => {
   }
 }
 
-const absPlay = (s: Listening, names: Map<string, string>): Play => ({
+/** held: the ids Audiobookshelf still has, or null when that is not known. A podcast or book removed since has no cover to show. */
+export const absPlay = (s: Listening, names: Map<string, string>, held: Set<string> | null = null): Play => ({
   from: 'audiobookshelf', who: names.get(s.userId) ?? 'Someone', whoId: s.userId, kind: s.mediaType === 'podcast' ? 'podcast' : 'audiobook', key: `abs-${s.libraryItemId}`,
   title: (s.mediaType === 'podcast' ? s.mediaMetadata?.title : s.displayTitle) || s.displayTitle || 'Untitled',
   by: s.displayAuthor || null, narrators: s.mediaMetadata?.narrators ?? [], genres: (s.mediaMetadata?.genres ?? []).filter((g) => !/^(audiobooks?|podcasts?)$/i.test(g)), // those two say nothing
-  cover: picture('abs', s.libraryItemId), at: s.startedAt,
+  cover: !held || held.has(s.libraryItemId) ? picture('abs', s.libraryItemId) : null, at: s.startedAt,
   // counted in full, as Audiobookshelf's own total counts it, however long one stretch claims to be
   seconds: Math.max(s.timeListening ?? 0, 0), device: s.deviceInfo?.clientName || null,
 })
@@ -209,13 +210,14 @@ export async function dashboard(period: Period, now = Date.now()) {
   const year = new Date(now).getFullYear()
   const nookFor = (y: number) => cached(`nook-${period}-${y}`, SLOW, () => nookSummary(days ?? 3660, y))
 
-  const [streams, listening, reading, watchedRows, heard, absUsers, nook, resolutions, down, lib] = await Promise.all([
+  const [streams, listening, reading, watchedRows, heard, absUsers, held, nook, resolutions, down, lib] = await Promise.all([
     env.TAUTULLI_API_KEY ? tried(notices, 'Tautulli', cached('streams', LIVE, tautulliActivity)) : null,
     env.ABS_API_KEY ? tried(notices, 'Audiobookshelf', cached('listening', LIVE, () => listeningNow())) : null,
     tried(notices, 'Kavita', cached('reading', LIVE, () => kavitaStats.reading())),
     env.TAUTULLI_API_KEY ? tried(notices, 'Tautulli', cached(`watched-${period}`, SLOW, () => tautulliHistory(from ? localDate(from) : undefined))) : null,
     env.ABS_API_KEY ? tried(notices, 'Audiobookshelf', cached(`heard-${period}`, SLOW, () => listeningSince(from))) : null,
     env.ABS_API_KEY ? cached('listeners', SLOW, () => listeners()).catch(() => []) : [],
+    env.ABS_API_KEY ? cached('abs-items', SLOW, () => itemIds()).catch(() => null) : null,
     env.READING_NOOK_URL ? tried(notices, 'The Reading Nook', nookFor(year)) : null,
     env.TAUTULLI_API_KEY ? cached(`resolutions-${period}`, SLOW, () => tautulliResolutions(days ?? 36_500)).catch(() => null) : null,
     downloads(notices), library(notices),
@@ -226,7 +228,7 @@ export async function dashboard(period: Period, now = Date.now()) {
   const names = new Map(absUsers.map((u) => [u.id, u.username]))
   const plays: Play[] = [
     ...(watchedRows ?? []).map(plexPlay).filter((p): p is Play => p !== null),
-    ...(heard ?? []).map((s) => absPlay(s, names)),
+    ...(heard ?? []).map((s) => absPlay(s, names, held)),
     ...(nook ? kindlePlays(nook) : []),
   ].filter((p) => p.at >= from)
   const sessions = [

@@ -78,6 +78,13 @@ export async function shelves(timeout = 5000) {
   return Promise.all(libraries.map(async (l) => ({ ...l, ...(await call<{ totalItems?: number; totalDuration?: number; largestItems?: { title: string; size: number }[] }>(`/libraries/${l.id}/stats`, 'GET', timeout)) })))
 }
 
+/** The id of every item Audiobookshelf holds. A listening session may name one that was removed since. */
+export async function itemIds(timeout = 10_000): Promise<Set<string>> {
+  const { libraries } = await call<{ libraries: { id: string }[] }>('/libraries', 'GET', timeout)
+  const lists = await Promise.all(libraries.map((l) => call<{ results: { id: string }[] }>(`/libraries/${l.id}/items?minified=1&limit=0`, 'GET', timeout)))
+  return new Set(lists.flatMap((l) => l.results.map((i) => i.id)))
+}
+
 /** A cover as Audiobookshelf serves it, for the Dashboard's picture route. */
 export const absCover = (itemId: string) => {
   if (!env.ABS_API_KEY) throw new Error('ABS_API_KEY is not set')
