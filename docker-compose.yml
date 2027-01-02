@@ -279,6 +279,7 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/lazylibrarian:/config
       - ${DATA_DIR:?}:/data
+      - lazylibrarian-modcache:/modcache # keeps the Calibre add-on between containers: fetching it again took 53 s of each start
     ports:
       - ${LAZYLIBRARIAN_PORT:-7659}:5299
     depends_on: *after-init
@@ -767,6 +768,7 @@ networks:
     internal: true
 
 volumes:
+  lazylibrarian-modcache:
   offsite-state:
   docker-control-records:
   doctarr-state:
