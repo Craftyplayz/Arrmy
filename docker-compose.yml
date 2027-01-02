@@ -117,6 +117,9 @@ services:
       OPENVPN_USER: ${OPENVPN_USER}
       OPENVPN_PASSWORD: ${OPENVPN_PASSWORD}
       SERVER_REGIONS: ${SERVER_REGIONS:-}
+      # A PIA server that answers does so within a second; one that does not costs this window plus gluetun's fixed 15 s.
+      # gluetun's own is 20 s, and several dead servers in a row kept the apps behind the VPN down for minutes.
+      OPENVPN_FLAGS: --hand-window 8
       PORT_FORWARD_ONLY: "true"
       VPN_PORT_FORWARDING: "on"
       HTTPPROXY: "on" # gluetun:8888, inside the stack only: Prowlarr's indexer traffic goes through the VPN
