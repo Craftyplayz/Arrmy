@@ -389,6 +389,7 @@ test('not released yet, then nothing acceptable, searched again on a backoff', a
   world.released = true
   await pass(60)
   assert.equal(steps(id, 'search').length, 2, 'at once and after 15 minutes; the third comes an hour later')
+  assert.deepEqual(steps(id, 'search').map((s) => [s.detail?.found, (s.detail?.releases as unknown[] | undefined)?.length]).sort(), [[1, undefined], [1, 1]], 'only the latest list is kept, the counts stay')
   assert.match((await stuck()).requests[0].reason, /^Nothing acceptable found, last searched \d+ minutes ago: Unknown quality \(1\)$/)
   assert.equal(listProblems().length, 0)
 })

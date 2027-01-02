@@ -571,7 +571,8 @@ const partOf = (r: RequestDbRow, season: number) =>
 /** Asks the app for every release and logs all of them with why each was turned down. */
 export async function searchFor(id: number, media: Media, season: number | null): Promise<Release[]> {
   const r = requestRow(id)!
-  const step = openStep(id, 'search', season === null ? 'Searching for a release' : `Searching for a release of ${partOf(r, season)}`)
+  const label = season === null ? 'Searching for a release' : `Searching for a release of ${partOf(r, season)}`
+  const step = openStep(id, 'search', label)
   try {
     const releases = markTried(await readReleases(r.media_type, media.appId, season), downloadsOf(id), Date.now())
     const acceptable = releases.filter((x) => x.acceptable).length
@@ -579,6 +580,8 @@ export async function searchFor(id: number, media: Media, season: number | null)
       found: releases.length, acceptable,
       releases: releases.map((x) => ({ name: x.title, indexer: x.indexer, size: x.size, quality: x.quality, languages: x.languages, seeders: x.seeders, turnedDown: x.reasons })),
     }, Date.now())
+    // only the latest list of a search is kept: a title never found is searched daily for good. The older steps keep their counts
+    db().prepare("UPDATE request_steps SET detail = json_remove(detail, '$.releases') WHERE request_id = ? AND kind = 'search' AND label = ? AND id <> ? AND json_type(detail, '$.releases') IS NOT NULL").run(id, label, step)
     updateRequest(id, { searched_at: Date.now(), search_note: commonestReasons(releases) || (releases.length ? null : 'No indexer has a release') })
     return releases
   } catch (error) {

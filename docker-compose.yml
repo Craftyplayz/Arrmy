@@ -16,6 +16,9 @@ x-logging: &logging
   driver: json-file
   options:
     labels: com.docker.compose.service
+    # Loki keeps 14 days of the same lines: the files on the disk need not grow for good
+    max-size: 10m
+    max-file: "3"
 
 x-after-init: &after-init
   init:

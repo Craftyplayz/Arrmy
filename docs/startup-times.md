@@ -109,12 +109,16 @@ After that release 134 unused images were removed from the server, all of them o
 
 Said no to: an own image of LazyLibrarian, and reading waiting Requests less often (files added by hand must show soon).
 
+In v2.12.0, with one restart of the whole stack:
+
+- Every container's log file stops at 10 MB and three files (`max-size`, `max-file`). No container had a limit: the stack names its own log driver, so Docker's own settings did not apply.
+- Prometheus asks the Radarr, Sonarr, Lidarr and Prowlarr exporters every 2 minutes, not every 30 s.
+- Only the latest list of releases of each search is kept in a Request's log; the older searches keep their counts. Migration 029 cleared the older lists once.
+
 ## Still open
 
-1. **Container logs have no size limit in the stack file**, and **Prometheus asking the exporters every 2 minutes** (approved). Both need every container made again once, Plex and the VPN included, so they wait for a moment you choose. First check on the server: `cat /etc/docker/daemon.json`.
-2. **Keeping only the latest list of releases per Request** in its log. It deletes the older lists (6.7 MB in 775 rows), so it waits for a yes of its own.
-3. **Pages that need your eyes**: everything that changed how a page loads, and the off-screen cards above.
-4. **gluetun's daily update of PIA's server list** only runs once gluetun has been up for a day. If the stack is restarted more often than that, the list ages again; run 4's one-off update is how to refresh it by hand.
+1. **Pages that need your eyes**: everything that changed how a page loads, and the off-screen cards above.
+2. **gluetun's daily update of PIA's server list** only runs once gluetun has been up for a day. If the stack is restarted more often than that, the list ages again; run 4's one-off update is how to refresh it by hand.
 
 ## Review of the night's changes
 
