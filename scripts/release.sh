@@ -30,7 +30,9 @@ PORTAINER_URL="${PORTAINER_URL%/}"
 ENDPOINT=2
 STACK=24
 
-git push -u origin main "$TAG"
+# Only the tag for now: the image is built from it. main follows once the image is on the server, because Portainer deploys
+# a new commit of main within 5 minutes by itself, and would do so on the old image.
+git push origin "$TAG"
 SHA="$(git rev-parse HEAD)"
 echo "Waiting for the image of ${SHA:0:7}..."
 RUN=""
@@ -48,10 +50,35 @@ api() { curl -fsS ${PORTAINER_CURL:-} -H "X-API-Key: $PORTAINER_TOKEN" -H 'Conte
 # Pull only Arrmy's image, first: the redeploy then starts Arrmy's containers on it without pulling the rest.
 PULL="$(api -X POST "$PORTAINER_URL/api/endpoints/$ENDPOINT/docker/images/create?fromImage=ghcr.io/craftyplayz/arrmy&tag=latest")"
 if grep -q '"error' <<<"$PULL"; then die "Pulling arrmy:latest failed: $PULL"; fi
+git push -u origin main
 
-# Portainer's own 5-minute check may be redeploying the new commit on the old image right now, and would refuse this one
+field() { api "$PORTAINER_URL/api/stacks/$STACK" | node -e 'console.log(process.argv[1].split(".").reduce((o, k) => o?.[k], JSON.parse(require("fs").readFileSync(0, "utf8"))) ?? "")' "$1"; }
+status() { field Status; }
+
+# The stack's webhook makes Portainer run a plain "compose up" on what main holds: only containers whose image or definition
+# changed are made again, which on most releases is Arrmy's own. Everything else keeps running. It cannot change stack variables.
+light() {
+  [ -z "${STACK_ENV_ADD:-}" ] || return 1
+  local hook; hook="$(field AutoUpdate.Webhook)"
+  [ -n "$hook" ] || return 1
+  api -X POST "$PORTAINER_URL/api/stacks/webhooks/$hook" >/dev/null || return 1
+  echo "Portainer is deploying $REF: only what changed."
+  for i in $(seq 1 60); do
+    sleep 10
+    case "$(status)" in
+      4) return 1 ;;
+      1) if [ "$(field GitConfig.ConfigHash)" = "$SHA" ]; then return 0; fi
+         [ "$i" -lt 12 ] || return 1 ;; # two minutes and it never started
+    esac
+  done
+  return 1
+}
+if light; then echo "Deployed $TAG."; exit 0; fi
+echo "Falling back to a full redeploy, which makes every container again." >&2
+
+# Portainer may be deploying right now, and would refuse this one
 for _ in $(seq 1 60); do
-  [ "$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).Status)')" = 1 ] && break
+  [ "$(status)" = 1 ] && break
   sleep 10
 done
 
@@ -65,9 +92,7 @@ BODY="$(api "$PORTAINER_URL/api/stacks/$STACK" | node -e '
   }
   console.log(JSON.stringify({ env: stack.Env ?? [], prune: false, pullImage: false, repositoryReferenceName: process.argv[1], repositoryAuthentication: false }))
 ' "$REF")"
-# shortcut: Portainer's git redeploy force-recreates every container (seconds of downtime each, nothing pulled);
-# recreate only Arrmy's through the Docker API if that starts to hurt, or if the compose file didn't change.
-status() { api "$PORTAINER_URL/api/stacks/$STACK" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).Status)'; }
+# Portainer's git redeploy makes every container again, whatever changed: the whole stack is down for a minute or two.
 redeploy() {
   api -X PUT "$PORTAINER_URL/api/stacks/$STACK/git/redeploy?endpointId=$ENDPOINT" -d "$BODY" >/dev/null
   echo "Redeploy of $REF started."

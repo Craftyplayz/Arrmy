@@ -13,6 +13,7 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 | 3 | 01:33 | v2.4.0 `bfb3f57` | 100 | 6 | 100 (4) | not timed, 12 | 98 | 12 |
 | 4 | 01:45 | v2.4.1 `08fc231` | 229 | 8 | 10 (0) | 10, 8 | 229 | 12 |
 | 5 | 01:56 | v2.4.2 `c8004c8` | 88 | 8 | 10 (0) | 10, 8 | 88, without Calibre | 14 |
+| 6 | 02:10 | v2.4.3 `d4668f6` | 60 | 8 | 10 (0) | 6, 8 | 60 | 12 |
 
 ## What each run measured
 
@@ -27,3 +28,5 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 **Run 4, v2.4.1: a fresh list of PIA servers, and gluetun fetches it again each day.** gluetun's own update command was run once on the server; after it all 87 UK addresses in the list answered. The VPN connected at the first try and was healthy at 10 s, where it had been 82 to 102 s, and qBittorrent and Mangarr answered at 10 s and 8 s. `UPDATER_PERIOD: 24h` keeps the list fresh, though it only runs once gluetun has been up a day. Everything except LazyLibrarian was up at 19 s. LazyLibrarian took 229 s this time: fetching its Calibre add-on from lscr.io is slow and varies from 53 s to minutes, and that is now all of the total.
 
 **Run 5, v2.4.2: LazyLibrarian keeps its Calibre add-on in a volume.** Not a fair measurement, and it showed a flaw. The release before it made LazyLibrarian's container twice in a row; the first was stopped while fetching the add-on and left its lock file in the new volume. At this start LazyLibrarian waited 75 s for that lock, gave up and ran without Calibre, which is the 88 s. The lock was removed by hand and LazyLibrarian restarted, which fetched the add-on again (188 s: lscr.io was slow) and installed Calibre. The stop took 14 s.
+
+**Run 6, v2.4.3: init clears a stale lock, and the add-on cache is warm.** The first fair measurement of the cache: the add-on came from the volume in 4 s, where fetching it took 53 to 188 s. LazyLibrarian answered at 60 s (98 to 229 s before) and everything else by 19 s as in run 4. What is left of its minute is the add-on's own packages: each new container fetches Ubuntu's package lists (11 s) and 56 MB of libraries (21 s), installs them and unpacks Calibre (17 s). Only an image with Calibre built in would remove that.
