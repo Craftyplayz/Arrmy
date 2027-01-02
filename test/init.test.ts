@@ -130,6 +130,19 @@ test('gluetun logs in to qBittorrent before it hands over the port, and says so 
   assert.ok(!script.replaceAll('$$', '').includes('$'), 'Compose must leave every $ to the shell')
 })
 
+test('the apps in gluetun\'s network start only behind its firewall, not after the VPN', () => {
+  const compose = readFileSync(join(import.meta.dirname, '../docker-compose.yml'), 'utf8').replaceAll('\r', '')
+  const block = (name: string) => new RegExp(`^  ${name}:\\n(?:(?:    .*)?\\n)*`, 'm').exec(compose)![0]
+  const lock = block('vpn-lock')
+  for (const part of ['network_mode: service:gluetun', 'cap_drop: [ALL]', "iptables-nft -S OUTPUT; iptables-legacy -S OUTPUT; } 2>/dev/null | grep -qx -- '-P OUTPUT DROP' &&", "ip6tables-nft -S OUTPUT; ip6tables-legacy -S OUTPUT; } 2>/dev/null | grep -qx -- '-P OUTPUT DROP'"]) assert.ok(lock.includes(part), part)
+  assert.match(block('qbittorrent'), /depends_on: &after-vpn-lock\n(?: {6}.*\n)* {6}vpn-lock:\n {8}condition: service_healthy\n/)
+  // every app in there waits for it, and none for the VPN itself
+  const inside = compose.split(/^  (?=[\w-]+:\n)/m).filter((service) => service.includes('network_mode: service:gluetun') && !service.startsWith('vpn-lock:'))
+  assert.deepEqual(inside.map((service) => service.slice(0, service.indexOf(':'))), ['qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'])
+  for (const service of inside) assert.match(service, /depends_on: [&*]after-vpn-lock\n/)
+  assert.equal(compose.match(/condition: service_healthy/g)!.length, 1)
+})
+
 test('Suwayomi, which runs other people\'s code, is locked in', () => {
   const compose = readFileSync(join(import.meta.dirname, '../docker-compose.yml'), 'utf8').replaceAll('\r', '')
   const service = /^  suwayomi:\n(?:(?:    .*)?\n)*/m.exec(compose)![0]

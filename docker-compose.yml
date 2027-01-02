@@ -155,6 +155,34 @@ services:
       - ${MANGARR_PORT:-7666}:6996 # Mangarr too
     depends_on: *after-init
 
+  # The apps in gluetun's network start once this is healthy, which is when gluetun's firewall drops everything that is not the
+  # VPN: a second or two, where waiting for the VPN itself took minutes on a day of dead PIA servers. Until the VPN is up they
+  # run with no way out. It only reads the rules, with gluetun's own image (nothing more to pull), in gluetun's network.
+  vpn-lock:
+    image: qmcgaw/gluetun:latest
+    logging: *logging
+    restart: unless-stopped
+    network_mode: service:gluetun
+    init: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN] # to read the rules
+    entrypoint: [sleep, infinity]
+    healthcheck:
+      # gluetun uses whichever of the two iptables the host has. IPv6 must be shut the same way wherever the host has it.
+      test:
+        - CMD-SHELL
+        - >-
+          { iptables-nft -S OUTPUT; iptables-legacy -S OUTPUT; } 2>/dev/null | grep -qx -- '-P OUTPUT DROP' &&
+          { [ ! -e /proc/net/if_inet6 ] || { ip6tables-nft -S OUTPUT; ip6tables-legacy -S OUTPUT; } 2>/dev/null | grep -qx -- '-P OUTPUT DROP'; }
+      interval: 1m
+      timeout: 5s
+      start_period: 1m
+      start_interval: 1s
+    depends_on:
+      <<: *after-init
+      gluetun:
+        condition: service_started
+
   qbittorrent:
     <<: *linuxserver
     image: lscr.io/linuxserver/qbittorrent:latest
@@ -166,9 +194,11 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/qbittorrent:/config
       - ${DATA_DIR:?}:/data
-    depends_on:
+    depends_on: &after-vpn-lock
       <<: *after-init
       gluetun:
+        condition: service_started
+      vpn-lock:
         condition: service_healthy
 
   # Prowlarr reaches it at gluetun:8191.
@@ -179,10 +209,7 @@ services:
     network_mode: service:gluetun
     environment:
       TZ: ${TZ:-Etc/UTC}
-    depends_on:
-      <<: *after-init
-      gluetun:
-        condition: service_healthy
+    depends_on: *after-vpn-lock
 
   prowlarr:
     <<: *linuxserver
@@ -271,10 +298,7 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/mangarr:/config
       - ${DATA_DIR:?}:/data
-    depends_on:
-      <<: *after-init
-      gluetun:
-        condition: service_healthy
+    depends_on: *after-vpn-lock
 
   # Reads manga sites for Mangarr, which takes the pages from its API and writes the CBZ itself. The code for each site comes from
   # a public store (Keiyoushi) and nobody here has read it, so it gets as little as possible: no media, no other app's settings, no
@@ -309,29 +333,33 @@ services:
       UPDATE_INTERVAL: 0 # Mangarr does the looking
       BACKUP_INTERVAL: 0 # the nightly backup has it
     # 1. gluetun's control server must be out of reach: no answer at all (28), where a missing firewall gives one. ::1 may also not
-    #    exist (7). 2. The image unpacks its first settings into its own folder, which is read-only here. 3. It never clears the
-    #    pages it has served.
+    #    exist (7). It asks again each second for half a minute, since it now starts as soon as gluetun's firewall is up and the
+    #    rule for its user may be a moment behind. 2. The image unpacks its first settings into its own folder, which is
+    #    read-only here. 3. It never clears the pages it has served.
     command:
       - sh
       - -c
       - |
-        curl -s -m 3 -o /dev/null http://127.0.0.1:8000/; v4=$$?
-        curl -g -s -m 3 -o /dev/null 'http://[::1]:8000/'; v6=$$?
-        if [ $$v4 != 28 ] || { [ $$v6 != 28 ] && [ $$v6 != 7 ]; }; then
-          echo "Not starting: gluetun's firewall does not lock Suwayomi in (curl said $$v4 and $$v6, not 28)"
-          sleep 30
-          exit 1
-        fi
+        n=0
+        while :; do
+          curl -s -m 3 -o /dev/null http://127.0.0.1:8000/ & p=$$!
+          curl -g -s -m 3 -o /dev/null 'http://[::1]:8000/'; v6=$$?
+          wait $$p; v4=$$?
+          [ $$v4 = 28 ] && { [ $$v6 = 28 ] || [ $$v6 = 7 ]; } && break
+          n=$$((n + 1))
+          if [ $$n -ge 30 ]; then
+            echo "Not starting: gluetun's firewall does not lock Suwayomi in (curl said $$v4 and $$v6, not 28)"
+            exit 1
+          fi
+          sleep 1
+        done
         conf=/home/suwayomi/.local/share/Tachidesk/server.conf
         [ -s $$conf ] || unzip -p /home/suwayomi/startup/tachidesk_latest.jar server-reference.conf > $$conf || exit 1
         while sleep 60; do find /tmp/Tachidesk/manga-cache -type f -mmin +3 -delete 2>/dev/null; done &
         exec /home/suwayomi/startup_script.sh
     volumes:
       - ${CONFIG_DIR:?}/suwayomi:/home/suwayomi/.local/share/Tachidesk
-    depends_on:
-      <<: *after-init
-      gluetun:
-        condition: service_healthy
+    depends_on: *after-vpn-lock
 
   # Comics: Kapowarr finds them on GetComics, downloads them itself over plain HTTPS and files CBZ into media/comics/comics.
   # Outside the VPN, like SABnzbd: with no torrent client in it there are no peers. init presets its login and API key.
