@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { requireAccount } from '../../../lib/auth/session.ts'
 import { problemsOf } from '../../../lib/problems.ts'
-import { albumStates, artistFor, bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
+import { albumStates, artistFor, bookStates, getRequest, requestLog, stepTimes, titleFor } from '../../../lib/requests/index.ts'
+import type { LogStep } from '../../../lib/requests/rules.ts'
 import { comicOf } from '../../../lib/requests/comics.ts'
 import { watchedBy } from '../../../lib/requests/history.ts'
 import { mangaOf } from '../../../lib/requests/manga.ts'
@@ -31,7 +32,8 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
   const request = id === null ? null : getRequest(id)
   if (!request) notFound()
   const admin = account.role === 'admin'
-  const steps = requestLog(request.id, account)
+  // the whole log, with every release of every search, is the Admin's: a Requester's page draws only the four stages
+  const steps = admin ? requestLog(request.id, account) : stepTimes(request.id)
   const row = requestRow(request.id)!, { external_id: externalId, scope, mbid } = row
   // the backdrop, facts and seasons come from the app; without it the page shows what the Request itself holds
   const podcast = request.mediaType === 'podcast'
@@ -143,8 +145,8 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
               {request.availableAt && (
                 <p className="muted">From Request to playable: {duration(Date.parse(request.availableAt) - Date.parse(request.requestedAt))}</p>
               )}
-              <CopyLog text={logText(request, steps)} />
-              <FullLog steps={steps} />
+              <CopyLog text={logText(request, steps as LogStep[])} />
+              <FullLog steps={steps as LogStep[]} />
             </section>
           </div>
         </section>

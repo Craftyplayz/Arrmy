@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import type { RequestRow } from '../../lib/requests/actions.ts'
 import type { LogStep, MediaType } from '../../lib/requests/rules.ts'
 import { ActionForm } from '../sign-in/ActionForm.tsx'
@@ -88,10 +88,12 @@ const SHELF = 12
 export function RequestsTable({ initial, me, admin }: { initial: ListedRequest[]; me: string; admin: boolean }) {
   const rows = useRequests(initial)
   const [mine, setMine] = useState(false), [kind, setKind] = useState<MediaType | null>(null), [find, setFind] = useState(''), [all, setAll] = useState(false)
+  // the field shows each key at once; the cards follow when the browser has a moment
+  const sought = useDeferredValue(find)
   if (!rows.length) return <div className="none"><p>Nothing has been requested yet.</p><Link className="btn go" href="/">Search for a title</Link></div>
 
   const kinds = (Object.keys(MEDIA_TYPES) as MediaType[]).filter((k) => rows.some((r) => r.mediaType === k))
-  const term = find.trim().toLowerCase()
+  const term = sought.trim().toLowerCase()
   const shown = rows.filter((r) => (!mine || r.requestedBy === me) && (!kind || r.mediaType === kind) && r.title.toLowerCase().includes(term))
   const stuck = shown.filter((r) => r.stuckReason), going = shown.filter((r) => !r.stuckReason && r.status !== 'available')
   const done = shown.filter((r) => !r.stuckReason && r.status === 'available').sort((a, b) => (b.availableAt ?? '').localeCompare(a.availableAt ?? ''))
@@ -177,7 +179,8 @@ export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Ste
   const rows = useRequests(list, initial.id)
   const found = rows.find((r) => r.id === initial.id), request = found ?? initial
   const router = useRouter()
-  const state = found ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total} ${request.albums?.available} ${request.albums?.total} ${request.chapters?.available} ${request.chapters?.total} ${request.waiting}` : 'gone'
+  // without the numbers of the reason: "stalled at 40%, 3 seeders" changes all the time, and the page need not be fetched again for it
+  const state = found ? `${request.status} ${request.stuckReason?.replace(/\d+/g, '')} ${request.seasons} ${request.books?.available} ${request.books?.total} ${request.albums?.available} ${request.albums?.total} ${request.chapters?.available} ${request.chapters?.total} ${request.waiting}` : 'gone'
   const seen = useRef(state)
   useEffect(() => {
     if (seen.current === state) return

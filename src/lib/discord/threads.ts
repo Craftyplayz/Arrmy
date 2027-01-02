@@ -4,7 +4,7 @@ import { HttpError } from '../apps/http.ts'
 import { db } from '../db.ts'
 import { cancelAsks, transaction } from '../doctarr/store.ts'
 import { env } from '../env.ts'
-import { listProblems } from '../problems.ts'
+import { listProblems, problemById } from '../problems.ts'
 import { discord, discordReady, makeThread, post } from './rest.ts'
 import { adminMessages, buttons, type Message } from './rules.ts'
 
@@ -26,7 +26,7 @@ export async function flushOutbox() {
   for (const message of waiting) {
     let thread = threadOf(message.problem_id)
     if (!thread) {
-      const problem = listProblems(true).find((p) => p.id === message.problem_id)
+      const problem = problemById(message.problem_id)
       const id = await makeThread(problem?.summary.replace(/\s+/g, ' ') || `Problem ${message.problem_id}`)
       db().prepare('INSERT INTO discord_threads (problem_id, thread_id, cursor) VALUES (?, ?, ?)').run(message.problem_id, id, id)
       thread = threadOf(message.problem_id)!

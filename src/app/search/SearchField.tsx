@@ -8,8 +8,10 @@ import { MEDIA_TYPES, titleId } from '../requests/view.ts'
 export function SearchField({ q, type }: { q: string; type: string }) {
   const [term, setTerm] = useState(q)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  // not for the term a search page opens with: nobody sees those suggestions, and they cost a second search
+  const [typed, setTyped] = useState(false)
   useEffect(() => {
-    if (term.trim().length < 2) return setSuggestions([])
+    if (!typed || term.trim().length < 2) return setSuggestions([])
     const abort = new AbortController()
     const timer = setTimeout(async () => {
       try {
@@ -23,10 +25,10 @@ export function SearchField({ q, type }: { q: string; type: string }) {
       clearTimeout(timer)
       abort.abort()
     }
-  }, [term, type])
+  }, [term, type, typed])
   return (
     <>
-      <input type="search" name="q" id="q" placeholder="Movie, TV show, book, podcast, music, manga or comic" value={term} onChange={(e) => setTerm(e.target.value)} list="suggestions" autoComplete="off" minLength={2} maxLength={200} required />
+      <input type="search" name="q" id="q" placeholder="Movie, TV show, book, podcast, music, manga or comic" value={term} onChange={(e) => { setTerm(e.target.value); setTyped(true) }} list="suggestions" autoComplete="off" minLength={2} maxLength={200} required />
       <datalist id="suggestions">
         {suggestions.map((s) => (
           <option key={`${s.mediaType}${s.albumMbid ?? titleId(s)}`} value={s.title}>{[s.year, MEDIA_TYPES[s.mediaType]].filter(Boolean).join(', ')}</option>

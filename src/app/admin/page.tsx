@@ -4,7 +4,7 @@ import { auditLog } from '../../lib/audit.ts'
 import { requireAdmin } from '../../lib/auth/session.ts'
 import { diskForecast, doctarrBudget, doctarrRuns } from '../../lib/doctarr/index.ts'
 import { shown } from '../../lib/img.ts'
-import { listProblems } from '../../lib/problems.ts'
+import { listProblems, resolvedProblems } from '../../lib/problems.ts'
 import { publicUrl } from '../../lib/publicUrl.ts'
 import { couldGoList, indexersSeen, stuck } from '../../lib/requests/index.ts'
 import { appsStatus, wiringStatus } from '../../lib/wiring/status.ts'
@@ -45,8 +45,7 @@ export default async function Admin() {
   // the list needs Radarr and Sonarr: with one down there is no list, and the notices say which
   const [{ notices, requests }, apps, disks, couldGo] = await Promise.all([stuck(), appsStatus(), diskForecast(), couldGoList().catch(() => [])])
   const indexers = indexersSeen()
-  const problems = listProblems(true)
-  const open = problems.filter((p) => p.status !== 'resolved'), resolved = problems.filter((p) => p.status === 'resolved').slice(0, 20)
+  const open = listProblems(), resolved = resolvedProblems(20)
   const wiring = wiringStatus(), budget = doctarrBudget(), runs = doctarrRuns()
   const needsAdmin = open.filter((p) => p.status === 'needs-admin'), watched = open.filter((p) => p.status !== 'needs-admin')
   const down = apps.filter((a) => !a.up), wiringFailed = wiring.filter((step) => !step.ok).length

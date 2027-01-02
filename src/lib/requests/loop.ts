@@ -89,7 +89,11 @@ export async function tick(): Promise<void> {
   await attempt('Editions', reconcileEditions)
   await attempt('podcasts', reconcilePodcasts)
   await attempt('Open in links', fillShownAs)
-  await attempt('old uploads', sweepUploads)
+  // day-old leftovers: an hour more makes no difference, and each look walks the upload folders
+  if (Date.now() >= (state.sweepAt ?? 0)) {
+    state.sweepAt = Date.now() + 3_600_000
+    await attempt('old uploads', sweepUploads)
+  }
 }
 
 /** Radarr's and Sonarr's webhook. It only says that something happened: what happened is read from the app. */
@@ -111,37 +115,43 @@ export async function progress(): Promise<void> {
   const info = await transfer(), connected = info.connection_status !== 'disconnected', starved = limitReached(info)
   const torrents = new Map((await readTorrents(rows.map((d) => d.hash!))).map((t) => [t.hash.toUpperCase(), t]))
   const now = Date.now()
-  for (const d of rows) {
-    // a torrent the Admin pointed at counts in whatever category it is
-    const t = torrents.get(d.hash!), category = d.manual && t ? t.category : CATEGORY[d.media_type]
-    if (!t) {
-      updateDownload(d.id, { absent_since: d.absent_since ?? now, eta: null })
-      continue
-    }
-    const { idleMs, moved } = watch(d, t, category, connected, now, starved)
-    updateDownload(d.id, {
-      absent_since: null, seen_at: now, torrent_state: t.state, has_metadata: Number(hasMetadata(t)), bytes: t.downloaded, progress: t.progress, eta: t.eta ?? null,
-      idle_ms: idleMs, seeders: t.num_seeds, best_seeders: Math.max(d.best_seeders, t.num_seeds), best_peers: Math.max(d.best_peers, t.num_leechs),
-      ...(moved && { moved_at: now }), ...(t.size > 0 && { size: t.size }), ...(d.manual && t.name && { title: t.name }),
-    })
-    if (isBook(d.media_type)) { if (moved && t.downloaded > d.bytes) bookMoves(d) }
-    else if (moved && t.downloaded > d.bytes) {
-      resolveProblemsOf(d.request_id, 'A new download is moving', { openedBy: d.grabbed_at })
-      if (d.manual) resolveProblemsOf(d.request_id, 'It moves again', { kind: 'download-stuck' })
-    }
-    if (d.finished_at === null) {
-      const last = db().prepare('SELECT max(at) at FROM download_samples WHERE download_id = ?').get(d.id)?.at as number | null
-      if (now - (last ?? 0) >= SAMPLE_EVERY) {
-        db().prepare('INSERT INTO download_samples VALUES (?, ?, ?, ?, ?)').run(d.id, now, t.dlspeed, t.num_seeds, t.num_leechs)
+  // one commit for all the torrents, not a few for each, every 5 seconds; COMMIT also after a failure, which keeps what was written
+  db().exec('BEGIN IMMEDIATE')
+  try {
+    for (const d of rows) {
+      // a torrent the Admin pointed at counts in whatever category it is
+      const t = torrents.get(d.hash!), category = d.manual && t ? t.category : CATEGORY[d.media_type]
+      if (!t) {
+        updateDownload(d.id, { absent_since: d.absent_since ?? now, eta: null })
+        continue
       }
-      // an Edition goes by its own files, which reconcileEditions reads; one that waits stopped for its files to be chosen is not left waiting
-      if (isBook(d.media_type) && isEdition(d)) { if (t.progress >= 1 || (hasMetadata(t) && d.files === null)) checkSoon() }
-      else if (t.progress >= 1) finished(d.id, now, isBook(d.media_type) ? bookOf(d) : '')
+      const { idleMs, moved } = watch(d, t, category, connected, now, starved)
+      updateDownload(d.id, {
+        absent_since: null, seen_at: now, torrent_state: t.state, has_metadata: Number(hasMetadata(t)), bytes: t.downloaded, progress: t.progress, eta: t.eta ?? null,
+        idle_ms: idleMs, seeders: t.num_seeds, best_seeders: Math.max(d.best_seeders, t.num_seeds), best_peers: Math.max(d.best_peers, t.num_leechs),
+        ...(moved && { moved_at: now }), ...(t.size > 0 && { size: t.size }), ...(d.manual && t.name && { title: t.name }),
+      })
+      if (isBook(d.media_type)) { if (moved && t.downloaded > d.bytes) bookMoves(d) }
+      else if (moved && t.downloaded > d.bytes) {
+        resolveProblemsOf(d.request_id, 'A new download is moving', { openedBy: d.grabbed_at })
+        if (d.manual) resolveProblemsOf(d.request_id, 'It moves again', { kind: 'download-stuck' })
+      }
+      if (d.finished_at === null) {
+        const last = db().prepare('SELECT max(at) at FROM download_samples WHERE download_id = ?').get(d.id)?.at as number | null
+        if (now - (last ?? 0) >= SAMPLE_EVERY) {
+          db().prepare('INSERT INTO download_samples VALUES (?, ?, ?, ?, ?)').run(d.id, now, t.dlspeed, t.num_seeds, t.num_leechs)
+        }
+        // an Edition goes by its own files, which reconcileEditions reads; one that waits stopped for its files to be chosen is not left waiting
+        if (isBook(d.media_type) && isEdition(d)) { if (t.progress >= 1 || (hasMetadata(t) && d.files === null)) checkSoon() }
+        else if (t.progress >= 1) finished(d.id, now, isBook(d.media_type) ? bookOf(d) : '')
+      }
+      // LazyLibrarian swaps a dead book download itself, and Arrmy never removes one, except of an Edition
+      const dead = isBook(d.media_type) && !d.manual && !isEdition(d) ? undefined : deadReason(t, category, idleMs)
+      if (dead && d.manual) magnetStuck(d, dead)
+      else if (dead) remove(d, dead)
     }
-    // LazyLibrarian swaps a dead book download itself, and Arrmy never removes one, except of an Edition
-    const dead = isBook(d.media_type) && !d.manual && !isEdition(d) ? undefined : deadReason(t, category, idleMs)
-    if (dead && d.manual) magnetStuck(d, dead)
-    else if (dead) remove(d, dead)
+  } finally {
+    db().exec('COMMIT')
   }
 }
 

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { db } from '../src/lib/db.ts'
 import { addDiskSamples, addStep, diskSamples, endRun, markSolved, solvedRuns, startRun } from '../src/lib/doctarr/store.ts'
-import { listProblems, openProblem, resolveProblem, setProblemStatus } from '../src/lib/problems.ts'
+import { listProblems, openProblem, problemById, resolvedProblems, resolveProblem, setProblemStatus } from '../src/lib/problems.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'arrmy-'))
 process.env.ARRMY_DB = join(dir, 'arrmy.db')
@@ -25,6 +25,7 @@ test('one open Problem per kind and Request; a resolved one can come back as a n
   setProblemStatus(first.id, 'open')
   assert.deepEqual(listProblems().map((p) => p.kind), ['vpn'])
   assert.equal(listProblems(true).find((p) => p.id === first.id)?.resolution, 'Freed some space')
+  assert.deepEqual([problemById(first.id), problemById(999), resolvedProblems(5)], [listProblems(true).find((p) => p.id === first.id), undefined, [problemById(first.id)]])
   assert.notEqual(openProblem('disk', 'full again', null).id, first.id)
 })
 

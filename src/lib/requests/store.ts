@@ -139,7 +139,7 @@ export function allSteps(requestId: number): LogStep[] {
 
 // --- Shared in memory. On globalThis because Next bundles the loop and the pages apart. Losing it loses nothing.
 
-type Shared = { started: boolean; reconcileAt: number; newSeasonsAt: number; historyAt: number; watchlistsAt: number; watchlistsRanAt: number; readingWatchlists: boolean; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; readingComics: boolean; comicsAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
+type Shared = { started: boolean; reconcileAt: number; sweepAt?: number; newSeasonsAt: number; historyAt: number; watchlistsAt: number; watchlistsRanAt: number; readingWatchlists: boolean; searching: boolean; searchingMusic: boolean; readingManga: boolean; mangaAt: number; readingComics: boolean; comicsAt: number; rounds: Map<number, { asked: number; left: number[]; empty: boolean }>; searchingBooks: boolean; locks: Map<number, Promise<void>>; complaints: Map<string, string> }
 const globals = globalThis as { arrmyRequests?: Shared }
 export const shared = (): Shared =>
   (globals.arrmyRequests ??= { started: false, reconcileAt: 0, newSeasonsAt: 0, historyAt: 0, watchlistsAt: 0, watchlistsRanAt: 0, readingWatchlists: false, searching: false, searchingMusic: false, readingManga: false, mangaAt: 0, readingComics: false, comicsAt: 0, rounds: new Map(), searchingBooks: false, locks: new Map(), complaints: new Map() })

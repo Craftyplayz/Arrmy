@@ -36,6 +36,16 @@ export function resolveProblemsOf(requestId: number, how: string, only: { kind?:
 export const listProblems = (includeResolved = false): Problem[] =>
   db().prepare(`SELECT * FROM problems ${includeResolved ? '' : "WHERE status <> 'resolved'"} ORDER BY id DESC`).all().map(toProblem)
 
+/** One Problem, resolved or not, without reading and parsing every Problem there ever was. */
+export function problemById(id: number): Problem | undefined {
+  const row = db().prepare('SELECT * FROM problems WHERE id = ?').get(id)
+  return row && toProblem(row)
+}
+
+/** The last ones resolved, newest first. */
+export const resolvedProblems = (limit: number): Problem[] =>
+  db().prepare("SELECT * FROM problems WHERE status = 'resolved' ORDER BY id DESC LIMIT ?").all(limit).map(toProblem)
+
 /** One Request's, resolved ones too, newest first: its page does not read every Problem there ever was. */
 export const problemsOf = (requestId: number): Problem[] =>
   db().prepare('SELECT * FROM problems WHERE request_id = ? ORDER BY id DESC').all(requestId).map(toProblem)

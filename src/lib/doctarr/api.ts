@@ -5,7 +5,7 @@ import { audit } from '../audit.ts'
 import { discordReady } from '../discord/rest.ts'
 import { enqueue } from '../discord/threads.ts'
 import { env } from '../env.ts'
-import { listProblems, openProblem, resolveProblem, type Problem } from '../problems.ts'
+import { listProblems, openProblem, problemById, resolveProblem, type Problem } from '../problems.ts'
 import { getRequest, grabRelease, requestLog, searchAgain, stuck } from '../requests/index.ts'
 import { adminAccount, proposeAsk } from './asks.ts'
 import { UPDATED_SERVICES, updateDetail, updateProblem, type Container } from './rules.ts'
@@ -26,7 +26,7 @@ const text = (value: unknown, max: number) => (typeof value === 'string' ? value
 /** The Problem of the run that is asking. An answer for any other run is refused. */
 function current(data: any): Problem {
   const run = activeRun()
-  const problem = run && run.id === data.runId ? listProblems(true).find((p) => p.id === run.problemId) : undefined
+  const problem = run && run.id === data.runId ? problemById(run.problemId) : undefined
   if (!problem) throw new Error('That run is over')
   return problem
 }
