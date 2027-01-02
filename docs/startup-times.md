@@ -151,6 +151,12 @@ The order of work: restart the whole stack, find the step that takes longest, wo
 | 13b | 14:04 | v2.16.0 | 12 s | LazyLibrarian 12 s (10.3 s by its log) | Kavita 8.7 s, Bazarr 8.5 s | 5 s |
 | 14 | 14:11 | v2.17.0 | 9 s | Bazarr 8.7 s | Kavita 8.3 s, LazyLibrarian 8.2 s | 5 s |
 | 14b | 14:12 | v2.17.0 | 10 s | Bazarr 8.8 s, Kavita 8.8 s | LazyLibrarian 8.0 s | 5 s |
+| 15 | 14:16 | v2.17.1 | 11 s | Suwayomi 10.0 s | Kavita 9.3 s, Bazarr 8.9 s, LazyLibrarian 8.5 s | 6 s |
+| 16 | 14:37 | v2.18.0 | 8 s | Suwayomi 10.3 s by its log | Bazarr 7.1 s, Kavita 6.9 s (LazyLibrarian 4.7 s) | 5 s |
+| 16b | 14:39 | v2.18.0 | 10 s | Suwayomi 10.0 s | Bazarr 8.1 s, Kavita 7.9 s (LazyLibrarian 4.1 s) | 5 s |
+| 17 | 14:43 | v2.19.0 | 9 s | Suwayomi 8.9 s | Bazarr 8.1 s, Kavita 7.7 s | 5 s |
+| 17b | 14:45 | v2.19.0 | 9 s | Suwayomi 8.6 s | Kavita 7.9 s, Bazarr 7.6 s | 5 s |
+| 17c | 14:46 | v2.19.0 | 9 s | Suwayomi 9.2 s | Bazarr 8.3 s, Kavita 7.5 s | 5 s |
 
 **Run 11, v2.13.1: LazyLibrarian with its own image.** Everything is up at 19 s, where it was 30 to 47 s. LazyLibrarian answers at 17 s (30 s in run 10) and is no longer the slowest: Bazarr is, at 19 s. From this run on the measuring script asks every half second and asks Arrmy's health together with the ports; before, one silent port held the health question back, so "Arrmy healthy at 8 s" in the earlier runs was the script waiting. Arrmy answers at 5 s.
 
@@ -183,3 +189,20 @@ One mistake on the way: v2.14.0's stack file gave Kavita and Mangarr a `start_in
 **Runs 14 and 14b, v2.17.0: two more fixed waits.** LazyLibrarian slept 2 s at every start "to allow a bit of time for the old task to exit if restarting"; in a new container there is none, and on its own restart the old one has closed its port before it starts the new. Now 0.3 s: LazyLibrarian is ready 8.1 s after the start is asked for, where it was 10.3 s. Suwayomi's Java compiles only the quick way and collects memory on one thread (`-XX:TieredStopAtLevel=1 -XX:+UseSerialGC`): 7 s of processor time for its start where it used 10 to 24 s, and ready at 10 s, not 11. A trial of .NET without its start-time measuring (`DOTNET_TieredPGO=0`) for the four *arr apps and Kavita changed their times by less than one run differs from the next (Radarr 3.4 s to 3.2 s, Sonarr 2.4 s to 2.5 s), so it was taken out again.
 
 Where the three slowest stand, in seconds after the start is asked for (run 14b): Bazarr 8.8, Kavita 8.8, LazyLibrarian 8.0. Each is 1.5 to 2 s of Docker making and starting the container, about 1 s of the image's own preparations, and 5 to 6 s of the app's own start, which alone on a quiet server takes about 3 s: during a start of the whole stack all 12 threads of the processor are busy (75 s of processor time in the first 9 s).
+
+**Run 15, v2.17.1: measured by Docker's own events.** The .NET trial is out (no gain). From run 15 on, the per-app figures are seconds after the first container is made, read from each app's own log; the total is still what the measuring script sees from outside, in whole seconds, so the two can differ by a second. The stop, by events: qBittorrent and Plex are gone at 3.4 s (Plex keeps its 3 s; qBittorrent needs about 2.6 s to tell its trackers it stopped), then gluetun 1.3 s (OpenVPN signs off from the server), then the networks 0.5 s: 5.5 s in all.
+
+**Runs 16 and 16b, v2.18.0: one avoidable cost in each of the three slowest apps**, found by profiling copies of them on the server.
+- LazyLibrarian unpacked a language model at every start (1 s alone, about 2.5 s in a full start) that it only uses when it guesses a title's language. It is now unpacked at the first guess. LazyLibrarian is ready at 4.1 to 4.7 s, where it was 8.5 s: no longer among the slowest.
+- Bazarr asked three outside sites before it served a page: its announcements twice (one of them because it tests for a file name it never writes) and GitHub's list of releases. Its own schedule fetches both every 3 and 6 hours anyway. Ready at 7.1 to 8.1 s, where it was 8.9 s, and a slow GitHub can no longer hold its start for 15 to 30 s.
+- Kavita's .NET compiled everything on one thread. It now notes what it compiled (a 220 KB file in its config folder) and compiles that ahead on a second thread at the next start: 3.85 s to 2.9 s alone. Ready at 6.9 to 7.9 s, where it was 9.3 s.
+- The VPN gate and the Cloudflare tunnel each asked a second time whether init had finished, which Compose only answers every half second. They no longer ask: the containers they wait for already waited for init.
+- From a review of the day's changes: the LazyLibrarian build now fails if a patched file is no longer valid Python, and a patch that no longer fits shows as a warning on the build. A stack file that Compose would refuse (the mistake of v2.14.0) now fails the image build, so the release stops before anything is deployed; tried with the broken file of v2.14.0 and the good one, 1 s each.
+
+**Runs 17 to 17c, v2.19.0: Suwayomi, the slowest.** Its Java now writes the classes it loaded to a file when it stops (cds.jsa, 77 MB, in its config folder, left out of both backups) and maps them in at the next start. Ready at 8.6 to 9.2 s, where it was 10 s. Three runs in a row gave 9 s.
+
+Looked at and left alone:
+- Suwayomi's firewall self-test costs 1 s of its start (it waits a second for no answer from gluetun's control server). A shorter wait could call an open firewall closed when the processor is busy, so it stays.
+- More processor share for Bazarr and Kavita would also apply later, when Plex wants the processor.
+- Letting the apps start without waiting for init saves half a second and can break a first install without anyone seeing it.
+- Non-root linuxserver containers save 0.2 s each and lose PUID, PGID and UMASK.
