@@ -326,6 +326,7 @@ services:
       - ${CONFIG_DIR:?}/mangarr:/config
       - ${DATA_DIR:?}:/data
     healthcheck:
+      start_period: 30s # the image's own, said again: Compose wants it beside start_interval
       start_interval: 1s # the image asks every 5 s while it starts
     depends_on: *after-vpn-lock
 
@@ -437,6 +438,7 @@ services:
       - ${KAVITA_PORT:-7661}:5000
     # the image asks every 5 s while it starts, so it was called healthy up to 4 s after it answered
     healthcheck:
+      start_period: 30s # the image's own, said again: Compose wants it beside start_interval
       start_interval: 1s
     depends_on: *after-init
 
