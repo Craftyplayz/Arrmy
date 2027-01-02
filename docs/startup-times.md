@@ -92,6 +92,7 @@ Once the start was down to what LazyLibrarian needs, the night went to the app i
 | v2.9.3 | The sign-in page's wall of posters loads the 342 px size | Measured on the server before: 28 pictures, 2,692 KB, for tiles 110 to 240 px wide behind a dark layer. After: 21 of the 28 came from TMDB at about 50 KB each; 3 posters from TheTVDB were 1,400 KB of what was left, which is what v2.10.0 is for |
 | v2.10.0 | Posters of shows from TheTVDB load its 340 px version on cards, small posters and the sign-in wall; one that has no small version falls back to the full one | TheTVDB's posters are 680 px wide. The three on the wall, measured: 499, 361 and 575 KB full, 186, 65 and 52 KB small. Every TV Request's poster comes from there. The sign-in page's 28 pictures, measured on the server after: 1,422 KB, where they were 2,692 KB |
 | v2.10.1 | The Requests page's Available shelf loads the 342 px poster where the screen shows no more, and never TheTVDB's 680 px one | The shelf's posters are 132 to 205 px wide and there is one for every Available Request (81 now, 10 of them from TheTVDB at about 450 KB each). Not measured: the page needs a sign-in |
+| v2.10.2 | A title's page loads the 342 px poster where its poster is shown 124 px wide (phones) or 260 px at normal density | The same choice the cards got. The backdrop stays at 1280 px: a phone shows it 658 px wide, cropped, so at 2x the smaller 780 px one would be soft |
 
 ## Left for you to decide
 
