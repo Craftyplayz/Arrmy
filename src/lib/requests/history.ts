@@ -64,7 +64,8 @@ async function followFinished(since: number): Promise<void> {
 /** Gives plays their TMDB or TVDB id, asking Tautulli once per title. A title it names no id for is asked again for a week. */
 async function identify(): Promise<void> {
   const known = () => db().prepare(`UPDATE plays SET external_id = ifnull((SELECT p.external_id FROM plays p
-    WHERE p.media_type = plays.media_type AND p.rating_key = plays.rating_key AND p.external_id > 0), external_id) WHERE ifnull(external_id, 0) = 0`).run()
+    WHERE p.media_type = plays.media_type AND p.rating_key = plays.rating_key AND p.external_id > 0), external_id) WHERE ifnull(external_id, 0) = 0
+    AND EXISTS (SELECT 1 FROM plays p WHERE p.media_type = plays.media_type AND p.rating_key = plays.rating_key AND p.external_id > 0)`).run() // or every unknown play is written again, unchanged, each round
   known()
   const titles = db().prepare('SELECT DISTINCT media_type, rating_key FROM plays WHERE external_id IS NULL OR (external_id = 0 AND watched_at > ?)')
     .all(Date.now() - 7 * DAY) as { media_type: 'movie' | 'tv'; rating_key: number }[]

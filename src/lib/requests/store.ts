@@ -56,10 +56,10 @@ export const albumsOf = (r: RequestDbRow): Album[] => (r.albums ? JSON.parse(r.a
 export const itemsOf = (d: Download): number[] => JSON.parse(d.items)
 export const isLive = (d: Download) => ['grabbing', 'active', 'removing'].includes(d.state)
 
-/** Column names come from our own code only. */
+/** Column names come from our own code only. A row that has these values already is not written: the loop sets the same ones every 30 seconds, and each write waits for the disk. */
 const update = (table: string) => (id: number, values: Record<string, SQLInputValue>): void => {
-  const keys = Object.keys(values)
-  db().prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(values), id)
+  const keys = Object.keys(values), to = Object.values(values)
+  db().prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ? AND (${keys.map((k) => `${k} IS NOT ?`).join(' OR ')})`).run(...to, id, ...to)
 }
 export const updateRequest = update('requests')
 export const updateDownload = update('downloads')
