@@ -10,7 +10,7 @@ def swap(file, old, new):
     path = app / file
     text = path.read_text()
     if old not in text:
-        print(f'::warning::NOT PATCHED: {file} has no line {old!r}')  # ::warning:: shows on the run's page
+        print(f'::warning::NOT PATCHED: {file} has no line {old!r}')  # in the build's log only
         return
     path.write_text(text.replace(old, new))
     print(f'patched {file}: {old.strip()!r}')
@@ -27,14 +27,18 @@ bookwork = (app / 'lazylibrarian/bookwork.py').read_text()
 eager = "    LANGID = LanguageIdentifier.from_modelstring(_langid_model, norm_probs=True)\n"
 setting = "    LANGID.set_languages(DEFAULT_LANGID_LANGUAGES)\n"
 if eager in bookwork and setting in bookwork:
-    swap('lazylibrarian/bookwork.py', eager, '''    class _LazyLangid:
+    swap('lazylibrarian/bookwork.py', eager, '''    import threading
+
+    class _LazyLangid:
         _real = None
+        _lock = threading.Lock()  # two first guesses at once would each make a model, and one would lose its languages
 
         def __getattr__(self, name):
-            if _LazyLangid._real is None:
-                real = LanguageIdentifier.from_modelstring(_langid_model, norm_probs=True)
-                real.set_languages(DEFAULT_LANGID_LANGUAGES)
-                _LazyLangid._real = real
+            with _LazyLangid._lock:
+                if _LazyLangid._real is None:
+                    real = LanguageIdentifier.from_modelstring(_langid_model, norm_probs=True)
+                    real.set_languages(DEFAULT_LANGID_LANGUAGES)
+                    _LazyLangid._real = real
             return getattr(_LazyLangid._real, name)
 
     LANGID = _LazyLangid()

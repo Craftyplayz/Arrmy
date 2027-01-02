@@ -211,7 +211,8 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/qbittorrent:/config
       - ${DATA_DIR:?}:/data
-    depends_on: &after-vpn-lock # init has finished by then: gluetun waits for it
+    # init has finished by then: gluetun waits for it
+    depends_on: &after-vpn-lock
       gluetun:
         condition: service_started
       vpn-lock:
