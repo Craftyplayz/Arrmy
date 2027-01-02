@@ -64,6 +64,8 @@ The raw timeline of every run, container by container, is in [startup-times-raw.
 
 v2.6.1 made the script look every 3 s, not every 10, for the build and for Portainer to finish.
 
+**v2.9.1: an app the nightly update moved to a new image is not restarted again by the next release.** The release of v2.8.0 made Sonarr again as a sixth container, though nothing of Sonarr had changed. Compose writes on each container which image it was made from and makes it again when that is not what the image's name means now; docker-control's nightly update copied the old note to the new container. It now writes the new image there. The cause was read from the code and from all other containers' notes matching their images, not seen happen: the check is the first release after a night in which an app was updated, which should make 5 containers again.
+
 ## Faster pages (not the start of the server)
 
 Once the start was down to what LazyLibrarian needs, the night went to the app itself. Each of these is small; none was measured on the server, and only v2.5.0 and v2.6.0 change what a page looks like while it loads.

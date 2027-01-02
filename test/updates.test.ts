@@ -44,7 +44,7 @@ function world(services: string[]) {
     const { Env, ...rest } = w.images[id].Config
     w.all.set(`arrmy-${s}-1`, make(s, {
       Image: id, HostConfig: { Binds: [`/c/${s}:/config`], NetworkMode: IN_VPN.includes(s) ? 'container:gluetun-1' : 'arrmy_default' },
-      Config: { ...rest, Image: ref(s), Env: ['SECRET=hidden', ...Env], Labels: { ...rest.Labels, 'com.docker.compose.project': 'arrmy', 'com.docker.compose.service': s } },
+      Config: { ...rest, Image: ref(s), Env: ['SECRET=hidden', ...Env], Labels: { ...rest.Labels, 'com.docker.compose.project': 'arrmy', 'com.docker.compose.service': s, 'com.docker.compose.image': id } },
     }))
   }
   const send = async (method: string, path: string, body?: string) => {
@@ -114,6 +114,7 @@ test('a new image that works stays, with its own command and environment, and on
   const { Config, HostConfig } = w.all.get('arrmy-radarr-1')
   assert.deepEqual(Config.Env, ['SECRET=hidden', 'PATH=/bin', 'VERSION=2'])
   assert.deepEqual([Config.Cmd, Config.Labels.version, Config.Image, HostConfig.Binds], [['run-2'], '2', ref('radarr'), ['/c/radarr:/config']])
+  assert.equal(Config.Labels['com.docker.compose.image'], 'sha256:radarr-2', 'or the next release would make the container again')
   assert.ok(w.images['sha256:radarr-1'], 'kept for a rollback')
   assert.doesNotMatch(readdirSync(w.records).map((f) => readFileSync(join(w.records, f), 'utf8')).join(), /hidden/, 'no passwords on the disk')
   w.release('radarr', 3)

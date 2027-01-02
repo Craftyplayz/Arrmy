@@ -24,6 +24,8 @@ export function mayTouch(service, action) {
   if (service === 'audiobookshelf' && !['restart', 'rollback', 'record'].includes(action)) throw new Error('Audiobookshelf is protected: restart and rollback only')
 }
 
+const COMPOSE_IMAGE = 'com.docker.compose.image'
+
 /** The same container again: its own settings, as Docker describes them. */
 export function createBody(container, { image = container.Config.Image, vpnId } = {}) {
   const { Hostname, Domainname, MacAddress, ExposedPorts, ...config } = container.Config
@@ -187,6 +189,8 @@ export function docker(send, { wait = (ms) => new Promise((ok) => setTimeout(ok,
   async function moveTo(service, container, ref) {
     const { Config } = await image(container.Image)
     const own = { ...container, Config: ownConfig(container.Config, Config ?? {}, container.HostConfig.PortBindings ?? {}) }
+    // Compose makes a container again when this label is not the image its tag means now: the next release would restart the app a second time
+    if (COMPOSE_IMAGE in own.Config.Labels) own.Config.Labels[COMPOSE_IMAGE] = (await image(ref)).Id
     await replace(service, createBody(own, { image: ref, vpnId: '' }))
   }
   /** Images nothing uses or names any more. Docker itself refuses one that a container has. */
