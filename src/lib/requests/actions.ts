@@ -561,12 +561,13 @@ export async function stuck(): Promise<{ notices: string[]; requests: { request:
 
 // --- What could go, and how the indexers did
 
-export type CouldGo = { id: number; mediaType: 'movie' | 'tv'; title: string; year: number | null; bytes: number; availableAt: number; lastWatched: number | null }
+export type CouldGo = { id: number; mediaType: 'movie' | 'tv'; title: string; year: number | null; poster: string | null; bytes: number; availableAt: number; lastWatched: number | null; keptAt: number | null }
 
 /** Movies and shows nobody has played for long, largest first. bytes: of the whole show, also where Remove would leave seasons nobody requested. Empty while no play was ever recorded: "never watched" would be a guess. */
 export async function couldGoList(now = Date.now()): Promise<CouldGo[]> {
   if (!hasHistory()) return []
-  const rows = db().prepare(`SELECT id, title, year, media_type AS mediaType, app_id, available_at AS availableAt,
+  const rows = db().prepare(`SELECT id, title, year, poster, media_type AS mediaType, app_id, available_at AS availableAt,
+      (SELECT at FROM keeps k WHERE k.request_id = r.id) AS keptAt,
       (SELECT max(watched_at) FROM plays p WHERE p.media_type = r.media_type AND p.external_id = r.external_id) AS lastWatched
     FROM requests r WHERE media_type IN ('movie', 'tv') AND available_at IS NOT NULL AND app_id IS NOT NULL AND NOT removing`).all() as (Omit<CouldGo, 'bytes'> & { app_id: number })[]
   if (!rows.length) return []
@@ -576,6 +577,12 @@ export async function couldGoList(now = Date.now()): Promise<CouldGo[]> {
   ])
   const sizes = { movie: new Map(movies.map((m) => [m.id, m.sizeOnDisk ?? 0])), tv: new Map(shows.map((s) => [s.id, s.statistics?.sizeOnDisk ?? 0])) }
   return couldGo(rows.map(({ app_id, ...r }) => ({ ...r, bytes: sizes[r.mediaType].get(app_id) ?? 0 })), now)
+}
+
+/** "Keep" on the Leaving soon page: the title counts as played now. False for a Request that is not an Available movie or show. */
+export function keepRequest(account: Account, id: number, now = Date.now()): boolean {
+  return db().prepare(`INSERT OR REPLACE INTO keeps (request_id, account_id, at)
+    SELECT id, ?, ? FROM requests WHERE id = ? AND media_type IN ('movie', 'tv') AND available_at IS NOT NULL AND NOT removing`).run(account.id, now, id).changes > 0
 }
 
 /**

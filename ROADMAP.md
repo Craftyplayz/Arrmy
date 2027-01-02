@@ -162,6 +162,38 @@ Limits: the time left shows for torrents only, not for usenet, books counted by 
 
 The download limit is 2 MB/s while the line is 40 Mbps. After the Admin's move the line is about 300 Mbps and the limit goes or rises a lot, so nothing here assumes a speed: the time left is qBittorrent's own, and the limit is a gauge to read the speed graph against. To check before the move: whether any wait before a download counts as stuck assumes the slow line.
 
+## Stage 14: planned (2027-01-02)
+
+Five pieces, none started. Hours are a rough guess for the build, without the live check.
+
+| Piece | Reuses | New | Hours |
+|---|---|---|---|
+| Rest of a book series | `searchSeries` in `src/lib/books`, `createRequest`, the movie collection's list | On an audiobook or ebook that belongs to a series: "You have 3 of 7", its books with their status, and "Request the rest". | 4 |
+| Follow an artist | `requests.follow`, Lidarr's own monitoring | A music Request can follow its artist: each new album is requested by itself, as Follow does for TV. | 3 |
+| Broken-file check | `openProblem`, the Doctarr | Each newly filed film or episode is probed nightly with ffprobe; a corrupt one opens a Problem before anyone reports it. The idea is Checkrr's. To check first: ffprobe in the image. | 6 |
+| Orphans list | qBittorrent's `torrents/info`, Radarr's and Sonarr's file lists | On the Admin page: files in `torrents/` that no torrent owns and files in `media/` that no app knows, with sizes. Nothing is deleted by itself. The idea is qbit_manage's. | 5 |
+| Reading in the year | `src/lib/year.ts`, `shared_accounts` | Books and pages read in Kavita on `/account/year`, beside hours watched and listened. To check first: Kavita's statistics calls against its documentation. | 4 |
+
+Looked at and left out (2027-01-02): cross-seed (pays off on private trackers only), Huntarr (nothing is monitored until requested), Unpackerr (archived releases are rare on public trackers; a small container to add if an import ever fails on one), Chaptarr, Bindery and Shelfmark (LazyLibrarian works; Bindery is usenet only).
+
+## Stage 15: chosen by the Admin (2027-01-02)
+
+Nine pieces. Only "Leaving soon" is built.
+
+| Piece | What it is | State |
+|---|---|---|
+| Leaving soon | Page `/leaving`: the "Could go" titles with a Keep button. A Keep counts as a play, so the title stays another 180 days (`keeps` table, `listedSince` in `src/lib/requests/rules.ts`). Each title says how many of its 14 days are left. Nothing is removed by itself. | Built, hidden: the Admin alone sees it, through a link in "Could go". Unit. Not yet live, not seen in a browser. To show it to everyone: `src/app/leaving/viewer.ts` and a link in `Nav.tsx`. |
+| Also get the audiobook | On an ebook Request, one click requests the audiobook too, and the reverse. | Planned |
+| One-file audiobooks | A book of many MP3s merged into one M4B with chapters by Audiobookshelf's own encoder, on the Admin's click for that book. | Planned |
+| Duplicates list | Two copies of the same film, episode or audiobook, with sizes, on the Admin page. | Planned |
+| Reading orders for comics | A crossover event's order imported into Kavita as a reading list (CBL files). | Planned |
+| Just added | A row on the home page with what newly became Available, from every Media Server. | Planned |
+| Disk health | SMART readings of the disks in Prometheus (smartctl_exporter), with a notice before one fails. | Planned |
+| TV channels from the library | Always-on channels made of the library's films and shows, Two ways, the Admin's choice open: (a) a new kind of Source, "Plex library", in the Admin's own Youtube TV app, which has the Channels, schedule, Guide, Groups and Rooms already and plays in a browser; (b) ErsatzTV or Tunarr, watched inside Plex's apps as live TV (the Admin has a Plex Pass). To check first for (b): which of the two apps is maintained. | (a) chosen and built in the Youtube TV repository on 2027-01-02, not in Arrmy: seen playing from the real Plex on the dev PC. Not committed, not on the server. (b) dropped: the family would not use it. |
+| Game ROMs | A library of games with a player in the browser (RomM). | Planned |
+
+Limits of Leaving soon: the 14 days are counted from the moment a title came onto the list, not stored, and nothing stops the Admin's Remove before they are over. The list is empty until Tautulli has six months of plays, so little shows before July 2027.
+
 ## Out of scope
 
 Tdarr, Kometa, autobrr, colour themes, Discord slash commands, Requesters editing or removing Requests, request limits and approvals, and any notification to Requesters.

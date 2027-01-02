@@ -56,6 +56,10 @@ _Avoid_: Anime as a Media Type
 A Requester's notice that an Available title is faulty, made from fixed choices and an episode number. It opens a Problem.
 _Avoid_: complaint, ticket, feedback
 
+**Keep**:
+A click on the Leaving soon page that makes an Available Movie or TV Show count as played now, so the Admin is not asked to remove it for another 180 days.
+_Avoid_: pin, save, protect
+
 ### Stack
 
 **Stack**:

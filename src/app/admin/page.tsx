@@ -162,6 +162,7 @@ export default async function Admin() {
                 {couldGo.length > 0 && (
                   <details>
                     <summary>Could go: {count(couldGo.length, 'title')} not played for 6 months, using {size(couldGo.reduce((sum, t) => sum + t.bytes, 0))}</summary>
+                    <p className="in"><Link href="/leaving">Leaving soon</Link> shows this list with a Keep button. Only you see it for now.</p>
                     <ul className="lines">
                       {couldGo.map((t) => (
                         <li key={t.id}>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, leftText, markTried, percentOf, secondsLeft, phaseOf, pickRelease, type Release,
+  backoff, backoffRanOut, commonestReasons, couldGo, deadReason, type DownloadFacts, finishedNewest, importStep, indexerResults, type Item, leftText, listedSince, markTried, percentOf, secondsLeft, phaseOf, pickRelease, type Release,
   ranked, SEARCH_BACKOFF, statusOf, stepsFor, stuckReason, type Torrent, unreleasedNote, limitReached, queuedNote, watch,
 } from '../src/lib/requests/rules.ts'
 
@@ -175,6 +175,14 @@ test('could go: not played for 180 days, counted from Available when never playe
     t('not Available', null, null), t('no files', 400, null, 0),
   ], now).map((x) => x.name)
   assert.deepEqual(names, ['played long ago', 'never played, old'])
+})
+
+test('could go: a Keep counts as a play, and a title is listed from 90 days Available and 180 idle', () => {
+  const DAY = 86_400_000, now = 1000 * DAY, t = { availableAt: now - 400 * DAY, lastWatched: now - 300 * DAY, bytes: 1 }
+  assert.equal(couldGo([{ ...t, keptAt: now - 179 * DAY }], now).length, 0)
+  assert.equal(couldGo([{ ...t, keptAt: now - 180 * DAY }], now).length, 1)
+  assert.equal(listedSince(t), now - 120 * DAY)
+  assert.equal(listedSince({ availableAt: now - 10 * DAY, lastWatched: null }), now + 170 * DAY)
 })
 
 test('indexer results count what says something about the release, and flag 10 grabs with under 1 in 5 finished', () => {

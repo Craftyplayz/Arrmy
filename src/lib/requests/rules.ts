@@ -294,9 +294,18 @@ function downloadReason(d: DownloadFacts, now: number): string | null {
 export const COULD_GO_AVAILABLE_FOR = 90 * DAY
 export const COULD_GO_UNPLAYED_FOR = 180 * DAY
 
-/** Available for 90 days and not played for 180; one never played counts from the day it became Available. The largest first. Nothing is removed by this. */
-export const couldGo = <T extends { availableAt: number | null; lastWatched: number | null; bytes: number }>(titles: T[], now: number): T[] =>
-  titles.filter((t) => t.bytes > 0 && t.availableAt !== null && now - t.availableAt >= COULD_GO_AVAILABLE_FOR && now - (t.lastWatched ?? t.availableAt) >= COULD_GO_UNPLAYED_FOR)
+/** How long a title is on the Leaving soon page before the Admin is expected to remove it. */
+export const LEAVING_NOTICE = 14 * DAY
+
+type Idle = { availableAt: number | null; lastWatched: number | null; keptAt?: number | null }
+
+/** The moment a title came onto the list: 90 days Available and 180 since its last play, or since a Keep, which counts as one. */
+export const listedSince = (t: Idle & { availableAt: number }): number =>
+  Math.max(t.availableAt + COULD_GO_AVAILABLE_FOR, Math.max(t.lastWatched ?? t.availableAt, t.keptAt ?? 0) + COULD_GO_UNPLAYED_FOR)
+
+/** Available for 90 days and not played or kept for 180; one never played counts from the day it became Available. The largest first. Nothing is removed by this. */
+export const couldGo = <T extends Idle & { bytes: number }>(titles: T[], now: number): T[] =>
+  titles.filter((t) => t.bytes > 0 && t.availableAt !== null && now >= listedSince({ ...t, availableAt: t.availableAt }))
     .sort((a, b) => b.bytes - a.bytes)
 
 // --- Indexers

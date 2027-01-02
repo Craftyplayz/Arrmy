@@ -208,6 +208,7 @@ progress::-moz-progress-bar { background: var(--amber); }
 .due h3 { font-size: 18px; font-weight: 750; line-height: 1.2; }
 .due h3 a { text-decoration: none; }
 .due h3 a::after { content: ""; position: absolute; inset: 0; }
+.due form { position: relative; z-index: 1; margin-top: 6px; } /* above the row-wide link */
 .due p { margin-top: 4px; font-size: 14.5px; line-height: 1.4; color: var(--soft); }
 
 /* Sign in */
