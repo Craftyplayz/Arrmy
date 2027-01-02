@@ -122,3 +122,5 @@ A second agent read every commit of the night for bugs. It found no lost data, n
 6. A failed reading of an app's queue was kept for the whole round.
 
 A third agent read v2.8.0 to v2.9.1 the same way and found no serious fault and three small ones, fixed in v2.9.2: an empty list of suggestions (which may be a source that was down for a moment) was kept by the browser for a minute; the pages of a narrator search stayed in memory until the next search; and a podcast search without results failed when the shelf could not be read, where it used to say nothing was found.
+
+A fourth agent read v2.9.2 to v2.10.4 and found nothing that changed behaviour, and one thing it could not check that turned out wrong: TheTVDB answers 403, not 404, for a small poster it does not have, so the way back to the full poster would never have been taken. v2.10.5 takes it on both. All 10 posters of shows in the Requests now have a small version, so nothing was broken meanwhile; the way back itself was not seen working, as no poster needs it.

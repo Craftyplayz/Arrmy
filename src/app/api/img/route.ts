@@ -43,8 +43,9 @@ export async function GET(request: Request) {
       const get = () => fetch(url!, { redirect: 'manual', signal, headers: { accept: 'image/avif,image/webp,image/*' } })
       // once more: a connection the art site closed while it sat unused fails the first fetch that takes it
       answer = await get().catch((error) => { if (signal.aborted) throw error; return get() })
-      const full = answer.status === 404 ? fullSize(url.href) : null
-      if (full) { // a poster TheTVDB has no small version of
+      // TheTVDB answers 403 for a file it does not have
+      const full = answer.status === 403 || answer.status === 404 ? fullSize(url.href) : null
+      if (full) { // a poster it has no small version of
         await answer.body?.cancel()
         url = allowed(full)
         answer = undefined
