@@ -32,3 +32,7 @@ jobs:
           pull: true
           push: true
           tags: ghcr.io/craftyplayz/arrmy:lazylibrarian
+          # the last image is the cache: while linuxserver's image is the same one, the 450 MB layer with Calibre is too,
+          # and the server does not fetch it again
+          cache-from: type=registry,ref=ghcr.io/craftyplayz/arrmy:lazylibrarian
+          cache-to: type=inline

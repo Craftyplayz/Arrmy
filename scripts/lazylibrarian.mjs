@@ -35,12 +35,15 @@ export const llSettings = (qbitPassword, sessionSecret) => ({
     // can match the title (a Pirate Bay "Tape Play"). A single word matches a whole word of the title, a phrase anywhere.
     reject_words: 'audiobook, audiobooks, audio, mp3, m4b, m4a, flac, aac, unabridged, abridged, narrated, read by, tape play, cassette, radio play, radio drama, audio drama, full cast, dramatised, dramatized',
   },
-  // Calibre's ebook-convert, from the universal-calibre mod in docker-compose.yml, makes an epub of a mobi or azw3 in
+  // Calibre's ebook-convert, built into the image (lazylibrarian/Dockerfile), makes an epub of a mobi or azw3 in
   // LazyLibrarian's copy of the download (destination_copy) and deletes the other formats there; the torrent is untouched.
   // shortcut: a failed conversion files the azw3 anyway, and the book shows as a not-shown Problem; fix by hand if it happens.
   Preprocess: { ebook_wanted_formats: 'epub', delete_other_formats: '1' },
   API: { book_api: 'OpenLibrary', ol_api: '1' },
   LibraryScan: { del_secondary: '0' },
+  // 0: no check for a newer LazyLibrarian, which held every start up for 3 to 5 s asking GitLab. It cannot update itself in a
+  // container anyway: the image is built weekly from the newest one.
+  SearchScan: { versioncheck_interval: '0' },
   PostProcess: {
     // one file per ebook: <Author>/<Title>.epub
     // shortcut: LazyLibrarian overwrites a file of the same author and title; Book Requests must skip books already there

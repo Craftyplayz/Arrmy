@@ -134,3 +134,27 @@ A second agent read every commit of the night for bugs. It found no lost data, n
 A third agent read v2.8.0 to v2.9.1 the same way and found no serious fault and three small ones, fixed in v2.9.2: an empty list of suggestions (which may be a source that was down for a moment) was kept by the browser for a minute; the pages of a narrator search stayed in memory until the next search; and a podcast search without results failed when the shelf could not be read, where it used to say nothing was found.
 
 A fourth agent read v2.9.2 to v2.10.4 and found nothing that changed behaviour, and one thing it could not check that turned out wrong: TheTVDB answers 403, not 404, for a small poster it does not have, so the way back to the full poster would never have been taken. v2.10.5 takes it on both. All 10 posters of shows in the Requests now have a small version, so nothing was broken meanwhile; the way back itself was not seen working, as no poster needs it.
+
+## Second round, 2 January afternoon: the slowest step, one at a time
+
+The order of work: restart the whole stack, find the step that takes longest, work on that one until another is slowest. Every run is in the table; the paragraphs say what was changed for it and why.
+
+| Run | UTC | Version | Everything up | Slowest step | Next slowest | Stop |
+|---|---|---|---|---|---|---|
+| 10 (last of the night) | 02:50 | v2.7.2 | 30 s | LazyLibrarian 30 s | Bazarr 18 s | 8 s |
+
+**Before run 11, v2.12.1 to v2.13.1: LazyLibrarian gets its own image.** LazyLibrarian was the slowest step by 12 s or more: the Calibre add-on asked lscr.io for its version (7 to 17 s), installed 46 packages and unpacked Calibre in every new container. `lazylibrarian/Dockerfile` now builds linuxserver's image with Calibre already unpacked, as `ghcr.io/craftyplayz/arrmy:lazylibrarian`; a workflow rebuilds it every Monday from the newest LazyLibrarian and Calibre, and the nightly update of the apps takes it from there. The first build copied the add-on's start scripts too, and they installed packages again at every start (they look for libraries by symlink and found one "missing"), so v2.13.1 copies only Calibre. The add-on's three cache volumes (`arrmy_lazylibrarian-modcache`, `-apt`, `-apt-lists`) are no longer used and still on the server.
+| 11 | 13:31 | v2.13.1 | 19 s | Bazarr 19 s | LazyLibrarian 17 s | 8 s |
+
+**Run 11, v2.13.1: LazyLibrarian with its own image.** Everything is up at 19 s, where it was 30 to 47 s. LazyLibrarian answers at 17 s (30 s in run 10) and is no longer the slowest: Bazarr is, at 19 s. From this run on the measuring script asks every half second and asks Arrmy's health together with the ports; before, one silent port held the health question back, so "Arrmy healthy at 8 s" in the earlier runs was the script waiting. Arrmy answers at 5 s.
+
+Four agents read the logs of one start, one group of apps each, to say where each app's seconds go. What they found, by size:
+
+- **Bazarr, 14 s of its own start.** 5 s is a fixed sleep in Bazarr's code at every start (`app/config.py`, in a one-time move of its Plex connection from a key to a sign-in, which is off here). About 4.5 s is Python compiling Bazarr's 4,108 source files again at every start: the code belongs to root and Bazarr runs as another user, so nothing compiled could ever be kept.
+- **LazyLibrarian, 13 s of its own start.** 5 s is the same compiling (447 files), 3 to 5 s is asking GitLab whether there is a newer LazyLibrarian.
+- **Tautulli**, 2 s of the same compiling. SABnzbd, Kapowarr and Mangarr lose 0.2 to 0.3 s each to it: left alone.
+- **Suwayomi** waited 3 s in its own check that gluetun's firewall locks it in (the check passes when a connection times out, and the timeout was 3 s).
+- **"Healthy" arrived late** for gluetun, Mangarr and Kavita: Docker asks a starting container every 5 s unless told otherwise, so each was called healthy 2 to 4 s after it answered. Nothing waits for these three, so this moves only the figures in this log.
+- **The VPN gate** (vpn-lock) was asked once a second; the four apps behind the VPN start at its first yes.
+- **Nothing to gain** in Arrmy's own containers (0.6 s from process start to a healthy answer), the four *arr apps (3 to 4.5 s, all their own .NET start), Plex, Audiobookshelf, Prometheus, Loki, and init (0.23 s of work).
+- **The stop** (8 s) is qBittorrent's 6.6 s; every linuxserver container spends a fixed 3 s in its shutdown after the app has gone. Not changed yet: it has to be proven on a throwaway container that the app is always waited for first.

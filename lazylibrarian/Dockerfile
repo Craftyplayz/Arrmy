@@ -12,3 +12,6 @@ RUN apt-get update \
   && mkdir -p /app/calibre && tar xf /calibre.txz -C /app/calibre && /app/calibre/calibre_postinstall && rm /calibre.txz \
   && apt-get clean && rm -rf /var/lib/apt/lists/* \
   && ebook-convert --version
+# LazyLibrarian's own code compiled once here: it belongs to root, so the app compiled it again at every start, about 5 s.
+# A layer of its own: the one above is 450 MB and stays the same one while LazyLibrarian's image does.
+RUN python3 -m compileall -q /app/lazylibrarian || true

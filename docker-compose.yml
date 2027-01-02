@@ -117,6 +117,7 @@ services:
       # PIA can take longer than the image's default to connect: each failed TLS handshake costs 20 s, and a start
       # that is unhealthy fails the whole deploy. Costs nothing when it connects at once.
       start_period: 5m
+      start_interval: 1s # asked every 5 s while starting otherwise: healthy was reported seconds after the VPN was up
     environment:
       TZ: ${TZ:-Etc/UTC}
       VPN_SERVICE_PROVIDER: private internet access
@@ -190,7 +191,7 @@ services:
       interval: 1m
       timeout: 5s
       start_period: 1m
-      start_interval: 1s
+      start_interval: 250ms # the four apps behind the VPN start at its first pass
     depends_on:
       <<: *after-init
       gluetun:
@@ -272,6 +273,18 @@ services:
     <<: *linuxserver
     image: lscr.io/linuxserver/bazarr:latest
     logging: *logging
+    # Bazarr sleeps 5 s at every start before it looks whether its Plex connection is even on (app/config.py,
+    # migrate_apikey_to_oauth: "to avoid race conditions" in a one-time move from a Plex key to a Plex sign-in, which is off
+    # here). This takes that one line out before the image's own start. A Bazarr that words it differently starts as before.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - sed -i '/^def migrate_apikey_to_oauth/,/auth_method = /s/^        time\.sleep(5)$$/        pass/' /app/bazarr/bin/bazarr/app/config.py; exec /init
+    environment:
+      <<: *env
+      # Its code belongs to root, so Python could keep nothing of what it compiles and compiled all of it again at every
+      # start, about 4.5 s. Kept in its config folder instead; the backups leave it out.
+      PYTHONPYCACHEPREFIX: /config/pycache
     volumes:
       - ${CONFIG_DIR:?}/bazarr:/config
       - ${DATA_DIR:?}:/data
@@ -312,6 +325,8 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/mangarr:/config
       - ${DATA_DIR:?}:/data
+    healthcheck:
+      start_interval: 1s # the image asks every 5 s while it starts
     depends_on: *after-vpn-lock
 
   # Reads manga sites for Mangarr, which takes the pages from its API and writes the CBZ itself. The code for each site comes from
@@ -357,8 +372,8 @@ services:
       - |
         n=0
         while :; do
-          curl -s -m 3 -o /dev/null http://127.0.0.1:8000/ & p=$$!
-          curl -g -s -m 3 -o /dev/null 'http://[::1]:8000/'; v6=$$?
+          curl -s -m 3 --connect-timeout 1 -o /dev/null http://127.0.0.1:8000/ & p=$$!
+          curl -g -s -m 3 --connect-timeout 1 -o /dev/null 'http://[::1]:8000/'; v6=$$?
           wait $$p; v4=$$?
           [ $$v4 = 28 ] && { [ $$v6 = 28 ] || [ $$v6 = 7 ]; } && break
           n=$$((n + 1))
@@ -420,6 +435,9 @@ services:
       - ${DATA_DIR:?}/media/comics:/data/media/comics:ro
     ports:
       - ${KAVITA_PORT:-7661}:5000
+    # the image asks every 5 s while it starts, so it was called healthy up to 4 s after it answered
+    healthcheck:
+      start_interval: 1s
     depends_on: *after-init
 
   # Plex statistics: who watched what. init presets its login and Plex's address; its own wizard asks for the Plex sign-in.
@@ -427,6 +445,9 @@ services:
     <<: *linuxserver
     image: lscr.io/linuxserver/tautulli:latest
     logging: *logging
+    environment:
+      <<: *env
+      PYTHONPYCACHEPREFIX: /config/pycache # as for Bazarr: about 2 s of each start was compiling its own code again
     volumes:
       - ${CONFIG_DIR:?}/tautulli:/config
     ports:
@@ -572,7 +593,8 @@ services:
             --exclude='*/Plex Media Server/Metadata' --exclude='*/Plex Media Server/Logs' \
             --exclude='audiobookshelf/metadata/cache' --exclude='audiobookshelf/metadata/logs' \
             --exclude='audiobookshelf/metadata/backups' --exclude='audiobookshelf/metadata/streams' \
-            --exclude='sabnzbd/logs' --exclude='suwayomi/logs' --exclude='suwayomi/cache' .; then
+            --exclude='sabnzbd/logs' --exclude='suwayomi/logs' --exclude='suwayomi/cache' \
+            --exclude='bazarr/pycache' --exclude='tautulli/pycache' .; then
           chmod 600 "$$name.part" # busybox tar makes it readable by all, whatever the umask
           mv "$$name.part" "$$name" && echo "[backup] saved $$name ($$(du -h "$$name" | cut -f1))"
           find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mtime +${BACKUP_KEEP_DAYS:-7} -delete
@@ -616,7 +638,8 @@ services:
             --exclude='Plex Media Server/Metadata' --exclude='Plex Media Server/Logs' \
             --exclude='/config/audiobookshelf/metadata/cache' --exclude='/config/audiobookshelf/metadata/logs' \
             --exclude='/config/audiobookshelf/metadata/backups' --exclude='/config/audiobookshelf/metadata/streams' \
-            --exclude='/config/sabnzbd/logs' --exclude='/config/suwayomi/logs' --exclude='/config/suwayomi/cache'
+            --exclude='/config/sabnzbd/logs' --exclude='/config/suwayomi/logs' --exclude='/config/suwayomi/cache' \
+            --exclude='/config/bazarr/pycache' --exclude='/config/tautulli/pycache'
         code=$$? # 3: saved, but some files could not be read
         if [ $$code -eq 0 ] || [ $$code -eq 3 ]; then
           echo "[offsite] saved (restic exit $$code)"
