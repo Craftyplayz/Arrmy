@@ -103,6 +103,11 @@ function find(term: string, type: MediaType | 'all', all: MediaType[]): Promise<
   const key = `${types} ${text.toLowerCase()}`, hit = found.get(key)
   if (hit && Date.now() - hit.at < 30_000) return hit.titles
   const titles = ask(text, types, () => found.delete(key))
+  // what was found is what its page shows: opening one asks Radarr or Sonarr nothing
+  void titles.then((list) => list.forEach((t) => {
+    const id = t.mediaType === 'movie' ? t.tmdbId : t.tvdbId
+    if (id) remember(`${t.mediaType} ${id}`, Promise.resolve(t))
+  }))
   found.delete(key)
   found.set(key, { at: Date.now(), titles })
   if (found.size > 100) found.delete(found.keys().next().value!)
@@ -167,8 +172,27 @@ export async function titleFor(mediaType: MediaType, id: number, term = ''): Pro
     const book = (await bookGroup('title', id))?.books[0]
     return book && withRequest(bookTitle(mediaType, book))
   }
-  const title = await lookupOne(mediaType, id)
+  const title = await lookedUp(mediaType, id)
   return title && withRequest(title)
+}
+
+const looked = new Map<string, { at: number; title: Promise<Title | undefined> }>()
+
+/** A movie or show as Radarr or Sonarr describe it, remembered for 10 minutes: a title's page asked again at every visit, which took a second. */
+function lookedUp(mediaType: MediaType, id: number) {
+  const key = `${mediaType} ${id}`, hit = looked.get(key)
+  if (hit && Date.now() - hit.at < 600_000) return hit.title
+  const title = lookupOne(mediaType, id)
+  // not an unknown title or an app that is down: the next visit asks again
+  title.then((t) => t || looked.delete(key), () => looked.delete(key))
+  remember(key, title)
+  return title
+}
+
+function remember(key: string, title: Promise<Title | undefined>) {
+  looked.delete(key)
+  looked.set(key, { at: Date.now(), title })
+  if (looked.size > 500) looked.delete(looked.keys().next().value!)
 }
 
 /** A series or an author with its books, and which of them are requested already. */

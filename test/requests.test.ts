@@ -11,7 +11,7 @@ import { hookToken } from '../src/lib/apps/hookToken.ts'
 import { db } from '../src/lib/db.ts'
 import { listProblems } from '../src/lib/problems.ts'
 import {
-  createRequest, getRequest, grabRelease, listRequests, releasesFor, removeRequest, requestLog, search, searchAgain, stuck, tryAnotherRelease,
+  createRequest, getRequest, grabRelease, listRequests, releasesFor, removeRequest, requestLog, search, searchAgain, stuck, titleFor, tryAnotherRelease,
 } from '../src/lib/requests/index.ts'
 import { checkSoon, recover, searches, tick } from '../src/lib/requests/loop.ts'
 import { downloadsOf } from '../src/lib/requests/store.ts'
@@ -90,7 +90,7 @@ class World {
     const base = this.tv ? '/series' : '/movie'
     if (path === '/system/status') return {}
     if (path === '/qualityprofile') return [{ id: 1, name: 'Any' }, { id: 9, name: 'Arrmy' }]
-    if (path === '/movie/lookup/tmdb') return this.title()
+    if (path === '/movie/lookup/tmdb') return ++this.lookups, this.title()
     if (path === `${base}/lookup`) return ++this.lookups, [this.title()]
     if (path === base && method === 'GET') return this.library.map((x) => ({ ...x, isAvailable: this.released, status: this.filmStatus, runtime: 150, digitalRelease: '2027-04-01T00:00:00Z' }))
     if (path === base) return this.library.push({ ...data, id: 7 }), { ...data, id: 7 }
@@ -227,6 +227,8 @@ test('a movie, from Request to Available, with the whole log', async () => {
   assert.deepEqual((await search('film', 'all')).map((r) => [r.mediaType, r.request?.id, r.request?.status]), [['movie', id, 'downloading']])
   assert.equal((await search(' Film', 'all')).length, 1)
   assert.equal(world.lookups - asked, 2, 'the same search a moment later asks Radarr and Sonarr nothing')
+  assert.deepEqual([(await titleFor('movie', 603))!.request?.id, (await titleFor('movie', 603))!.title, world.lookups - asked], [id, 'Film', 2], 'nor does a visit to a title that was just found')
+  assert.equal((await titleFor('movie', 604)) && world.lookups - asked, 3, 'a title no search found is asked for')
 
   world.finish('GOOD-1')
   await pass(1)

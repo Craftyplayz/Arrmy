@@ -1,7 +1,9 @@
+import Form from 'next/form'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { requireAccount } from '../lib/auth/session.ts'
 import { shown } from '../lib/img.ts'
+import type { Account } from '../lib/accounts.ts'
 import { findGroups, listRequests, search, type SearchResult } from '../lib/requests/index.ts'
 import { genreTiles, hasKey, type Kind, popular, STUDIOS, tagged, trending, upcoming } from '../lib/tmdb.ts'
 import { logged, Shelf, Tiles } from './discover/Cards.tsx'
@@ -19,20 +21,18 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
   const params = await searchParams
   const q = (typeof params.q === 'string' ? params.q : '').trim().slice(0, 200)
   const type = searchType(params.type)
-  const [results, groups] = q.length < 2 ? [null, null] : await Promise.all([search(q, type), isBookType(type) ? findGroups(q) : null])
-  // a whole author as audiobooks is the Admin's alone; anyone may ask for one as ebooks
-  const wholeAuthor = type !== 'audiobook' || account.role === 'admin'
   return (
     <main id="content" tabIndex={-1}>
       <h1 className="sr">Search</h1>
       <div className="tight">
-        <form className="find" role="search" action="/">
+        {/* next/form: a search changes the page in place, where a plain form loaded the whole of it again */}
+        <Form className="find" role="search" action="/">
           <label className="sr" htmlFor="q">Search for a title</label>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
           <SearchField key={q} q={q} type={type} />
           {type !== 'all' && <input type="hidden" name="type" value={type} />}
           <button className="sr">Search</button>
-        </form>
+        </Form>
         <nav className="chips" aria-label="Media Type">
           {TABS.map(([value, name]) => (
             <Link key={value} href={{ pathname: '/', query: { ...(q && { q }), ...(value !== 'all' && { type: value }) } }} aria-current={value === type ? 'page' : undefined}>
@@ -41,6 +41,22 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
           ))}
         </nav>
       </div>
+      {!q && <Recent admin={account.role === 'admin'} />}
+      {/* TMDB can take seconds with nothing cached: the search field and the Requests above do not wait for it */}
+      {!q && hasKey() && <Suspense><Shelves /></Suspense>}
+      {/* the sources take a second or more: the field and the tabs show at once. The key brings Searching back at each new search */}
+      {q.length >= 2 && <Suspense key={`${type} ${q}`} fallback={<p className="said" role="status">Searching…</p>}><Found q={q} type={type} account={account} /></Suspense>}
+    </main>
+  )
+}
+
+/** What a search found, and the whole series and authors it may mean. */
+async function Found({ q, type, account }: { q: string; type: ReturnType<typeof searchType>; account: Account }) {
+  const [results, groups] = await Promise.all([search(q, type), isBookType(type) ? findGroups(q) : null])
+  // a whole author as audiobooks is the Admin's alone; anyone may ask for one as ebooks
+  const wholeAuthor = type !== 'audiobook' || account.role === 'admin'
+  return (
+    <>
       {groups && (wholeAuthor ? groups.authors.length : 0) + groups.series.length > 0 && (
         <nav className="chips" aria-label="Whole series and authors">
           {groups.series.map((s) => (
@@ -49,18 +65,15 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
           {wholeAuthor && groups.authors.map((a) => <Link key={`a${a.id}`} href={`/title/${type}/${a.id}?scope=author`}>Everything by {a.name}</Link>)}
         </nav>
       )}
-      {!q && <Recent admin={account.role === 'admin'} />}
-      {/* TMDB can take seconds with nothing cached: the search field and the Requests above do not wait for it */}
-      {!q && hasKey() && <Suspense><Shelves /></Suspense>}
-      {results && (results.length ? (
+      {results.length ? (
         <>
           <p className="said" role="status">{results.length} {results.length === 1 ? 'title' : 'titles'} for {q}</p>
           <ul className={type === 'podcast' ? 'grid real' : 'grid'}>
             {results.map((r, i) => <Result key={`${r.mediaType}${r.albumMbid ?? titleId(r)}`} result={r} q={q} eager={i < 6} />)}
           </ul>
         </>
-      ) : <p className="said" role="status">Nothing found. If you expected results, try again in a few minutes.</p>)}
-    </main>
+      ) : <p className="said" role="status">Nothing found. If you expected results, try again in a few minutes.</p>}
+    </>
   )
 }
 

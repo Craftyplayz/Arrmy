@@ -28,9 +28,9 @@ const STEPS: [string, () => Promise<void>][] = [
   ['bazarr', bazarrWiring],
   ['lazylibrarian', lazylibrarian],
   ['prowlarr', prowlarr],
-  ['indexers', indexers],
   ['mangarr', mangarr],
   ['suwayomi', suwayomi], // through Mangarr
+  ['indexers', indexers],
 ]
 
 /** Runs every step, whatever the others did; true if all succeeded. */

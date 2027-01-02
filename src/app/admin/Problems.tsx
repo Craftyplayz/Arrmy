@@ -54,7 +54,7 @@ export const Cases = ({ problems }: { problems: Problem[] }) => problems.map((p)
   const request = p.requestId === null ? null : requestRow(p.requestId)
   return (
     <article key={p.id} className="case" data-status={p.status}>
-      {request?.poster ? <img src={shown(request.poster)!} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
+      {request?.poster ? <img src={shown(request.poster, 'thumb')!} alt={`Poster of ${request.title}`} loading="lazy" decoding="async" /> : <span />}
       <div>
         <p className="meta"><span className={`flag ${p.status === 'resolved' ? '' : 'problem'}`}>{PROBLEM_STATUS[p.status]}</span>Problem {p.id}</p>
         <h3>{p.summary}</h3>

@@ -26,7 +26,7 @@ export default async function Leaving() {
             const left = Math.ceil((listedSince(t) + LEAVING_NOTICE - now) / DAY)
             return (
               <li key={t.id} className="due">
-                {t.poster ? <img src={shown(t.poster)!} alt="" loading="lazy" /> : <span />}
+                {t.poster ? <img src={shown(t.poster, 'thumb')!} alt="" loading="lazy" decoding="async" /> : <span />}
                 <div>
                   <h3><Link href={`/requests/${t.id}`}>{t.title}{t.year ? ` (${t.year})` : ''}</Link></h3>
                   <p>{left > 0 ? `May be removed in ${left} day${left === 1 ? '' : 's'}` : 'May be removed any day now'}</p>

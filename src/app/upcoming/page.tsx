@@ -38,7 +38,7 @@ export default async function Upcoming() {
                   const request = requests.get(`${e.mediaType} ${e.externalId}`)
                   return (
                     <li key={`${e.mediaType} ${e.externalId}`} className="due">
-                      {request?.poster ? <img src={shown(request.poster)!} alt="" loading="lazy" /> : <span />}
+                      {request?.poster ? <img src={shown(request.poster, 'thumb')!} alt="" loading="lazy" decoding="async" /> : <span />}
                       <div>
                         <h3>{request ? <Link href={`/requests/${request.id}`}>{e.title}</Link> : e.title}</h3>
                         <p>{e.detail}</p>

@@ -37,3 +37,19 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 ## Releases no longer restart the stack
 
 **v2.4.4: a release makes again only the containers that changed.** Until now every release told Portainer to redeploy, which makes every container again: Plex stopped mid-film, the VPN reconnected and LazyLibrarian spent its minute, for a change to Arrmy alone. The release script now calls the stack's webhook, which runs a plain `compose up`. Measured on v2.4.4 itself: only arrmy, init, filer, doctarr and docker-control were made again and the other 31 containers kept running. If the webhook fails or the stack needs new settings, the script falls back to the full redeploy.
+
+## Faster pages (not the start of the server)
+
+Once the start was down to what LazyLibrarian needs, the night went to the app itself. Each of these is small; none was measured on the server, and only v2.5.0 and v2.6.0 change what a page looks like while it loads.
+
+| Version | What changed | Why it is faster |
+|---|---|---|
+| v2.4.6 | The Requests poll answers an unchanged list with an empty 304; a Request's own page asks for that Request alone | Every open tab asked for the whole list every 5 s and drew every card again for the same answer |
+| v2.4.6 | A search a moment after its suggestions reuses their answer (Movies & TV, 30 s) | Typing a title and pressing Enter asked Radarr and Sonarr twice for the same thing |
+| v2.4.6 | TMDB's answers show from memory while they are fetched again; ids and genre names are kept a day | The first visitor after 15 minutes waited for TMDB for every shelf |
+| v2.4.6 | Two indexes on plays; the Requests list reads two columns of its steps, not the whole log | The dashboard and the Account page searched every play by title or by person |
+| v2.5.0 | A Loading screen the moment a link is pressed; the home page's shelves, a Request's Open in links, the Admin page's accounts and the Account page's skipped files arrive when they are ready | A page showed nothing until its slowest part had answered |
+| v2.5.1 | A title's backdrop and poster are fetched first; lazy pictures decode off the main thread; the icons are kept a week; dashboard covers show from the browser's copy while it checks | Less waiting for the picture that matters, and fewer requests per visit |
+| v2.5.2 | The image build reuses the last image's layers | Each release spent 49 s writing a cache no later release could read; the server also fetches less of each new image |
+| v2.6.0 | A search changes the page in place and says Searching under the field; a title found by a search, or opened in the last 10 minutes, opens without asking Radarr or Sonarr | A search loaded the whole page again, and each title page waited about a second for a lookup |
+| v2.6.0 | The Admin page reads itself again while an app is down; posters under 100 pixels are fetched at that size; the indexer test runs last in the wiring | After a restart the page said Down until it was reloaded; small posters were a fifth of the bytes away; Mangarr and Suwayomi waited minutes for the indexers |

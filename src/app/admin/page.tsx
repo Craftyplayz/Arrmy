@@ -11,6 +11,7 @@ import { appsStatus, wiringStatus } from '../../lib/wiring/status.ts'
 import { Manage, Remove } from '../requests/Manage.tsx'
 import { size, when } from '../requests/view.ts'
 import { AccountsPanel } from './accounts/AccountsPanel.tsx'
+import { Refresh } from './dashboard/Refresh.tsx'
 import { Cases, Resolved, Runs } from './Problems.tsx'
 import { SettingsLog } from './SettingsLog.tsx'
 
@@ -64,6 +65,8 @@ export default async function Admin() {
           <a className="stat" href="#apps">
             <b>{apps.length - down.length} <i>of {apps.length}</i></b>Apps up
             {down.length > 0 && <small className="bad">{down.map((a) => APPS[a.app]?.name ?? a.app).join(', ')} down</small>}
+            {/* after a restart the apps come back within a minute: the page says so by itself, without a reload */}
+            {down.length > 0 && <Refresh seconds={15} />}
           </a>
           {media && (
             <a className="stat" href="#disks">
@@ -85,7 +88,7 @@ export default async function Admin() {
               <Cases problems={needsAdmin} />
               {requests.map(({ request, reason }) => (
                 <article key={request.id} className="case">
-                  {request.poster ? <img src={shown(request.poster)!} alt={`Poster of ${request.title}`} loading="lazy" /> : <span />}
+                  {request.poster ? <img src={shown(request.poster, 'thumb')!} alt={`Poster of ${request.title}`} loading="lazy" decoding="async" /> : <span />}
                   <div>
                     <p className="meta"><span className="flag stuck">Stuck</span>Request</p>
                     <h3><Link href={`/requests/${request.id}`}>{request.title}{request.year ? ` (${request.year})` : ''}</Link></h3>
