@@ -54,7 +54,6 @@ services:
     volumes:
       - ${DATA_DIR:?}:/data
       - ${CONFIG_DIR:?}:/config
-      - lazylibrarian-modcache:/modcache # to clear a lock left by a fetch that was cut off
 
   # Faces the internet: never give it the Docker socket.
   arrmy:
@@ -283,22 +282,14 @@ services:
   # Books: LazyLibrarian finds and files ebooks and audiobooks. init presets its login, folders and qBittorrent.
   lazylibrarian:
     <<: *linuxserver
-    image: lscr.io/linuxserver/lazylibrarian:latest
+    # linuxserver's image with Calibre already in it (lazylibrarian/Dockerfile), for ebook-convert: the mobi and azw3 books it
+    # turns into epub. The add-on that installs Calibre into every new container took 30 to 100 s of each start. Built weekly.
+    image: ghcr.io/craftyplayz/arrmy:lazylibrarian
     logging: *logging
-    environment:
-      <<: *env
-      DOCKER_MODS: linuxserver/mods:universal-calibre # ebook-convert, for the mobi and azw3 books it turns into epub
+    environment: *env
     volumes:
       - ${CONFIG_DIR:?}/lazylibrarian:/config
       - ${DATA_DIR:?}:/data
-      - lazylibrarian-modcache:/modcache # keeps the Calibre add-on between containers: fetching it again took 53 s of each start
-      # and the 56 MB of Ubuntu packages the add-on installs into every new container, with the lists they are found by:
-      # fetching those took 27 s of each start. apt-keep stops the image deleting them once installed.
-      - lazylibrarian-apt:/var/cache/apt/archives
-      - lazylibrarian-apt-lists:/var/lib/apt/lists
-    configs:
-      - source: apt-keep
-        target: /etc/apt/apt.conf.d/docker-clean
     ports:
       - ${LAZYLIBRARIAN_PORT:-7659}:5299
     depends_on: *after-init
@@ -807,15 +798,7 @@ networks:
   docker-control:
     internal: true
 
-configs:
-  apt-keep:
-    content: |
-      // In place of the image's docker-clean, which deletes every package once it is installed.
-
 volumes:
-  lazylibrarian-modcache:
-  lazylibrarian-apt:
-  lazylibrarian-apt-lists:
   offsite-state:
   docker-control-records:
   doctarr-state:
