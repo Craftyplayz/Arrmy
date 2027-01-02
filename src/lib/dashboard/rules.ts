@@ -42,18 +42,21 @@ const localDay = (at: number) => { const d = new Date(at); return `${d.getFullYe
 export type Top = { key: string; title: string; by: string | null; cover: string | null; plays: number; seconds: number; people: number }
 /** The most played of a kind: films and shows by plays, the rest by time. */
 export function top(plays: Play[], kind: Kind, limit = 5): Top[] {
-  const found = new Map<string, Top & { who: Set<string> }>()
+  const found = new Map<string, Top & { who: Set<string>; at: number }>()
   for (const p of plays) {
     if (p.kind !== kind) continue
-    const t = found.get(p.key) ?? { key: p.key, title: p.title, by: p.by ?? null, cover: p.cover ?? null, plays: 0, seconds: 0, people: 0, who: new Set<string>() }
+    // by name, not by the app's id: a title removed and added again gets a new id, and is still one title
+    const name = `${p.from}|${p.title}|${p.by ?? ''}`.toLowerCase()
+    const t = found.get(name) ?? { key: p.key, title: p.title, by: p.by ?? null, cover: null, plays: 0, seconds: 0, people: 0, who: new Set<string>(), at: -Infinity }
     t.plays++
     t.seconds += p.seconds
     t.who.add(`${p.from}:${p.whoId ?? p.who}`)
-    t.cover ??= p.cover ?? null
-    found.set(p.key, t)
+    // the newest play's id and cover: an older id may be of an entry that is gone, whose cover no longer loads
+    if (p.at >= t.at) Object.assign(t, { at: p.at, key: p.key, cover: p.cover ?? t.cover })
+    found.set(name, t)
   }
   const by = kind === 'film' || kind === 'show' ? 'plays' : 'seconds'
-  return [...found.values()].map(({ who, ...t }) => ({ ...t, people: who.size }))
+  return [...found.values()].map(({ who, at, ...t }) => ({ ...t, people: who.size }))
     .sort((a, b) => b[by] - a[by] || b.seconds - a.seconds || a.title.localeCompare(b.title)).slice(0, limit)
 }
 

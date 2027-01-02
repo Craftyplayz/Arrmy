@@ -19,6 +19,12 @@ test('a period is one of the four, and starts at midnight', () => {
   assert.equal(since('all', at(10)), 0)
 })
 
+test('a title removed and added again is one title, with the newest id and cover', () => {
+  const pod = (key: string, day: number, seconds: number, cover: string) => heard('a', key, day, seconds, { kind: 'podcast', title: 'Potterless', cover })
+  assert.deepEqual(top([pod('old', 1, 300_000, 'gone'), pod('new', 2, 30_000, 'here'), pod('old', 1, 100, 'gone')], 'podcast').map((t) => [t.key, t.cover, t.seconds, t.plays]),
+    [['new', 'here', 330_100, 3]])
+})
+
 test('films rank by plays, audiobooks by time, and a person counts once', () => {
   const plays = [film('Kim', 'Dune', 1), film('Kim', 'Dune', 2), film('Pat', 'Dune', 3), film('Pat', 'Heat', 3, { seconds: 90_000 }),
     heard('a', 'Long book', 1, 50_000), heard('a', 'Short book', 1, 100), heard('b', 'Short book', 2, 100), heard('b', 'Short book', 3, 100)]
