@@ -157,6 +157,10 @@ The order of work: restart the whole stack, find the step that takes longest, wo
 | 17 | 14:43 | v2.19.0 | 9 s | Suwayomi 8.9 s | Bazarr 8.1 s, Kavita 7.7 s | 5 s |
 | 17b | 14:45 | v2.19.0 | 9 s | Suwayomi 8.6 s | Kavita 7.9 s, Bazarr 7.6 s | 5 s |
 | 17c | 14:46 | v2.19.0 | 9 s | Suwayomi 9.2 s | Bazarr 8.3 s, Kavita 7.5 s | 5 s |
+| 18, 18b, 18c | 14:51 | v2.20.0 (trial) | 9, 10, 9 s | Suwayomi 8.9 to 9.6 s | Kavita 8.0 to 8.4 s, Bazarr 7.4 to 8.3 s | 5, 12, 12 s |
+| 19, 19b | 14:57 | v2.20.0's stack file | 9, 9 s | Suwayomi 9.0 to 9.4 s | Kavita 8.2 s, Bazarr 7.6 to 7.8 s | 11, 12 s |
+| 20, 20b, 21 | 15:03 | v2.20.2 | 10, 9, 9 s | Suwayomi 8.8 to 9.6 s | Bazarr 8.2 to 8.6 s, Kavita 8.5 s | 5, 11, 11 s |
+| 22, 22b, 22c | 15:11 | v2.20.3 | 9, 9, 9 s | Suwayomi 8.9 to 9.4 s | Bazarr 8.3 to 8.5 s, Kavita 7.3 to 8.0 s | 5, 6, 6 s |
 
 **Run 11, v2.13.1: LazyLibrarian with its own image.** Everything is up at 19 s, where it was 30 to 47 s. LazyLibrarian answers at 17 s (30 s in run 10) and is no longer the slowest: Bazarr is, at 19 s. From this run on the measuring script asks every half second and asks Arrmy's health together with the ports; before, one silent port held the health question back, so "Arrmy healthy at 8 s" in the earlier runs was the script waiting. Arrmy answers at 5 s.
 
@@ -206,3 +210,12 @@ Looked at and left alone:
 - More processor share for Bazarr and Kavita would also apply later, when Plex wants the processor.
 - Letting the apps start without waiting for init saves half a second and can break a first install without anyone seeing it.
 - Non-root linuxserver containers save 0.2 s each and lose PUID, PGID and UMASK.
+
+**Runs 18 to 19b, v2.20.0: a trial that gave nothing.** Docker starts containers one at a time, about 55 ms apart, and with 26 asked for at once the slowest apps stood at the back of that queue. The trial started monitoring and the backups after the VPN gate, so the apps went first. The start stayed at 9 to 10 s, so it is out again (v2.20.2). One mistake on the way: the first attempt to take it out (v2.20.1) renamed the trial's commit and changed nothing, so runs 19 and 19b still ran the trial's stack file. The tag v2.20.1 is left on GitHub; it points at the same files as v2.20.0.
+
+**Runs 20 to 22c, v2.20.3: the stop went from 5 s to 11 s, and why.** It was not the trial. Recorded with Docker's events in run 21: Loki was the last container, killed at Docker's 10 s limit. After every start Loki reads back its write-ahead log and writes those streams out one at a time, about 80 ms each; with restarts minutes apart that list had grown, and a stop inside the first minute or two had to wait for all of it. It would only show with two restarts close together, which is what these tests do. Loki now gets 3 s to stop, as Alloy does; what it has not written out stays in the write-ahead log and is read back at the next start (its log says "WAL recovery finished, errors=false" after three such stops). Stop: 5 to 6 s, three runs in a row.
+
+**Where it stands after run 22c.** Start 9 s in ten runs of twelve, stop 5 to 6 s. On the morning of 2 January the start was 30 s and the stop 8 s; the night before that, 102 s and 12 s. Every app now starts within 2 s of the first container being made, none waits on a timer or an outside site, and the last three (Suwayomi 9 s, Bazarr 8.3 s, Kavita 7.5 to 8 s) are each about 3 s of work alone that takes 5 to 6 s because all 12 threads are busy. What is left changes how something behaves, so it waits for a decision:
+- qBittorrent takes 2.6 s of every stop telling its trackers it stopped ("Stop tracker timeout"). At 1 s the stop is about 1 s shorter; trackers that answer slowly then list the client until their interval runs out.
+- OpenVPN takes up to 1 s of the stop to sign off from PIA. Without it PIA keeps the session until it times out.
+- Suwayomi's firewall self-test, more processor share for Bazarr and Kavita, and starting apps without waiting for init: see "Looked at and left alone" above.
