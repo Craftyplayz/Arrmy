@@ -3,8 +3,9 @@
 # for its version, installed its packages and unpacked Calibre, 30 to 100 s of each start of the stack.
 # Built weekly from the newest LazyLibrarian and the newest add-on by .github/workflows/lazylibrarian.yml.
 FROM lscr.io/linuxserver/lazylibrarian:latest
-# the add-on's own files: /calibre.txz, /CALIBRE_RELEASE and two start scripts, which find their work done and do nothing
-COPY --from=linuxserver/mods:universal-calibre / /
+# Calibre as the add-on carries it. Not the add-on's start scripts: they test for libraries by symlink, find one "missing"
+# and install packages again at every start
+COPY --from=linuxserver/mods:universal-calibre /calibre.txz /CALIBRE_RELEASE /
 # the packages and steps of the add-on's scripts; the last command fails the build if a library is missing
 RUN apt-get update \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xz-utils libgl1 libglx-mesa0 libxdamage1 libegl1 libxkbcommon0 libnss3 libopengl0 libxcomposite1 libxkbfile1 libxrandr2 libxtst6 \
