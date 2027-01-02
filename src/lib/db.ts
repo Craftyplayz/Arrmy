@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { env } from './env.ts'
 
 let shared: DatabaseSync | undefined
@@ -12,6 +12,17 @@ export function db(): DatabaseSync {
   const database = new DatabaseSync(file, { timeout: 5000 })
   database.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
   migrate(database)
+  // A query is compiled once, not at each use: compiling was half of what a small query took, and a list of Requests runs thousands.
+  // The few queries built with a varying number of ?s would pile up, so the lot is dropped at 500.
+  const prepare = database.prepare.bind(database), kept = new Map<string, StatementSync>()
+  database.prepare = (sql: string) => {
+    let statement = kept.get(sql)
+    if (!statement) {
+      if (kept.size >= 500) kept.clear()
+      kept.set(sql, (statement = prepare(sql)))
+    }
+    return statement
+  }
   return (shared = database)
 }
 
