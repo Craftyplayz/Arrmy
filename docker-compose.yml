@@ -120,6 +120,9 @@ services:
       # A PIA server that answers does so within a second; one that does not costs this window plus gluetun's fixed 15 s.
       # gluetun's own is 20 s, and several dead servers in a row kept the apps behind the VPN down for minutes.
       OPENVPN_FLAGS: --hand-window 8
+      # gluetun's built-in list of PIA's servers is weeks old, and PIA moves them: every London address in it was dead.
+      # Counts from gluetun's start, so it only runs once the stack has been up a day.
+      UPDATER_PERIOD: 24h
       PORT_FORWARD_ONLY: "true"
       VPN_PORT_FORWARDING: "on"
       HTTPPROXY: "on" # gluetun:8888, inside the stack only: Prowlarr's indexer traffic goes through the VPN

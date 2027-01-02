@@ -6,13 +6,18 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 
 **Read the VPN column first.** gluetun picks a PIA server at random and some do not answer. Each one that fails adds a fixed wait, so two runs of the same version can differ by a minute. "Failed" is how many handshakes failed in that run.
 
-| Run | UTC | Version | Total | Arrmy answers | VPN healthy (failed) | qBittorrent, Mangarr | LazyLibrarian | Stop |
+| Run | UTC | Version | Total | Arrmy answers | VPN healthy (failed) | qBittorrent, Mangarr answer | LazyLibrarian | Stop |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 01:09 | v2.3.0 `7ffae10` | 102 | 6 | 82 (2) | 82, 86 | 102 | 12 |
 | 2 | 01:21 | v2.3.1 `02a4fb3` | 106 | 6 | 102 (4) | 102, 106 | 100 | 12 |
+| 3 | 01:33 | v2.4.0 `bfb3f57` | 100 | 6 | 100 (4) | not timed, 12 | 98 | 12 |
 
 ## What each run measured
 
 **Run 1, v2.3.0: the baseline.** Nothing changed. Most apps answer within 20 s. Two things are slow: everything behind the VPN waits for gluetun to be healthy (82 s, of which 70 s were two PIA servers that never answered, at 35 s each), and LazyLibrarian takes 102 s because it installs Calibre again each time its container is made.
 
 **Run 2, v2.3.1: gluetun gives a PIA server 8 s to answer, not 20.** A server that answers does so within a second, so the long wait only cost time: a dead one now costs 23 s (8 s plus gluetun's fixed 15 s before the next try), not 35 s. The log confirms it, each failure comes 8 s after its attempt. The total is no better because this start met four dead servers where the baseline met two: at the old 35 s each it would have been about 150 s.
+
+**Run 3, v2.4.0: the apps behind the VPN start once gluetun's firewall is shut, not once the VPN is up.** A new container, vpn-lock, sits in gluetun's network and turns healthy when the firewall drops everything that is not the VPN; qBittorrent, Mangarr, Suwayomi and FlareSolverr wait for that, which took 8 s. Mangarr was healthy at 12 s where it had been 86 s and 106 s, on a start whose VPN took 100 s. Until the VPN connects they run with no way out, so downloads still wait for it. The total still counts the VPN itself, which met four dead servers again. qBittorrent's own time is missing: the script only probed its port once gluetun was healthy, fixed for run 4.
+
+**Why the PIA servers are dead (found between runs 3 and 4).** gluetun's built-in list of PIA servers is dated 2026-12-04. From the server, all 68 of its UK London addresses were silent and 40 of the 48 in Manchester and Southampton answered: PIA has moved London since. Two picks in three landed on a dead address.
