@@ -32,8 +32,9 @@ export async function GET(request: Request) {
     }
     const bytes = Buffer.from(await answer.arrayBuffer())
     if (bytes.length > MAX_BYTES) return refused(502, 'Too large')
+    // after a day the browser shows the cover it has and asks for it again in the background
     return new Response(bytes, {
-      headers: { 'content-type': type!, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" },
+      headers: { 'content-type': type!, 'cache-control': 'private, max-age=86400, stale-while-revalidate=604800', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" },
     })
   } catch (error) {
     console.error(`[dashboard] picture from ${asked.from}: ${(error as Error).message}`)

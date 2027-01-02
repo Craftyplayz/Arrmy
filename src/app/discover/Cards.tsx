@@ -27,7 +27,7 @@ export const Tiles = ({ name, tiles }: { name: string; tiles: { href: string; na
     <Row name={name} list="strip tiles">
       {tiles.map((t) => (
         <li key={t.href}>
-          <Link className="tile" href={t.href}>{t.picture && <img src={shown(t.picture)!} alt="" loading="lazy" />}<span>{t.name}</span></Link>
+          <Link className="tile" href={t.href}>{t.picture && <img src={shown(t.picture)!} alt="" loading="lazy" decoding="async" />}<span>{t.name}</span></Link>
         </li>
       ))}
     </Row>

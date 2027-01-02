@@ -8,7 +8,9 @@ export function Row({ name, list = 'strip', more, children }: { name: string; li
   const [can, setCan] = useState({ back: false, on: false })
   const read = () => {
     const el = strip.current!
-    setCan({ back: el.scrollLeft > 1, on: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 })
+    const back = el.scrollLeft > 1, on = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+    // the same object when nothing changed, or the row would render again for every frame of a swipe
+    setCan((can) => (can.back === back && can.on === on ? can : { back, on }))
   }
   useEffect(() => {
     read()
