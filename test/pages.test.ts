@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { requestList } from '../src/app/requests/list.ts'
 import { duration, logText, positiveId, requestFor, requestInput, safeRequest, seasonChoices, size, STUCK_FOR_REQUESTER, tracker } from '../src/app/requests/view.ts'
 import { db } from '../src/lib/db.ts'
 import { openProblem } from '../src/lib/problems.ts'
@@ -30,7 +31,8 @@ test('a Requester gets no release name, indexer, file name or error text', () =>
   openProblem('out-of-releases', `${error} ${release}`, { indexer }, 1)
 
   const viewer = { id: 2, username: 'mum', role: 'requester' } as const
-  const shown = JSON.stringify([listRequests().map(safeRequest), safeRequest(getRequest(1)!), requestLog(1, viewer)])
+  const shown = JSON.stringify([listRequests().map(safeRequest), safeRequest(getRequest(1)!), requestLog(1, viewer), requestList(viewer)])
+  assert.deepEqual(requestList(viewer)[0].steps.map((s) => Object.keys(s)), [['kind', 'startedAt'], ['kind', 'startedAt']])
   for (const secret of secrets) assert.ok(!shown.includes(secret), secret)
   assert.ok(!('releaseName' in safeRequest({ ...getRequest(1)!, releaseName: release } as never)))
 

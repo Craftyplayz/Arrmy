@@ -104,6 +104,7 @@ export function tracker(r: Pick<RequestRow, 'status' | 'percent' | 'requestedAt'
 }
 
 const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' })
+export const whenDay = (iso: string) => day.format(new Date(iso))
 /** "CraftyPlayz: 12 episodes, last on 3 Jan 2027" */
 export const watcherLine = (w: { who: string; last: number; episodes: number; complete: number }, mediaType: MediaType) => {
   const what = mediaType === 'tv' ? `${w.episodes} episode${w.episodes === 1 ? '' : 's'}, ` : ''

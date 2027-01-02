@@ -4,11 +4,16 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import type { RequestRow } from '../../lib/requests/actions.ts'
-import type { LogStep } from '../../lib/requests/rules.ts'
-import { STATUS, titleLine, tracker, when, whenShort } from './view.ts'
+import type { LogStep, MediaType } from '../../lib/requests/rules.ts'
+import { ActionForm } from '../sign-in/ActionForm.tsx'
+import { searchAgainAction } from './actions.ts'
+import type { ListedRequest } from './list.ts'
+import { MEDIA_TYPES, STATUS, titleLine, tracker, when, whenDay, whenShort } from './view.ts'
+
+type Steps = Pick<LogStep, 'kind' | 'startedAt'>[]
 
 /** The Requests, read again every 5 seconds while the tab is visible. */
-function useRequests(initial: RequestRow[]) {
+function useRequests<R extends RequestRow>(initial: R[]) {
   const [rows, setRows] = useState(initial)
   useEffect(() => setRows(initial), [initial])
   useEffect(() => {
@@ -46,29 +51,125 @@ function Status({ request: { status, percent, left, stuckReason, waiting, title 
   )
 }
 
-export function RequestsTable({ initial }: { initial: RequestRow[] }) {
-  const rows = useRequests(initial)
-  if (!rows.length) return <div className="none"><p>Nothing has been requested yet.</p><Link className="btn go" href="/">Search for a title</Link></div>
+/** Requested, Found, Downloading, Available. */
+function Track({ request, steps }: { request: RequestRow; steps: Steps }) {
   return (
-    <ol className="rows">
-      {rows.map((r) => (
-        <li key={r.id} className="row" data-request={r.id}>
-          {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : <span />}
-          <div className="info">
-            <h2><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h2>
-            <p>{titleLine(r)}</p>
-            <p className="when">Requested by {r.requestedBy}</p>
-            <p className="when"><time dateTime={r.requestedAt} suppressHydrationWarning>{when(r.requestedAt)}</time></p>
-          </div>
-          <div className="is"><Status request={r} /></div>
+    <ol className="track" aria-label="Steps of this Request">
+      {tracker(request, steps).map((stage) => (
+        <li key={stage.name} className={stage.state === 'current' ? undefined : stage.state} aria-current={stage.state === 'current' ? 'step' : undefined}>
+          <b>{stage.name}</b>
+          {stage.state === 'done' && <span className="sr">Done, </span>}
+          <span suppressHydrationWarning>{stage.percent !== null ? `${stage.percent}%` : stage.at ? whenShort(stage.at) : stage.state === 'done' ? '' : 'Not yet'}</span>
         </li>
       ))}
     </ol>
   )
 }
 
+/** The poster, title and who asked: the top of every card. */
+function Head({ request: r }: { request: RequestRow }) {
+  return (
+    <>
+      {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : <span />}
+      <div className="info">
+        <h3><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
+        <p>{titleLine(r)}</p>
+        <p className="when">Requested by {r.requestedBy}, <time dateTime={r.requestedAt} suppressHydrationWarning>{when(r.requestedAt)}</time></p>
+      </div>
+    </>
+  )
+}
+
+const SHELF = 12
+
+export function RequestsTable({ initial, me, admin }: { initial: ListedRequest[]; me: string; admin: boolean }) {
+  const rows = useRequests(initial)
+  const [mine, setMine] = useState(false), [kind, setKind] = useState<MediaType | null>(null), [find, setFind] = useState(''), [all, setAll] = useState(false)
+  if (!rows.length) return <div className="none"><p>Nothing has been requested yet.</p><Link className="btn go" href="/">Search for a title</Link></div>
+
+  const kinds = (Object.keys(MEDIA_TYPES) as MediaType[]).filter((k) => rows.some((r) => r.mediaType === k))
+  const term = find.trim().toLowerCase()
+  const shown = rows.filter((r) => (!mine || r.requestedBy === me) && (!kind || r.mediaType === kind) && r.title.toLowerCase().includes(term))
+  const stuck = shown.filter((r) => r.stuckReason), going = shown.filter((r) => !r.stuckReason && r.status !== 'available')
+  const done = shown.filter((r) => !r.stuckReason && r.status === 'available').sort((a, b) => (b.availableAt ?? '').localeCompare(a.availableAt ?? ''))
+
+  return (
+    <>
+      <p className="tally">
+        <b className="st-downloading">{going.length} on the way</b> · <b className="st-stuck">{stuck.length} Stuck</b> · <b className="st-available">{done.length} Available</b>
+      </p>
+      <div className="filters">
+        <div className="seg" role="group" aria-label="Whose Requests">
+          <button type="button" aria-pressed={!mine} onClick={() => setMine(false)}>Everyone</button>
+          <button type="button" aria-pressed={mine} onClick={() => setMine(true)}>Mine</button>
+        </div>
+        <div className="kinds" role="group" aria-label="Media Type">
+          <button type="button" aria-pressed={!kind} onClick={() => setKind(null)}>All</button>
+          {kinds.map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{MEDIA_TYPES[k]}</button>)}
+        </div>
+        <input type="search" aria-label="Find a Request" placeholder="Find a Request" value={find} onChange={(e) => setFind(e.target.value)} />
+      </div>
+
+      {!shown.length && <p className="group muted" role="status">No Request matches.</p>}
+
+      {stuck.length > 0 && (
+        <section className="group" aria-labelledby="g-stuck">
+          <h2 id="g-stuck" className="st-stuck">{admin ? 'Needs a look' : 'Stuck'} <span>{stuck.length}</span></h2>
+          <ul className="rcards">
+            {stuck.map((r) => (
+              <li key={r.id} className="rcard stuck" data-request={r.id}>
+                <Head request={r} />
+                {/* a Requester's reason is only "notify the Admin": requestFor() saw to that */}
+                <p className="why">{r.stuckReason}</p>
+                {admin && (
+                  <div className="acts">
+                    <ActionForm action={searchAgainAction} submit={r.mediaType === 'podcast' ? 'Try again' : 'Search again'}><input type="hidden" name="id" value={r.id} /></ActionForm>
+                    <Link className="btn" href={`/requests/${r.id}`}>Open the log</Link>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {going.length > 0 && (
+        <section className="group" aria-labelledby="g-going">
+          <h2 id="g-going">On the way <span>{going.length}</span></h2>
+          <ul className="rcards">
+            {going.map((r) => (
+              <li key={r.id} className="rcard" data-request={r.id}>
+                <Head request={r} />
+                <Track request={r} steps={r.steps ?? []} />
+                <div className="is"><Status request={r} /></div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {done.length > 0 && (
+        <section className="group" aria-labelledby="g-done">
+          <h2 id="g-done" className="st-available">Available <span>{done.length}</span></h2>
+          <ul className="rshelf">
+            {done.slice(0, all ? undefined : SHELF).map((r) => (
+              <li key={r.id} data-request={r.id}>
+                {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : <span />}
+                <h3><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
+                <p>{titleLine(r)}</p>
+                {r.availableAt && <p className="st-available">Since <time dateTime={r.availableAt} suppressHydrationWarning>{whenDay(r.availableAt)}</time></p>}
+              </li>
+            ))}
+          </ul>
+          {!all && done.length > SHELF && <button type="button" className="btn show-all" onClick={() => setAll(true)}>Show all {done.length}</button>}
+        </section>
+      )}
+    </>
+  )
+}
+
 /** One Request's status and its four stages; the rest of the page is fetched again when it changes. */
-export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Pick<LogStep, 'kind' | 'startedAt'>[] }) {
+export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Steps }) {
   const [list] = useState(() => [initial])
   const rows = useRequests(list)
   const found = rows.find((r) => r.id === initial.id), request = found ?? initial
@@ -83,15 +184,7 @@ export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Pic
   return (
     <section className="now" aria-label="Status">
       <div role="status"><Status request={request} /></div>
-      <ol className="track" aria-label="Steps of this Request">
-        {tracker(request, steps).map((stage) => (
-          <li key={stage.name} className={stage.state === 'current' ? undefined : stage.state} aria-current={stage.state === 'current' ? 'step' : undefined}>
-            <b>{stage.name}</b>
-            {stage.state === 'done' && <span className="sr">Done, </span>}
-            <span suppressHydrationWarning>{stage.percent !== null ? `${stage.percent}%` : stage.at ? whenShort(stage.at) : stage.state === 'done' ? '' : 'Not yet'}</span>
-          </li>
-        ))}
-      </ol>
+      <Track request={request} steps={steps} />
       <p className="by">Requested by {request.requestedBy} on <time dateTime={request.requestedAt} suppressHydrationWarning>{when(request.requestedAt)}</time></p>
     </section>
   )
