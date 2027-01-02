@@ -14,6 +14,12 @@ x-linuxserver: &linuxserver
     # throwaway container: an app that takes 6 s to save is still waited for in full). Half a second of that is enough
     S6_KILL_GRACETIME: 500
 
+# Trial for run 14: .NET measures its own code while it starts so that it can compile it better later (tiered PGO). That
+# measuring is processor time in the seconds when every container wants a core.
+x-dotnet: &dotnet
+  <<: *env
+  DOTNET_TieredPGO: 0
+
 # Writes the service's name into every log line, so Alloy can name it without the Docker socket.
 x-logging: &logging
   driver: json-file
@@ -233,6 +239,7 @@ services:
   prowlarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/prowlarr:latest
+    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/prowlarr:/config
@@ -243,6 +250,7 @@ services:
   radarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/radarr:latest
+    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/radarr:/config
@@ -254,6 +262,7 @@ services:
   sonarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/sonarr:latest
+    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/sonarr:/config
@@ -265,6 +274,7 @@ services:
   lidarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/lidarr:latest
+    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/lidarr:/config
@@ -360,7 +370,7 @@ services:
     pids_limit: 512
     environment:
       TZ: ${TZ:-Etc/UTC}
-      JAVA_TOOL_OPTIONS: -Xmx512m -Djava.util.prefs.userRoot=/home/suwayomi/.local/share/Tachidesk
+      JAVA_TOOL_OPTIONS: -Xmx512m -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Djava.util.prefs.userRoot=/home/suwayomi/.local/share/Tachidesk
       BIND_IP: 127.0.0.1 # Mangarr shares its network; the rest of the stack cannot reach it
       WEB_UI_ENABLED: "false"
       AUTH_MODE: basic_auth
@@ -438,6 +448,7 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Etc/UTC}
+      DOTNET_TieredPGO: 0 # as the *arr apps
     volumes:
       - ${CONFIG_DIR:?}/kavita:/kavita/config
       - ${DATA_DIR:?}/media/books:/data/media/books:ro

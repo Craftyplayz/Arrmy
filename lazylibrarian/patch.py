@@ -17,6 +17,10 @@ def swap(file, old, new):
 
 
 swap('LazyLibrarian.py', 'starter.init_build_debug_header(online=True)', 'starter.init_build_debug_header(online=False)')
+# "allow a bit of time for old task to exit if restarting": 2 s at every start. The old task has closed its port before it
+# starts the new one, and in a new container there is no old task.
+swap('lazylibrarian/startup.py', "restarting. Needs to free logfile and server port.\n            time.sleep(2)\n",
+     "restarting. Needs to free logfile and server port.\n            time.sleep(0.3)\n")
 try:
     with urllib.request.urlopen('http://bootswatch.com/api/3.json', timeout=30) as answer:
         themes = [theme['name'].lower() for theme in json.load(answer)['themes']]
