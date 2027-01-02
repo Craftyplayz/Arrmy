@@ -75,3 +75,25 @@ Once the start was down to what LazyLibrarian needs, the night went to the app i
 | v2.6.5 | Each 30 s round reads an app's queue once and each Plex section once; Radarr's and Sonarr's sizes are kept 5 minutes | With several Requests on their way the same multi-megabyte answers were fetched once for each |
 | v2.6.5 | 32 MB of small pictures stay in Arrmy's memory | A poster on everyone's home page was fetched from the art site again for each person and device |
 | v2.7.0 | The Admin page shows at once; its figures, Needs you, Connected apps and Disk space each arrive when the apps have answered | The whole page waited for the slowest app: 5 to 12 s of Loading when one was down. Tried with every app unreachable: first content at 0.4 s, not 10 s |
+
+## Left for you to decide
+
+Nothing here was done. Each needs a yes, or a look that only you can give.
+
+1. **Old images on the server: about 20 GB.** 119 images no container uses, 96 of them old Arrmy releases (11 GB of their own). Portainer's stack has pruning off, so every release left one behind. `docker image prune -a` removes them; they can all be fetched again.
+2. **`PRAGMA synchronous = NORMAL` for the database.** Every write now waits for the disk. NORMAL with the write-ahead log cannot corrupt the database, but a power cut can lose the last few writes (a crash of the app loses nothing). It would make every write faster on a hard disk.
+3. **An image of LazyLibrarian with Calibre built in.** What is left of its start (about 37 s) is the add-on checking its version at lscr.io (7 to 17 s), installing the 46 cached packages and unpacking Calibre. An image built once in GitHub Actions would start in about 10 s, but pins LazyLibrarian to the day the image was built until it is built again.
+4. **Pages that need your eyes.** Nothing that changed how a page loads was seen on the real server with real data, only on a copy on the PC with three made-up Requests and every app unreachable: the Loading screen between pages, Searching under the search field, the home page's shelves arriving after the field, and the Admin page filling in part by part.
+5. **Long lists that skip drawing what is off screen** (`content-visibility`). It makes scrolling a long Discover or Requests page cheaper on a phone, but it can clip focus rings and hover effects at a card's edge, so it was not tried blind.
+6. **gluetun's daily update of PIA's server list** only runs once gluetun has been up for a day. If the stack is restarted more often than that, the list ages again; run 4's one-off update is how to refresh it by hand.
+
+## Review of the night's changes
+
+A second agent read every commit of the night for bugs. It found no lost data, nothing shown to the wrong person and no crash, and six smaller faults, all fixed in v2.7.1:
+
+1. A light release ran init, which rewrites the monitoring's settings and gluetun's firewall rules, but did not restart the containers that read them. A release that changes those files now takes the full redeploy.
+2. docker-control moves the apps behind the VPN to a new gluetun, but did not know vpn-lock, which would have stayed on the old one. It moves it too.
+3. Plex's library listing stayed in memory after its 20 s.
+4. An old TMDB answer was shown once more however old it was. Now only when it is under a day old.
+5. Cloudflare marks the Requests poll's tag as weak, so the empty 304 never happened for anyone outside the house.
+6. A failed reading of an app's queue was kept for the whole round.

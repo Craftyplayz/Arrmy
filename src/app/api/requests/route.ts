@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   const body = JSON.stringify(requestList(account, id === null ? undefined : Number(id)))
   // the page asks every 5 seconds and the answer is mostly the same one: then only a 304 crosses the line
   const headers = { 'Cache-Control': 'no-store', ETag: `"${createHash('sha1').update(body).digest('base64')}"` }
-  if (request.headers.get('if-none-match') === headers.ETag) return new Response(null, { status: 304, headers })
+  // Cloudflare marks the tag weak (W/) when it compresses the answer, and the browser sends it back that way
+  if (request.headers.get('if-none-match')?.replace(/^W\//, '') === headers.ETag) return new Response(null, { status: 304, headers })
   return new Response(body, { headers: { ...headers, 'Content-Type': 'application/json' } })
 }

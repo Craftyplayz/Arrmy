@@ -21,7 +21,7 @@ async function listen(server: Server) {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
 
-const TOKEN = 'a-docker-control-token', IN_VPN = ['qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi']
+const TOKEN = 'a-docker-control-token', IN_VPN = ['qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi', 'vpn-lock']
 const ref = (service: string) => `reg.io/x/${service}:latest`
 
 /** images: what each id brings. registry and names: which id a name means there and here. crashes: ids that never start. */

@@ -59,6 +59,9 @@ status() { field Status; }
 # changed are made again, which on most releases is Arrmy's own. Everything else keeps running. It cannot change stack variables.
 light() {
   [ -z "${STACK_ENV_ADD:-}" ] || return 1
+  # init writes the monitoring's settings and gluetun's firewall rules again, but the containers that read them at their start
+  # are not made again by this: a release that changes those files takes the full redeploy
+  git diff --quiet "$(git describe --tags --abbrev=0 HEAD^)" HEAD -- monitoring scripts/init.mjs || return 1
   local hook; hook="$(field AutoUpdate.Webhook)"
   [ -n "$hook" ] || return 1
   api -X POST "$PORTAINER_URL/api/stacks/webhooks/$hook" >/dev/null || return 1

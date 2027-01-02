@@ -253,7 +253,8 @@ export async function reconcile(): Promise<void> {
     OR EXISTS (SELECT 1 FROM downloads WHERE request_id = r.id AND state IN ('grabbing', 'active', 'removing')))`).all().map((r) => r.id as number))
   // an app's queue is read once for the round, not once for each of its Requests
   const queues = new Map<string, ReturnType<typeof readQueue>>()
-  const queueOf = (type: RequestDbRow['media_type']) => queues.get(type) ?? queues.set(type, readQueue(type)).get(type)!
+  // an answer that failed is not kept: the next Request of the round asks again
+  const queueOf = (type: RequestDbRow['media_type']) => queues.get(type) ?? queues.set(type, readQueue(type).catch((error) => { queues.delete(type); throw error })).get(type)!
   // downloads the apps started by themselves for Available Requests: upgrades and new episodes
   for (const type of ['movie', 'tv', 'music'] as const) {
     if (!db().prepare('SELECT 1 FROM requests WHERE media_type = ? AND available_at IS NOT NULL').get(type)) continue

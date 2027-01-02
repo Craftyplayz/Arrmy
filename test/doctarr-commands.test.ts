@@ -125,8 +125,8 @@ test('get reads the apps and cannot change them', async () => {
 const container = (service: string, over: any = {}) => ({
   Id: `${service}`.padEnd(64, '0'), Name: `/arrmy-${service}-1`, Image: `sha256:${service}-old`,
   Config: { Hostname: `${service}`.padEnd(12, '0'), Image: `img/${service}:latest`, Env: ['A=1', 'SESSION_SECRET=very-secret-env'], ExposedPorts: { '80/tcp': {} }, Labels: { 'com.docker.compose.project': 'arrmy', 'com.docker.compose.service': service } },
-  HostConfig: { Binds: [`/c/${service}:/config:rw`], NetworkMode: ['qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'].includes(service) ? 'container:oldvpn' : 'arrmy_default', RestartPolicy: { Name: 'unless-stopped' } },
-  NetworkSettings: { Networks: ['qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'].includes(service) ? {} : { arrmy_default: { Aliases: [service, `${service}`.padEnd(12, '0')], IPAddress: '172.18.0.3' } } },
+  HostConfig: { Binds: [`/c/${service}:/config:rw`], NetworkMode: ['vpn-lock', 'qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'].includes(service) ? 'container:oldvpn' : 'arrmy_default', RestartPolicy: { Name: 'unless-stopped' } },
+  NetworkSettings: { Networks: ['vpn-lock', 'qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'].includes(service) ? {} : { arrmy_default: { Aliases: [service, `${service}`.padEnd(12, '0')], IPAddress: '172.18.0.3' } } },
   State: { Status: 'running', Health: { Status: 'healthy' }, Running: true, ExitCode: 0, StartedAt: '2027-01-01T00:00:00Z' }, ...over,
 })
 
@@ -181,9 +181,10 @@ test('recreate: the same settings, the old one back when it fails, and followers
   assert.deepEqual([body.Image, body.Hostname, body.Env], ['img/radarr:latest', undefined, ['A=1', 'SESSION_SECRET=very-secret-env']])
   assert.deepEqual(body.NetworkingConfig.EndpointsConfig.arrmy_default.Aliases, ['radarr'])
 
-  const fake = await fakeDocker(['gluetun', 'qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'])
+  const fake = await fakeDocker(['gluetun', 'vpn-lock', 'qbittorrent', 'flaresolverr', 'mangarr', 'suwayomi'])
   await fake.docker.recreate('gluetun')
-  assert.deepEqual([...fake.all.keys()].sort(), ['arrmy-flaresolverr-1', 'arrmy-gluetun-1', 'arrmy-mangarr-1', 'arrmy-qbittorrent-1', 'arrmy-suwayomi-1'])
+  assert.deepEqual([...fake.all.keys()].sort(), ['arrmy-flaresolverr-1', 'arrmy-gluetun-1', 'arrmy-mangarr-1', 'arrmy-qbittorrent-1', 'arrmy-suwayomi-1', 'arrmy-vpn-lock-1'])
+  assert.equal(fake.all.get('arrmy-vpn-lock-1').HostConfig.NetworkMode, 'container:newgluetun', 'the gate reads the new firewall')
   const qbit = fake.all.get('arrmy-qbittorrent-1')
   assert.equal(qbit.HostConfig.NetworkMode, 'container:newgluetun')
   assert.equal(qbit.Config.ExposedPorts, undefined)

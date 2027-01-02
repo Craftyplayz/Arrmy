@@ -29,6 +29,8 @@ function listed(path: string): Promise<any> {
   const got = plex(path)
   got.catch(() => kept.delete(path))
   kept.set(path, { at: Date.now(), got })
+  // every track of a music library is tens of megabytes: not held until the next Request that asks
+  setTimeout(() => { if (kept.get(path)?.got === got) kept.delete(path) }, 20_000).unref()
   return got
 }
 

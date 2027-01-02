@@ -17,7 +17,7 @@ const REGION = 'GB'
 export const LAST_PAGE = 50
 // ids and genre names do not change: a day. The main page alone asks for about 100 of them.
 const TTL = 15 * 60_000, DAY = 24 * 60 * 60_000, MAX_CACHED = 2000
-const cache = new Map<string, { at: number; answer: Promise<any> }>()
+const cache = new Map<string, { at: number; fetched: number; answer: Promise<any> }>()
 
 export const hasKey = () => !!env.TMDB_API_KEY
 
@@ -26,14 +26,16 @@ function get(path: string, query: Record<string, string> = {}, ttl = TTL): Promi
   const hit = cache.get(url)
   if (hit && Date.now() - hit.at < ttl) return hit.answer
   const answer = http('TMDB', `${url}&api_key=${encodeURIComponent(env.TMDB_API_KEY ?? '')}`, {}, 10_000).then((r) => body<any>(r))
-  if (hit) {
+  if (hit && Date.now() - hit.fetched < Math.max(DAY, ttl * 2)) {
     // An answer that is too old is given once more while the new one is fetched, so nobody waits for TMDB but the first
     // visitor after a start. It counts as fresh for a minute, so the others in that time do not fetch as well.
+    // Not one from days ago: after a quiet week the shelves would show last week's Popular, so that visitor waits.
     hit.at = Date.now() - ttl + 60_000
-    answer.then(() => cache.delete(url) && cache.set(url, { at: Date.now(), answer }), () => {})
+    answer.then(() => cache.delete(url) && cache.set(url, { at: Date.now(), fetched: Date.now(), answer }), () => {})
     return hit.answer
   }
-  cache.set(url, { at: Date.now(), answer })
+  cache.delete(url)
+  cache.set(url, { at: Date.now(), fetched: Date.now(), answer })
   // the oldest goes first
   if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!)
   answer.catch(() => cache.delete(url))
