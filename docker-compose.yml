@@ -195,8 +195,8 @@ services:
       timeout: 5s
       start_period: 1m
       start_interval: 250ms # the four apps behind the VPN start at its first pass
+    # Not init as well: gluetun waits for it, and Compose asks "has init finished?" only every 500 ms, which cost 0.5 s here
     depends_on:
-      <<: *after-init
       gluetun:
         condition: service_started
 
@@ -211,8 +211,7 @@ services:
     volumes:
       - ${CONFIG_DIR:?}/qbittorrent:/config
       - ${DATA_DIR:?}:/data
-    depends_on: &after-vpn-lock
-      <<: *after-init
+    depends_on: &after-vpn-lock # init has finished by then: gluetun waits for it
       gluetun:
         condition: service_started
       vpn-lock:
@@ -283,7 +282,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - sed -i '/^def migrate_apikey_to_oauth/,/auth_method = /s/^        time\.sleep(5)$$/        pass/' /app/bazarr/bin/bazarr/app/config.py; exec /init
+      - sed -i '/^def migrate_apikey_to_oauth/,/auth_method = /s/^        time\.sleep(5)$$/        pass/' /app/bazarr/bin/bazarr/app/config.py; sed -i 's/^    check_releases(startup=True)$$/    pass/; s/^get_announcements_to_file(startup=True)$$/pass/' /app/bazarr/bin/bazarr/main.py; sed -i "s/'announcements.txt'/'announcements.json'/" /app/bazarr/bin/bazarr/init.py; exec /init
     environment:
       <<: *env
       # Its code belongs to root, so Python could keep nothing of what it compiles and compiled all of it again at every
@@ -439,6 +438,10 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Etc/UTC}
+      # .NET notes what it compiled at a start (config/jit_*.prof, 220 KB) and compiles that ahead on a second thread at
+      # the next: 3.85 s -> 2.9 s alone, with the two together. A damaged file is ignored and written again.
+      DOTNET_MultiCoreJitProfile: /kavita/config/jit
+      DOTNET_TieredPGO: 0
     volumes:
       - ${CONFIG_DIR:?}/kavita:/kavita/config
       - ${DATA_DIR:?}/media/books:/data/media/books:ro
@@ -672,8 +675,7 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
-    depends_on:
-      <<: *after-init
+    depends_on: # not init as well: Arrmy waits for it, and asking again cost 0.5 s
       arrmy:
         condition: service_started
 

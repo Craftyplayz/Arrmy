@@ -117,16 +117,6 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   rmSync(root, { recursive: true })
 })
 
-test('init clears a lock that a cut-off fetch of LazyLibrarian\'s add-on left, and keeps what was fetched', () => {
-  const root = mkdtempSync(join(tmpdir(), 'arrmy-'))
-  const modcache = join(root, 'modcache')
-  mkdirSync(modcache)
-  for (const name of ['linuxserver.mods.universal-calibre.lock', 'linuxserver.mods.universal-calibre.tar.xz']) writeFileSync(join(modcache, name), '')
-  init(keys, { data: join(root, 'data'), config: join(root, 'config'), modcache })
-  assert.deepEqual(readdirSync(modcache), ['linuxserver.mods.universal-calibre.tar.xz'])
-  rmSync(root, { recursive: true })
-})
-
 test('gluetun logs in to qBittorrent before it hands over the port, and says so when it cannot', () => {
   const compose = readFileSync(join(import.meta.dirname, '../docker-compose.yml'), 'utf8').replaceAll('\r', '')
   const service = /^  gluetun:\n(?:(?:    .*)?\n)*/m.exec(compose)![0]

@@ -16,7 +16,9 @@ RUN apt-get update \
 # its TLS version from howsmyssl.com, only to print it, and the list of themes from bootswatch.com, asked here once
 # instead. A LazyLibrarian that words either line differently is left as it is and says so in the build's log.
 COPY patch.py /tmp/patch.py
-RUN python3 /tmp/patch.py && rm /tmp/patch.py
+# the last command fails the build if a patched file is no longer Python
+RUN python3 /tmp/patch.py && rm /tmp/patch.py \
+  && python3 -m py_compile /app/lazylibrarian/LazyLibrarian.py /app/lazylibrarian/lazylibrarian/startup.py /app/lazylibrarian/lazylibrarian/bookwork.py
 # LazyLibrarian's own code compiled once here: it belongs to root, so the app compiled it again at every start, about 5 s.
 # A layer of its own: the one above is 450 MB and stays the same one while LazyLibrarian's image does.
 RUN python3 -m compileall -q /app/lazylibrarian || true
