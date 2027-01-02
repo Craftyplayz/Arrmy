@@ -27,6 +27,13 @@ x-after-init: &after-init
   init:
     condition: service_completed_successfully
 
+# Monitoring and the backups start a moment after the apps: Docker starts containers one at a time, about 55 ms each, and
+# with all 26 asked for at once gluetun and the slowest apps stood at the back of that queue. The VPN gate starts once
+# gluetun has, which waited for init.
+x-after-apps: &after-apps
+  vpn-lock:
+    condition: service_started
+
 services:
   # Makes missing folders and first-run settings, then exits. Changes nothing that exists, except Arrmy's own monitoring files.
   init:
@@ -623,7 +630,7 @@ services:
         # a day of restarts is not a day of 230 MB copies. A quarter of an hour in, so it does not share the disk with every app starting
         { sleep 900; [ -n "$$(find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mmin -720)" ] || sh /backup.sh; } &
         exec crond -f
-    depends_on: *after-init
+    depends_on: *after-apps
 
   # Off only when OFFSITE_REPO is empty. Sends the same settings to another machine nightly at 04:10 (UTC) with restic:
   # encrypted with OFFSITE_PASSWORD before they leave, only what changed since the night before, 7 nights and 4 weeks kept.
@@ -667,7 +674,7 @@ services:
         SCRIPT
         echo '10 4 * * * sh /offsite.sh' > /etc/crontabs/root
         exec crond -f
-    depends_on: *after-init
+    depends_on: *after-apps
 
   cloudflared:
     image: cloudflare/cloudflared:latest
@@ -696,7 +703,7 @@ services:
       - ${CONFIG_DIR:?}/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ${CONFIG_DIR:?}/monitoring/metrics-token:/etc/prometheus/metrics-token:ro
       - ${CONFIG_DIR:?}/monitoring/data/prometheus:/prometheus
-    depends_on: *after-init
+    depends_on: *after-apps
 
   loki:
     image: grafana/loki:latest
@@ -708,7 +715,7 @@ services:
       - ${CONFIG_DIR:?}/monitoring/loki.yml:/etc/loki/config.yml:ro
       - ${CONFIG_DIR:?}/monitoring/data/loki:/loki
     networks: [default, logs]
-    depends_on: *after-init
+    depends_on: *after-apps
 
   # Ships every container's log to Loki. It reads Docker's folder, which also holds each container's settings and their
   # secrets (root only), so it has no capabilities and no network but the one to Loki.
@@ -730,7 +737,7 @@ services:
       - ${CONFIG_DIR:?}/monitoring/config.alloy:/config.alloy:ro
       - ${CONFIG_DIR:?}/monitoring/data/alloy:/alloy-data
     networks: [logs]
-    depends_on: *after-init
+    depends_on: *after-apps
 
   grafana:
     image: grafana/grafana:latest
@@ -751,7 +758,7 @@ services:
       - ${CONFIG_DIR:?}/monitoring/data/grafana:/var/lib/grafana
     ports:
       - ${GRAFANA_PORT:-7665}:3000
-    depends_on: *after-init
+    depends_on: *after-apps
 
   # The host's CPU, memory and disk traffic show from any container. For free space it gets one folder on each of the
   # two filesystems, not the whole host: that would include the Docker socket.
@@ -763,7 +770,7 @@ services:
     volumes:
       - ${DATA_DIR:?}/torrents:/disks/data:ro
       - ${CONFIG_DIR:?}/monitoring/disk-probe:/disks/config:ro
-    depends_on: *after-init
+    depends_on: *after-apps
 
   exportarr-radarr:
     image: ghcr.io/onedr0p/exportarr:latest
@@ -775,7 +782,7 @@ services:
       PORT: 9707
       URL: http://radarr:7878
       API_KEY: ${RADARR_API_KEY}
-    depends_on: *after-init
+    depends_on: *after-apps
 
   exportarr-sonarr:
     image: ghcr.io/onedr0p/exportarr:latest
@@ -787,7 +794,7 @@ services:
       PORT: 9707
       URL: http://sonarr:8989
       API_KEY: ${SONARR_API_KEY}
-    depends_on: *after-init
+    depends_on: *after-apps
 
   exportarr-lidarr:
     image: ghcr.io/onedr0p/exportarr:latest
@@ -799,7 +806,7 @@ services:
       PORT: 9707
       URL: http://lidarr:8686
       API_KEY: ${LIDARR_API_KEY}
-    depends_on: *after-init
+    depends_on: *after-apps
 
   exportarr-prowlarr:
     image: ghcr.io/onedr0p/exportarr:latest
@@ -811,7 +818,7 @@ services:
       PORT: 9707
       URL: http://prowlarr:9696
       API_KEY: ${PROWLARR_API_KEY}
-    depends_on: *after-init
+    depends_on: *after-apps
 
   qbittorrent-exporter:
     image: ghcr.io/martabal/qbittorrent-exporter:latest
@@ -824,7 +831,7 @@ services:
       QBITTORRENT_PASSWORD: ${QBIT_PASSWORD}
       QBITTORRENT_COOKIE_NAME: QBT_SID_8080 # qBittorrent 5.2 and later
       ENABLE_TRACKER: "false"
-    depends_on: *after-init
+    depends_on: *after-apps
 
 networks:
   # Alloy to Loki, with no way out
