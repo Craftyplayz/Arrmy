@@ -161,6 +161,7 @@ The order of work: restart the whole stack, find the step that takes longest, wo
 | 19, 19b | 14:57 | v2.20.0's stack file | 9, 9 s | Suwayomi 9.0 to 9.4 s | Kavita 8.2 s, Bazarr 7.6 to 7.8 s | 11, 12 s |
 | 20, 20b, 21 | 15:03 | v2.20.2 | 10, 9, 9 s | Suwayomi 8.8 to 9.6 s | Bazarr 8.2 to 8.6 s, Kavita 8.5 s | 5, 11, 11 s |
 | 22, 22b, 22c | 15:11 | v2.20.3 | 9, 9, 9 s | Suwayomi 8.9 to 9.4 s | Bazarr 8.3 to 8.5 s, Kavita 7.3 to 8.0 s | 5, 6, 6 s |
+| 23, 23b, 23c, 24 | 15:44 | v2.21.0 | 10, 10, 9, 9 s | Suwayomi 8.9 to 9.8 s | Bazarr 7.5 to 9.4 s, Kavita 8.0 to 8.4 s | 8, 5, 5, 5 s |
 
 **Run 11, v2.13.1: LazyLibrarian with its own image.** Everything is up at 19 s, where it was 30 to 47 s. LazyLibrarian answers at 17 s (30 s in run 10) and is no longer the slowest: Bazarr is, at 19 s. From this run on the measuring script asks every half second and asks Arrmy's health together with the ports; before, one silent port held the health question back, so "Arrmy healthy at 8 s" in the earlier runs was the script waiting. Arrmy answers at 5 s.
 
@@ -219,3 +220,12 @@ Looked at and left alone:
 - qBittorrent takes 2.6 s of every stop telling its trackers it stopped ("Stop tracker timeout"). At 1 s the stop is about 1 s shorter; trackers that answer slowly then list the client until their interval runs out.
 - OpenVPN takes up to 1 s of the stop to sign off from PIA. Without it PIA keeps the session until it times out.
 - Suwayomi's firewall self-test, more processor share for Bazarr and Kavita, and starting apps without waiting for init: see "Looked at and left alone" above.
+
+**Runs 23 to 24, v2.21.0: apps that were not the slowest, and a last look at Suwayomi.** A second profile of the remaining apps, on copies.
+- Grafana loaded 55 plugins, 13 of them data sources nothing here uses, each with a helper process of 25 to 40 MB. Those 13 are off: ready at 4.7 to 5.9 s, where it was 6.4 to 7.9 s.
+- Radarr, Sonarr, Lidarr and Prowlarr compile ahead from a profile of their last start, as Kavita does: their own part of the start is 2.3 to 2.9 s, where it was 3.0 to 3.6 s.
+- Suwayomi's Java starts with its memory (3 or 4 collections in a start, not 40) and the image's script no longer starts a virtual screen for the built-in browser that is switched off. Alone that is 0.25 s; in a full start it did not show. Suwayomi stays at about 9 s, of which 1 s is its firewall self-test, and the rest is Java at an eighth of a processor share while the other apps start, which is what v2.16.0 chose.
+- The total did not move: 9 to 10 s. None of these was the last app.
+- A second review found a test I had broken in v2.18.0 (a comment on the line the VPN-gate test reads); fixed in v2.20.5, 391 tests pass. The tests are not run by a release, which is how it got through.
+
+Nothing more was found that does not change how an app behaves. Also open, beside the list above: one more Bazarr patch (it loads all 158 notifier plugins at each start to list their names, about 0.5 s; skipped, a notifier type added by a later Bazarr would not appear), and Plex's 3 s at the end of its stop, which only matters once qBittorrent's is shorter.
