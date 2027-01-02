@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { requireAccount } from '../../lib/auth/session.ts'
+import { Suspense } from 'react'
+import { type Account, requireAccount } from '../../lib/auth/session.ts'
 import { calendarMadeAt } from '../../lib/calendar.ts'
 import { lookFor } from '../../lib/devices/files.ts'
 import { deviceOf, sends } from '../../lib/devices/index.ts'
@@ -22,9 +23,15 @@ const LISTS: Record<Source, { name: string; note: string }> = {
   'plex-own': { name: 'The Plex watchlist of the server owner', note: 'Read with the Plex token Arrmy already has.' },
 }
 
+/** Reads the whole books folder and asks Mangarr and Kapowarr, for one sentence: the page does not wait for it. */
+async function Skipped({ account }: { account: Account }) {
+  const { skipped } = await lookFor(account)
+  return !!skipped && ` ${skipped} of your ebooks ${skipped === 1 ? 'has' : 'have'} no EPUB file and ${skipped === 1 ? 'is' : 'are'} not sent.`
+}
+
 export default async function AccountPage() {
   const account = await requireAccount()
-  const device = deviceOf(account.id), on = sends(account.id), skipped = device ? (await lookFor(account)).skipped : null
+  const device = deviceOf(account.id), on = sends(account.id)
   const calendar = calendarMadeAt(account.id)
   const can = offered(account), linked = new Map(watchlistsOf(account).map((w) => [w.source, w]))
   // only what Arrmy has itself: listening is asked of Audiobookshelf, and that waits for the year's own page
@@ -51,7 +58,7 @@ export default async function AccountPage() {
                 <hr />
                 <ActionForm action={sendAction} submit={on ? 'Turn off' : 'Turn on'} button="btn sm">
                   <h3>Send my Requests to this device <Flag on={on} yes="On" no="Off" /></h3>
-                  <small>Ebooks, comics and manga you requested, once they are Available.{!!skipped && ` ${skipped} of your ebooks ${skipped === 1 ? 'has' : 'have'} no EPUB file and ${skipped === 1 ? 'is' : 'are'} not sent.`}</small>
+                  <small>Ebooks, comics and manga you requested, once they are Available.{device && <Suspense><Skipped account={account} /></Suspense>}</small>
                   <input type="hidden" name="on" value={on ? 'no' : 'yes'} />
                 </ActionForm>
                 <hr />

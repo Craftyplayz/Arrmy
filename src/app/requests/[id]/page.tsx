@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import { requireAccount } from '../../../lib/auth/session.ts'
-import { listProblems } from '../../../lib/problems.ts'
+import { problemsOf } from '../../../lib/problems.ts'
 import { albumStates, artistFor, bookStates, getRequest, requestLog, titleFor } from '../../../lib/requests/index.ts'
 import { comicOf } from '../../../lib/requests/comics.ts'
 import { watchedBy } from '../../../lib/requests/history.ts'
@@ -47,7 +48,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
   })
   const title = found ?? { ...request, overview: '', backdrop: null, rating: null, runtime: null, genres: [], trailer: null, ...(manga && { overview: manga.overview, genres: manga.genres, about: manga.about }), ...(comic && { overview: comic.overview, about: comic.about }) }
   const books = scope === 'title' ? [] : bookStates(request.id)
-  const problems = admin ? listProblems(true).filter((p) => p.requestId === request.id) : []
+  const problems = admin ? problemsOf(request.id) : []
   const watchers = watchedBy(request.id, account) // none for a Requester
   return (
     <main id="content" tabIndex={-1} className={title.backdrop ? 'over title' : 'plain'}>
@@ -55,7 +56,8 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         <LiveStatus initial={requestFor(admin)(request)} steps={steps.map(({ kind, startedAt }) => ({ kind, startedAt }))} />
       </TitleHead>
 
-      <OpenIn id={request.id} />
+      {/* asks Plex who it is, which takes 3 s when Plex is down: the page does not wait for that */}
+      <Suspense><OpenIn id={request.id} /></Suspense>
       {request.follows && <p className="note">New seasons are added by themselves, once their first episode has aired.</p>}
       {request.status === 'available' && (request.mediaType === 'movie' || request.mediaType === 'tv') && <Report id={request.id} tv={request.mediaType === 'tv'} />}
       {request.mediaType === 'tv' && (found

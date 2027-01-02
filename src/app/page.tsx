@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { requireAccount } from '../lib/auth/session.ts'
 import { shown } from '../lib/img.ts'
 import { findGroups, listRequests, search, type SearchResult } from '../lib/requests/index.ts'
@@ -49,7 +50,8 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
         </nav>
       )}
       {!q && <Recent admin={account.role === 'admin'} />}
-      {!q && hasKey() && <Shelves />}
+      {/* TMDB can take seconds with nothing cached: the search field and the Requests above do not wait for it */}
+      {!q && hasKey() && <Suspense><Shelves /></Suspense>}
       {results && (results.length ? (
         <>
           <p className="said" role="status">{results.length} {results.length === 1 ? 'title' : 'titles'} for {q}</p>
@@ -64,14 +66,14 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
 
 /** Before anything is typed: the newest Requests, each with its status. */
 function Recent({ admin }: { admin: boolean }) {
-  const requests = listRequests().slice(0, 12).map(requestFor(admin))
+  const requests = listRequests(12).map(requestFor(admin))
   if (!requests.length) return null
   return (
     <Row name="Recent Requests" list="strip wide" more={<Link href="/requests">All Requests</Link>}>
-      {requests.map((r) => (
+      {requests.map((r, i) => (
         <li key={r.id}>
           <Link className="req" href={`/requests/${r.id}`}>
-            {r.poster ? <img src={shown(r.poster)!} alt="" /> : <span />}
+            {r.poster ? <img src={shown(r.poster)!} alt="" loading={i < 4 ? undefined : 'lazy'} decoding="async" /> : <span />}
             <span>
               <b>{r.title}</b>
               <small>{titleLine(r)}</small>

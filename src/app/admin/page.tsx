@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { auditLog } from '../../lib/audit.ts'
 import { requireAdmin } from '../../lib/auth/session.ts'
 import { diskForecast, doctarrBudget, doctarrRuns } from '../../lib/doctarr/index.ts'
@@ -103,7 +104,8 @@ export default async function Admin() {
               </section>
             )}
 
-            <AccountsPanel />
+            {/* asks Tautulli for its users, up to 5 s when it is slow: the rest of the page does not wait for that */}
+            <Suspense><AccountsPanel /></Suspense>
           </div>
 
           <div>
