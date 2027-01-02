@@ -140,8 +140,10 @@ services:
       QBIT_SET_PORT: |
         umask 077
         api=http://127.0.0.1:8080/api/v2
+        # not when the port is taken away: that is at a stop, when qBittorrent is gone already and waiting for it outlasts Docker's patience
+        [ "$$1" = 0 ] || retry=--retry-connrefused
         { printf 'username=admin&password='; printf %s "$$QBIT_PASSWORD" | od -An -v -tx1 | tr -d ' \n' | sed 's/../%&/g'; } > /tmp/qbit-login
-        if ! wget -nv -O /dev/null --retry-connrefused --save-cookies /tmp/qbit-cookie --keep-session-cookies --post-file /tmp/qbit-login $$api/auth/login; then
+        if ! wget -nv -O /dev/null $$retry --save-cookies /tmp/qbit-cookie --keep-session-cookies --post-file /tmp/qbit-login $$api/auth/login; then
           echo "FAILED: could not log in to qBittorrent, so its listen port was not set to $$1" >&2
           code=1
         elif ! wget -nv -O /dev/null --load-cookies /tmp/qbit-cookie --post-data "json={\"listen_port\":$$1,\"current_network_interface\":\"$$2\",\"random_port\":false,\"upnp\":false}" $$api/app/setPreferences; then
@@ -553,6 +555,7 @@ services:
     pull_policy: missing
     logging: *logging
     restart: unless-stopped
+    init: true # crond ignores Docker's stop signal as the first process: every stop of the stack waited 10 s to kill it
     volumes:
       - ${CONFIG_DIR:?}:/config:ro
       - ${BACKUP_DIR:?}:/backups
@@ -577,8 +580,8 @@ services:
         fi
         SCRIPT
         echo '0 4 * * * sh /backup.sh' > /etc/crontabs/root
-        # a day of restarts is not a day of 230 MB copies
-        [ -n "$$(find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mmin -720)" ] || sh /backup.sh
+        # a day of restarts is not a day of 230 MB copies. A quarter of an hour in, so it does not share the disk with every app starting
+        { sleep 900; [ -n "$$(find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mmin -720)" ] || sh /backup.sh; } &
         exec crond -f
     depends_on: *after-init
 
@@ -589,6 +592,7 @@ services:
     pull_policy: missing
     logging: *logging
     restart: unless-stopped
+    init: true # as the backup: crond and sleep ignore the stop signal
     environment:
       RESTIC_REPOSITORY: ${OFFSITE_REPO:-}
       RESTIC_PASSWORD: ${OFFSITE_PASSWORD:-}
