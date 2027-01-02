@@ -90,11 +90,27 @@ async function lookupShows(term: string): Promise<Title[]> {
   return found.map((t) => ({ ...t, popularity: popular.get(t.tmdbId ?? 0) }))
 }
 
+const found = new Map<string, { at: number; titles: Promise<Title[]> }>()
+
 /** Every Media Type's results as one list, the likeliest first. A source that is down only drops its own. */
-async function find(term: string, type: MediaType | 'all', all: MediaType[]): Promise<Title[]> {
+function find(term: string, type: MediaType | 'all', all: MediaType[]): Promise<Title[]> {
   const text = term.trim().slice(0, 200)
-  if (text.length < 2) return []
+  if (text.length < 2) return Promise.resolve([])
   const types = type === 'all' ? all : [type]
+  // only Movies and TV: the other sources say what the library holds already, which must not be half a minute old
+  if (!types.every((t) => t === 'movie' || t === 'tv')) return ask(text, types, () => {})
+  // the suggestions ask what the search asks a moment later: half a minute of memory answers the second at once
+  const key = `${types} ${text.toLowerCase()}`, hit = found.get(key)
+  if (hit && Date.now() - hit.at < 30_000) return hit.titles
+  const titles = ask(text, types, () => found.delete(key))
+  found.delete(key)
+  found.set(key, { at: Date.now(), titles })
+  if (found.size > 100) found.delete(found.keys().next().value!)
+  return titles
+}
+
+/** failed: called when a source did not answer, so that its gap is not remembered. */
+async function ask(text: string, types: MediaType[], failed: () => void): Promise<Title[]> {
   // one question for audiobooks and ebooks: OpenLibrary's works are both
   const works = types.some(isBook) ? searchWorks(text).then(notSpinoffs) : Promise.resolve([])
   const lists = await Promise.all(types.map((t) => (isBook(t) ? works.then((list) => list.slice(0, 30).map((w) => bookTitle(t, w)))
@@ -105,6 +121,7 @@ async function find(term: string, type: MediaType | 'all', all: MediaType[]): Pr
     : t === 'tv' ? lookupShows(text)
     : lookup(t, text)).catch((error) => {
     console.error(`[requests] ${(error as Error).message}`)
+    failed()
     return []
   })))
   return ranked(text, lists)
@@ -238,9 +255,9 @@ function toRow(r: RequestDbRow): RequestRow {
   return r.media_type === 'manga' ? { ...row, ...mangaRow(r) } : r.media_type === 'comic' ? { ...row, ...comicRow(r) } : row
 }
 
-/** Newest first. */
-export const listRequests = (): RequestRow[] =>
-  (db().prepare('SELECT * FROM requests ORDER BY requested_at DESC, id DESC').all() as RequestDbRow[]).map(toRow)
+/** Newest first. limit: only that many, all by default. */
+export const listRequests = (limit = -1): RequestRow[] =>
+  (db().prepare('SELECT * FROM requests ORDER BY requested_at DESC, id DESC LIMIT ?').all(limit) as RequestDbRow[]).map(toRow)
 
 export function getRequest(id: number): RequestRow | null {
   const row = requestRow(id)
@@ -248,6 +265,7 @@ export function getRequest(id: number): RequestRow | null {
 }
 
 export const requestLog = (id: number, viewer: Account): LogStep[] => stepsFor(allSteps(id), viewer.role)
+export { stepTimes } from './store.ts'
 
 /** Each album of a music Request and where it stands. */
 export function albumStates(requestId: number): (Pick<Album, 'mbid' | 'title' | 'year'> & { state: string })[] {

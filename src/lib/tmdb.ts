@@ -15,17 +15,24 @@ export type Fact = [name: string, value: string]
 const REGION = 'GB'
 
 export const LAST_PAGE = 50
-const TTL = 15 * 60_000, MAX_CACHED = 500
+// ids and genre names do not change: a day. The main page alone asks for about 100 of them.
+const TTL = 15 * 60_000, DAY = 24 * 60 * 60_000, MAX_CACHED = 2000
 const cache = new Map<string, { at: number; answer: Promise<any> }>()
 
 export const hasKey = () => !!env.TMDB_API_KEY
 
-function get(path: string, query: Record<string, string> = {}): Promise<any> {
+function get(path: string, query: Record<string, string> = {}, ttl = TTL): Promise<any> {
   const url = `https://api.themoviedb.org/3${path}?${new URLSearchParams({ language: 'en-GB', ...query })}`
   const hit = cache.get(url)
-  if (hit && Date.now() - hit.at < TTL) return hit.answer
+  if (hit && Date.now() - hit.at < ttl) return hit.answer
   const answer = http('TMDB', `${url}&api_key=${encodeURIComponent(env.TMDB_API_KEY ?? '')}`, {}, 10_000).then((r) => body<any>(r))
-  cache.delete(url)
+  if (hit) {
+    // An answer that is too old is given once more while the new one is fetched, so nobody waits for TMDB but the first
+    // visitor after a start. It counts as fresh for a minute, so the others in that time do not fetch as well.
+    hit.at = Date.now() - ttl + 60_000
+    answer.then(() => cache.delete(url) && cache.set(url, { at: Date.now(), answer }), () => {})
+    return hit.answer
+  }
   cache.set(url, { at: Date.now(), answer })
   // the oldest goes first
   if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!)
@@ -44,7 +51,7 @@ async function items(of: Kind, results: any[] = []): Promise<Item[]> {
     if (!whole(x?.id)) return null
     // a person's credits mix movies and shows, and say which each is
     const mediaType: Kind = x.media_type === 'movie' || x.media_type === 'tv' ? x.media_type : of
-    const id = mediaType === 'movie' ? x.id : (await get(`/tv/${x.id}/external_ids`).catch(() => null))?.tvdb_id
+    const id = mediaType === 'movie' ? x.id : (await get(`/tv/${x.id}/external_ids`, {}, DAY).catch(() => null))?.tvdb_id
     const year = Number(String(x.release_date ?? x.first_air_date ?? '').slice(0, 4)) || null
     return whole(id) ? { mediaType, id, title: String(x.title ?? x.name ?? ''), year, poster: image('w342', x.poster_path) } : null
   }))
@@ -58,7 +65,7 @@ export const upcoming = async (type: Kind) => items(type, (await get(type === 'm
 export const tvPopularity = async (term: string): Promise<Map<number, number>> =>
   new Map(((await get('/search/tv', { query: term })).results ?? []).map((x: any) => [x.id, x.popularity]))
 
-export const genres = async (type: Kind): Promise<{ id: number; name: string }[]> => (await get(`/genre/${type}/list`)).genres
+export const genres = async (type: Kind): Promise<{ id: number; name: string }[]> => (await get(`/genre/${type}/list`, {}, DAY)).genres
 
 export const popular = async (type: Kind) => items(type, (await get(`/${type}/popular`)).results)
 
@@ -135,7 +142,7 @@ const CREW = ['Director', 'Screenplay', 'Writer', 'Story']
 /** What the title page adds to what Radarr and Sonarr say. id: as in Item. */
 export async function details(type: Kind, id: number): Promise<{ cast: Person[]; crew: Person[]; facts: Fact[]; trailer: string | null; similar: Item[]; collection: number | null } | undefined> {
   if (!whole(id)) return
-  const tmdbId = type === 'movie' ? id : (await get(`/find/${id}`, { external_source: 'tvdb_id' })).tv_results?.[0]?.id
+  const tmdbId = type === 'movie' ? id : (await get(`/find/${id}`, { external_source: 'tvdb_id' }, DAY)).tv_results?.[0]?.id
   if (!whole(tmdbId)) return
   const credits = type === 'movie' ? 'credits' : 'aggregate_credits'
   const x = await get(`/${type}/${tmdbId}`, { append_to_response: `${credits},videos,recommendations,watch/providers${type === 'movie' ? ',release_dates' : ''}` })

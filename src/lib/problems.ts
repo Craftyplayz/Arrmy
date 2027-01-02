@@ -36,6 +36,10 @@ export function resolveProblemsOf(requestId: number, how: string, only: { kind?:
 export const listProblems = (includeResolved = false): Problem[] =>
   db().prepare(`SELECT * FROM problems ${includeResolved ? '' : "WHERE status <> 'resolved'"} ORDER BY id DESC`).all().map(toProblem)
 
+/** One Request's, resolved ones too, newest first: its page does not read every Problem there ever was. */
+export const problemsOf = (requestId: number): Problem[] =>
+  db().prepare('SELECT * FROM problems WHERE request_id = ? ORDER BY id DESC').all(requestId).map(toProblem)
+
 export function setProblemStatus(id: number, status: Problem['status']): void {
   if (status === 'resolved') resolveProblem(id, 'Marked as resolved')
   // a resolved one stays resolved: if the Problem comes back, it is a new one

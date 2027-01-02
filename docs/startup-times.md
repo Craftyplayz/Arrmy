@@ -14,6 +14,7 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 | 4 | 01:45 | v2.4.1 `08fc231` | 229 | 8 | 10 (0) | 10, 8 | 229 | 12 |
 | 5 | 01:56 | v2.4.2 `c8004c8` | 88 | 8 | 10 (0) | 10, 8 | 88, without Calibre | 14 |
 | 6 | 02:10 | v2.4.3 `d4668f6` | 60 | 8 | 10 (0) | 6, 8 | 60 | 12 |
+| 7 | 02:25 | v2.4.5 `acf64c7` | 61 | 8 | 10 (0) | 10, 10 | 61 | 7 |
 
 ## What each run measured
 
@@ -30,6 +31,8 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 **Run 5, v2.4.2: LazyLibrarian keeps its Calibre add-on in a volume.** Not a fair measurement, and it showed a flaw. The release before it made LazyLibrarian's container twice in a row; the first was stopped while fetching the add-on and left its lock file in the new volume. At this start LazyLibrarian waited 75 s for that lock, gave up and ran without Calibre, which is the 88 s. The lock was removed by hand and LazyLibrarian restarted, which fetched the add-on again (188 s: lscr.io was slow) and installed Calibre. The stop took 14 s.
 
 **Run 6, v2.4.3: init clears a stale lock, and the add-on cache is warm.** The first fair measurement of the cache: the add-on came from the volume in 4 s, where fetching it took 53 to 188 s. LazyLibrarian answered at 60 s (98 to 229 s before) and everything else by 19 s as in run 4. What is left of its minute is the add-on's own packages: each new container fetches Ubuntu's package lists (11 s) and 56 MB of libraries (21 s), installs them and unpacks Calibre (17 s). Only an image with Calibre built in would remove that.
+
+**Run 7, v2.4.5: the stop no longer waits for three containers to be killed.** The backup and the off-site copy ran `crond` as their first process, which ignores Docker's stop signal, so each stop waited the full 10 s to kill them; they now run under an init that passes the signal on. gluetun's command that hands qBittorrent its port also ran at a stop and kept trying a qBittorrent that was gone. The stop took 7 s where it had taken 12 to 14 s. The start is as run 6: everything but LazyLibrarian by 20 s. The backup a start used to take at once (230 MB, when the last is over 12 hours old) now waits a quarter of an hour, so it does not share the disk with every app starting.
 
 ## Releases no longer restart the stack
 

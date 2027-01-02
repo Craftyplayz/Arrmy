@@ -120,6 +120,12 @@ export function finished(id: number, now: number, of = ''): void {
   checkSoon()
 }
 
+/** What the Requests list draws its stages from, in allSteps' order. Read every 5 seconds for every Request on its way, so
+ *  without the details and speed samples, which are most of a log. */
+export const stepTimes = (requestId: number): Pick<LogStep, 'kind' | 'startedAt'>[] =>
+  db().prepare('SELECT kind, started_at FROM request_steps WHERE request_id = ? ORDER BY started_at, id').all(requestId)
+    .map((s: any) => ({ kind: s.kind, startedAt: new Date(s.started_at).toISOString() }))
+
 export function allSteps(requestId: number): LogStep[] {
   const samples = db().prepare('SELECT at, speed, seeders, peers FROM download_samples WHERE download_id = ? ORDER BY at')
   return db().prepare('SELECT * FROM request_steps WHERE request_id = ? ORDER BY started_at, id').all(requestId).map((s: any) => ({

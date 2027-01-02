@@ -12,18 +12,21 @@ import { MEDIA_TYPES, STATUS, titleLine, tracker, when, whenDay, whenShort } fro
 
 type Steps = Pick<LogStep, 'kind' | 'startedAt'>[]
 
-/** The Requests, read again every 5 seconds while the tab is visible. */
-function useRequests<R extends RequestRow>(initial: R[]) {
+/** The Requests, read again every 5 seconds while the tab is visible. id: only that Request. */
+function useRequests<R extends RequestRow>(initial: R[], id?: number) {
   const [rows, setRows] = useState(initial)
   useEffect(() => setRows(initial), [initial])
   useEffect(() => {
-    let busy = false
+    let busy = false, last = '', tag = ''
     const read = async () => {
       if (busy || document.visibilityState !== 'visible') return
       busy = true
       try {
-        const response = await fetch('/api/requests', { cache: 'no-store' })
-        if (response.ok) setRows(await response.json())
+        const response = await fetch(id === undefined ? '/api/requests' : `/api/requests?id=${id}`, { cache: 'no-store', headers: tag ? { 'If-None-Match': tag } : undefined })
+        // the same answer as last time (a 304 says so) changes nothing: every card would render again for it
+        const text = response.ok ? await response.text() : last
+        if (response.ok) tag = response.headers.get('ETag') ?? ''
+        if (text !== last) setRows(JSON.parse((last = text)))
       } catch {
         // offline for a moment: the next reading catches up
       }
@@ -35,7 +38,7 @@ function useRequests<R extends RequestRow>(initial: R[]) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', read)
     }
-  }, [])
+  }, [id])
   return rows
 }
 
@@ -171,7 +174,7 @@ export function RequestsTable({ initial, me, admin }: { initial: ListedRequest[]
 /** One Request's status and its four stages; the rest of the page is fetched again when it changes. */
 export function LiveStatus({ initial, steps }: { initial: RequestRow; steps: Steps }) {
   const [list] = useState(() => [initial])
-  const rows = useRequests(list)
+  const rows = useRequests(list, initial.id)
   const found = rows.find((r) => r.id === initial.id), request = found ?? initial
   const router = useRouter()
   const state = found ? `${request.status} ${request.stuckReason} ${request.seasons} ${request.books?.available} ${request.books?.total} ${request.albums?.available} ${request.albums?.total} ${request.chapters?.available} ${request.chapters?.total} ${request.waiting}` : 'gone'

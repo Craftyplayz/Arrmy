@@ -31,7 +31,8 @@ test('a Requester gets no release name, indexer, file name or error text', () =>
   openProblem('out-of-releases', `${error} ${release}`, { indexer }, 1)
 
   const viewer = { id: 2, username: 'mum', role: 'requester' } as const
-  const shown = JSON.stringify([listRequests().map(safeRequest), safeRequest(getRequest(1)!), requestLog(1, viewer), requestList(viewer)])
+  const shown = JSON.stringify([listRequests().map(safeRequest), safeRequest(getRequest(1)!), requestLog(1, viewer), requestList(viewer), requestList(viewer, 1)])
+  assert.deepEqual([requestList(viewer, 1), requestList(viewer, 99)], [requestList(viewer), []])
   assert.deepEqual(requestList(viewer)[0].steps.map((s) => Object.keys(s)), [['kind', 'startedAt'], ['kind', 'startedAt']])
   for (const secret of secrets) assert.ok(!shown.includes(secret), secret)
   assert.ok(!('releaseName' in safeRequest({ ...getRequest(1)!, releaseName: release } as never)))

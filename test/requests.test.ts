@@ -65,6 +65,7 @@ class World {
   blocklisted: string[] = []
   offered: string[] = []
   grabs: string[] = []
+  lookups = 0
   commands: any[] = []
   deletes: string[] = []
   episodes: any[] = []
@@ -90,7 +91,7 @@ class World {
     if (path === '/system/status') return {}
     if (path === '/qualityprofile') return [{ id: 1, name: 'Any' }, { id: 9, name: 'Arrmy' }]
     if (path === '/movie/lookup/tmdb') return this.title()
-    if (path === `${base}/lookup`) return [this.title()]
+    if (path === `${base}/lookup`) return ++this.lookups, [this.title()]
     if (path === base && method === 'GET') return this.library.map((x) => ({ ...x, isAvailable: this.released, status: this.filmStatus, runtime: 150, digitalRelease: '2027-04-01T00:00:00Z' }))
     if (path === base) return this.library.push({ ...data, id: 7 }), { ...data, id: 7 }
     if (path.startsWith(`${base}/`) && method === 'PUT') return (this.library[0] = data)
@@ -222,7 +223,10 @@ test('a movie, from Request to Available, with the whole log', async () => {
   Object.assign(world.torrent('GOOD-1'), { state: 'downloading', has_metadata: true, progress: 0.5, downloaded: 500, size: 1000, dlspeed: 50, num_seeds: 8 })
   await pass(1)
   assert.deepEqual([getRequest(id)!.percent, getRequest(id)!.stuckReason], [50, null])
+  const asked = world.lookups
   assert.deepEqual((await search('film', 'all')).map((r) => [r.mediaType, r.request?.id, r.request?.status]), [['movie', id, 'downloading']])
+  assert.equal((await search(' Film', 'all')).length, 1)
+  assert.equal(world.lookups - asked, 2, 'the same search a moment later asks Radarr and Sonarr nothing')
 
   world.finish('GOOD-1')
   await pass(1)

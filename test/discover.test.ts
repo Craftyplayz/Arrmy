@@ -76,6 +76,14 @@ test('answers are cached, only TMDB is asked, and a failure is not kept or says 
   assert.equal(asked.length, 3)
 })
 
+test('an answer that is too old is given once more while TMDB is asked again, by one visitor only', async (t) => {
+  const before = asked.length
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 16 * 60_000 })
+  assert.equal((await trending('movie')).length, 2)
+  await trending('movie')
+  assert.equal(asked.length, before + 1)
+})
+
 test('a genre must be on the list, and pages stop at 50', async () => {
   const before = asked.length
   assert.equal(await byGenre('movie', 29, 1), undefined)
