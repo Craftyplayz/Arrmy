@@ -210,6 +210,13 @@ test('one source that is down leaves the other; both down is said', async () => 
   assert.equal(listRequests().length, 0)
 })
 
+test('the books of a series search for the series once between them', async () => {
+  const book = (title: string) => narratorsOf({ title, author: 'Jane Austen', position: null, series: 'Austen Novels' })
+  await Promise.all([book('Emma'), book('Persuasion')])
+  assert.equal(world.asked.filter((path) => /austen\+novels/i.test(path)).length, 1)
+  assert.equal(world.asked.filter((path) => path.startsWith('/?')).length, 3)
+})
+
 test('no narrator found while a source failed is not looked up yet, not read by nobody', async () => {
   world.abbDown = true
   assert.deepEqual(await narratorsFor('title', 1), { names: {}, missing: true })

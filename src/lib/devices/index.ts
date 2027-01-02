@@ -58,7 +58,8 @@ export async function deviceAccount(authorization: string | null | undefined): P
   const row = db().prepare('SELECT a.id, a.username, a.role, d.token_hash FROM devices d JOIN accounts a ON a.id = d.account_id WHERE a.id = ?')
     .get(Number(id)) as (Account & { token_hash: Uint8Array }) | undefined
   if (!row || !timingSafeEqual(row.token_hash, sha256(token))) return null
-  db().prepare('UPDATE devices SET seen_at = ? WHERE account_id = ?').run(Date.now(), row.id)
+  // once a minute is enough for "Last sync": a download in parts would write at every part
+  db().prepare('UPDATE devices SET seen_at = ?1 WHERE account_id = ?2 AND ifnull(seen_at, 0) < ?1 - 60000').run(Date.now(), row.id)
   return { id: row.id, username: row.username, role: row.role }
 }
 

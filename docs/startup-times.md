@@ -17,6 +17,7 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 | 7 | 02:25 | v2.4.5 `acf64c7` | 61 | 8 | 10 (0) | 10, 10 | 61 | 7 |
 | 8 | 03:00 | v2.6.3 | 47 | 8 | 10 (0) | 10, 10 | 47 | 11 |
 | 9 | 03:34 | v2.7.1 | 32 | 8 | 10 (0) | 10, 10 | 32 | 11 |
+| 10 | 03:39 | v2.7.2 | 30 | 8 | 10 (0) | 6, 8 | 30 | 8 |
 
 ## What each run measured
 
@@ -39,6 +40,12 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 **Run 8, v2.6.3: LazyLibrarian keeps the Ubuntu packages of its Calibre add-on.** The add-on installs 46 packages (56 MB) into every new container, and the image deletes each downloaded package once it is installed. Two volumes now keep the packages and the lists they are found by, and an empty file stands in for the image's setting that deletes them. apt said `Need to get 0 B/55.8 MB` and the step took 2 s where it had taken 27 s. LazyLibrarian answered at 47 s, not 61 s, and would have at about 37 s: this time the add-on's check of its own version at lscr.io took 17 s, where it took 7 s in run 7. That check is the add-on system's own and runs at every start. Calibre's `ebook-convert` is there. The stop took 11 s this time: it varies with what the apps are doing.
 
 **Run 9, v2.7.1: nothing new for the start, and the stop looked at.** Everything was up at 32 s: LazyLibrarian's add-on took 2 s to check its version this time, where it took 17 s in run 8 and 7 s in run 7, and that check is what the total now swings on. The stop was recorded container by container. 34 of the 35 had stopped within 5.2 s (qBittorrent last, saving its torrents); alloy, which ships the logs to Loki, was killed after the full 10 s. Loki stops within 1.4 s, and alloy keeps trying to hand its last lines to it. v2.7.2 gives alloy 3 s: it remembers how far it read each log, so nothing is lost.
+
+**Run 10, v2.7.2: alloy gets 3 s to stop.** The stop took 8 s, not 11 s, and every container had stopped 6.8 s after the first was asked. What sets it now is qBittorrent, which takes 5 to 7 s to save its torrents and should be left to. Everything was up at 30 s.
+
+**From first to last.** The stack took 102 s to start and now takes 30 to 47 s, depending on how long LazyLibrarian's add-on waits for lscr.io. Everything but LazyLibrarian is up at 20 s, where the apps behind the VPN took 82 to 106 s. The stop went from 12 s to 8 s. And a release no longer restarts the stack at all.
+
+The raw timeline of every run, container by container, is in [startup-times-raw.log](startup-times-raw.log).
 
 ## Releases no longer restart the stack
 
@@ -78,6 +85,7 @@ Once the start was down to what LazyLibrarian needs, the night went to the app i
 | v2.6.5 | Each 30 s round reads an app's queue once and each Plex section once; Radarr's and Sonarr's sizes are kept 5 minutes | With several Requests on their way the same multi-megabyte answers were fetched once for each |
 | v2.6.5 | 32 MB of small pictures stay in Arrmy's memory | A poster on everyone's home page was fetched from the art site again for each person and device |
 | v2.7.0 | The Admin page shows at once; its figures, Needs you, Connected apps and Disk space each arrive when the apps have answered | The whole page waited for the slowest app: 5 to 12 s of Loading when one was down. Tried with every app unreachable: first content at 0.4 s, not 10 s |
+| v2.8.0 | "Choose narrators" for a series searches for the series once, not once per book, and a book's two searches run together; a podcast search asks for results and the shelf together; the loop reads the podcast shelf once a round; a linked device's "last seen" is written once a minute, not at every part of a download; the Discord thread check reads only the Problems that have a thread; Recent Requests and Requests on their way load small posters; suggestions are kept by the browser for a minute | A third round of reading, of the pages and paths the first two had not covered. A 10-book series sent Prowlarr the same search 10 times (up to 90 s each). Not measured on the server |
 
 ## Left for you to decide
 
@@ -89,6 +97,8 @@ Nothing here was done. Each needs a yes, or a look that only you can give.
 4. **Pages that need your eyes.** Nothing that changed how a page loads was seen on the real server with real data, only on a copy on the PC with three made-up Requests and every app unreachable: the Loading screen between pages, Searching under the search field, the home page's shelves arriving after the field, and the Admin page filling in part by part.
 5. **Long lists that skip drawing what is off screen** (`content-visibility`). It makes scrolling a long Discover or Requests page cheaper on a phone, but it can clip focus rings and hover effects at a card's edge, so it was not tried blind.
 6. **gluetun's daily update of PIA's server list** only runs once gluetun has been up for a day. If the stack is restarted more often than that, the list ages again; run 4's one-off update is how to refresh it by hand.
+7. **Five page changes a third round of reading found, each with something you would see.** (a) Shelf headers grow about 9 px when their arrows appear on a laptop, which moves the shelves below; a fixed header height stops it but makes headers of short rows 9 px taller. (b) Cards could load a 342 px poster on screens that cannot show 500 px: about 45% fewer poster bytes, and a second size of each poster kept. (c) The sign-in wall loads 45 large posters behind a dark layer; small ones would be a little soft on a wide screen. (d) The Requests page asks the server every 5 s even when everything is Available; every 30 s then would show someone else's new Request later. (e) Every card that scrolls into view asks the server for its "Loading…" shell; turning that off saves dozens of small requests per page, and "Loading…" then shows one round trip later.
+8. **Shorter waits for an app that hangs.** Search, title pages and the Dashboard wait 30 to 90 s for Radarr, Sonarr, Mangarr, Kapowarr, Tautulli or Audiobookshelf when one accepts a connection and then says nothing. 10 to 20 s would show "cannot be shown right now" sooner, but a lookup that really takes longer would fail where it now succeeds.
 
 ## Review of the night's changes
 

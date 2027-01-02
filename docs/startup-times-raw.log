@@ -1,0 +1,635 @@
+## baseline v2.3.0 (7ffae10)  start issued 2027-01-02T01:09:43.037Z  (stop took 12 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  cloudflared running
+   4 s  tautulli running
+   4 s  sonarr running
+   4 s  filer running
+   4 s  kavita running
+   4 s  kapowarr running
+   4 s  grafana running
+   4 s  arrmy running
+   4 s  backup running
+   4 s  doctarr running
+   4 s  radarr running
+   4 s  exportarr-prowlarr running
+   4 s  lazylibrarian running
+   4 s  exportarr-radarr running
+   4 s  alloy running
+   4 s  lidarr running
+   4 s  gluetun running
+   4 s  offsite running
+   4 s  bazarr running
+   4 s  sabnzbd running
+   4 s  node-exporter running
+   4 s  loki running
+   4 s  prowlarr running
+   4 s  prometheus running
+   4 s  exportarr-lidarr running
+   4 s  qbittorrent-exporter running
+   4 s  exportarr-sonarr running
+   4 s  plex running
+   4 s  init finished
+   4 s  docker-control running
+   4 s  audiobookshelf running
+   4 s  sabnzbd answers on :7663
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  audiobookshelf answers on :13378
+   5 s  grafana answers on :7665
+   5 s  kapowarr answers on :7667
+   5 s  sonarr answers on :7658
+   6 s  prowlarr answers on :7656
+   6 s  lidarr answers on :7662
+   6 s  arrmy /api/health ok
+   8 s  tautulli answers on :7660
+   8 s  radarr answers on :7657
+  16 s  kavita healthy
+  17 s  kavita answers on :7661
+  18 s  bazarr answers on :7664
+  78 s  Portainer: start call returned
+  82 s  flaresolverr running
+  82 s  mangarr running
+  82 s  suwayomi running
+  82 s  qbittorrent running
+  82 s  gluetun healthy
+  82 s  gluetun answers on :7655
+  82 s  gluetun answers on :7666
+  86 s  mangarr healthy
+ 102 s  lazylibrarian answers on :7659
+TOTAL 102 s until everything was up
+summary: init 4 s | arrmy health 6 s | gluetun healthy 82 s | qbittorrent 82 s | mangarr healthy 86 s | total 102 s
+gluetun: 2 failed handshakes, 1 connect(s)
+
+## run 2 v2.3.1 (02a4fb3) hand-window 8  start issued 2027-01-02T01:21:10.770Z  (stop took 12 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  cloudflared running
+   4 s  sonarr running
+   4 s  node-exporter running
+   4 s  gluetun running
+   4 s  loki running
+   4 s  radarr running
+   4 s  sabnzbd running
+   4 s  prowlarr running
+   4 s  exportarr-radarr running
+   4 s  arrmy running
+   4 s  filer running
+   4 s  tautulli running
+   4 s  kavita running
+   4 s  exportarr-sonarr running
+   4 s  backup running
+   4 s  lazylibrarian running
+   4 s  exportarr-prowlarr running
+   4 s  grafana running
+   4 s  prometheus running
+   4 s  offsite running
+   4 s  bazarr running
+   4 s  doctarr running
+   4 s  exportarr-lidarr running
+   4 s  qbittorrent-exporter running
+   4 s  alloy running
+   4 s  kapowarr running
+   4 s  lidarr running
+   4 s  audiobookshelf running
+   4 s  init finished
+   4 s  plex running
+   4 s  docker-control running
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  audiobookshelf answers on :13378
+   5 s  sabnzbd answers on :7663
+   5 s  kapowarr answers on :7667
+   6 s  sonarr answers on :7658
+   6 s  lidarr answers on :7662
+   6 s  arrmy /api/health ok
+   8 s  grafana answers on :7665
+   8 s  tautulli answers on :7660
+   8 s  radarr answers on :7657
+   8 s  prowlarr answers on :7656
+  12 s  kavita healthy
+  12 s  kavita answers on :7661
+  17 s  bazarr answers on :7664
+ 100 s  lazylibrarian answers on :7659
+ 100 s  Portainer: start call returned
+ 102 s  suwayomi running
+ 102 s  mangarr running
+ 102 s  qbittorrent running
+ 102 s  flaresolverr running
+ 102 s  gluetun healthy
+ 102 s  gluetun answers on :7655
+ 102 s  gluetun answers on :7666
+ 106 s  mangarr healthy
+TOTAL 106 s until everything was up
+summary: init 4 s | arrmy health 6 s | gluetun healthy 102 s | qbittorrent 102 s | mangarr healthy 106 s | total 106 s
+gluetun: 4 failed handshakes, 1 connect(s)
+
+## run 3 v2.4.0 (bfb3f57) vpn-lock gate  start issued 2027-01-02T01:33:04.188Z  (stop took 12 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  cloudflared running
+   4 s  vpn-lock running
+   4 s  doctarr running
+   4 s  offsite running
+   4 s  prowlarr running
+   4 s  filer running
+   4 s  lazylibrarian running
+   4 s  exportarr-sonarr running
+   4 s  node-exporter running
+   4 s  kavita running
+   4 s  sonarr running
+   4 s  exportarr-radarr running
+   4 s  arrmy running
+   4 s  loki running
+   4 s  kapowarr running
+   4 s  alloy running
+   4 s  lidarr running
+   4 s  tautulli running
+   4 s  prometheus running
+   4 s  bazarr running
+   4 s  sabnzbd running
+   4 s  qbittorrent-exporter running
+   4 s  gluetun running
+   4 s  radarr running
+   4 s  grafana running
+   4 s  backup running
+   4 s  exportarr-prowlarr running
+   4 s  exportarr-lidarr running
+   4 s  audiobookshelf running
+   4 s  plex running
+   4 s  init finished
+   4 s  docker-control running
+   4 s  sabnzbd answers on :7663
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  audiobookshelf answers on :13378
+   5 s  Portainer: start call returned
+   6 s  kapowarr answers on :7667
+   6 s  sonarr answers on :7658
+   6 s  prowlarr answers on :7656
+   6 s  arrmy /api/health ok
+   8 s  mangarr running
+   8 s  suwayomi running
+   8 s  qbittorrent running
+   8 s  flaresolverr running
+   8 s  vpn-lock healthy
+   8 s  grafana answers on :7665
+   8 s  tautulli answers on :7660
+   8 s  radarr answers on :7657
+   8 s  lidarr answers on :7662
+  12 s  mangarr healthy
+  16 s  kavita healthy
+  16 s  kavita answers on :7661
+  18 s  bazarr answers on :7664
+  98 s  lazylibrarian answers on :7659
+ 100 s  gluetun healthy
+ 100 s  gluetun answers on :7655
+ 100 s  gluetun answers on :7666
+TOTAL 100 s until everything was up
+summary: init 4 s | arrmy health 6 s | gluetun healthy 100 s | vpn-lock healthy 8 s | qbittorrent answers 100 s | mangarr answers 100 s, healthy 12 s | lazylibrarian 98 s | total 100 s
+gluetun: 4 failed handshakes, 1 connect(s)
+
+## run 4 v2.4.1 (08fc231) fresh PIA list + daily updater  start issued 2027-01-02T01:45:32.578Z  (stop took 12 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  cloudflared running
+   4 s  vpn-lock running
+   4 s  offsite running
+   4 s  exportarr-lidarr running
+   4 s  backup running
+   4 s  sabnzbd running
+   4 s  arrmy running
+   4 s  lazylibrarian running
+   4 s  exportarr-prowlarr running
+   4 s  tautulli running
+   4 s  exportarr-sonarr running
+   4 s  node-exporter running
+   4 s  kavita running
+   4 s  sonarr running
+   4 s  doctarr running
+   4 s  radarr running
+   4 s  qbittorrent-exporter running
+   4 s  gluetun running
+   4 s  lidarr running
+   4 s  alloy running
+   4 s  prowlarr running
+   4 s  bazarr running
+   4 s  filer running
+   4 s  grafana running
+   4 s  kapowarr running
+   4 s  exportarr-radarr running
+   4 s  loki running
+   4 s  prometheus running
+   4 s  plex running
+   4 s  docker-control running
+   4 s  init finished
+   4 s  audiobookshelf running
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  audiobookshelf answers on :13378
+   5 s  Portainer: start call returned
+   6 s  sabnzbd answers on :7663
+   6 s  kapowarr answers on :7667
+   6 s  prowlarr answers on :7656
+   6 s  sonarr answers on :7658
+   8 s  gluetun answers on :7666
+   8 s  arrmy /api/health ok
+  10 s  mangarr running
+  10 s  flaresolverr running
+  10 s  qbittorrent running
+  10 s  suwayomi running
+  10 s  vpn-lock healthy
+  10 s  gluetun healthy
+  10 s  grafana answers on :7665
+  10 s  tautulli answers on :7660
+  10 s  gluetun answers on :7655
+  10 s  radarr answers on :7657
+  10 s  lidarr answers on :7662
+  10 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  19 s  bazarr answers on :7664
+ 229 s  lazylibrarian answers on :7659
+TOTAL 229 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 10 s | mangarr answers 8 s, healthy 14 s | lazylibrarian 229 s | total 229 s
+gluetun: 0 failed handshakes, 1 connect(s)
+
+## run 5 v2.4.2 (c8004c8) lazylibrarian modcache  start issued 2027-01-02T01:56:58.826Z  (stop took 14 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  vpn-lock running
+   4 s  cloudflared running
+   4 s  doctarr running
+   4 s  lazylibrarian running
+   4 s  gluetun running
+   4 s  sonarr running
+   4 s  kapowarr running
+   4 s  alloy running
+   4 s  exportarr-radarr running
+   4 s  filer running
+   4 s  offsite running
+   4 s  kavita running
+   4 s  qbittorrent-exporter running
+   4 s  radarr running
+   4 s  bazarr running
+   4 s  prometheus running
+   4 s  node-exporter running
+   4 s  grafana running
+   4 s  tautulli running
+   4 s  exportarr-lidarr running
+   4 s  arrmy running
+   4 s  backup running
+   4 s  exportarr-prowlarr running
+   4 s  prowlarr running
+   4 s  loki running
+   4 s  sabnzbd running
+   4 s  exportarr-sonarr running
+   4 s  lidarr running
+   4 s  audiobookshelf running
+   4 s  docker-control running
+   4 s  plex running
+   4 s  init finished
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  kapowarr answers on :7667
+   4 s  audiobookshelf answers on :13378
+   5 s  sabnzbd answers on :7663
+   5 s  Portainer: start call returned
+   6 s  grafana answers on :7665
+   6 s  sonarr answers on :7658
+   6 s  radarr answers on :7657
+   8 s  gluetun answers on :7666
+   8 s  arrmy /api/health ok
+  10 s  suwayomi running
+  10 s  flaresolverr running
+  10 s  qbittorrent running
+  10 s  mangarr running
+  10 s  vpn-lock healthy
+  10 s  gluetun healthy
+  10 s  tautulli answers on :7660
+  10 s  gluetun answers on :7655
+  10 s  prowlarr answers on :7656
+  10 s  lidarr answers on :7662
+  10 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  18 s  bazarr answers on :7664
+  88 s  lazylibrarian answers on :7659
+TOTAL 88 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 10 s | mangarr answers 8 s, healthy 14 s | lazylibrarian 88 s | total 88 s
+gluetun: 0 failed handshakes, 1 connect(s)
+
+## run 6 v2.4.3 (d4668f6) modcache warm, locks cleared by init  start issued 2027-01-02T02:10:44.240Z  (stop took 12 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  vpn-lock running
+   4 s  cloudflared running
+   4 s  radarr running
+   4 s  bazarr running
+   4 s  gluetun running
+   4 s  exportarr-prowlarr running
+   4 s  exportarr-sonarr running
+   4 s  sonarr running
+   4 s  tautulli running
+   4 s  kavita running
+   4 s  grafana running
+   4 s  alloy running
+   4 s  prometheus running
+   4 s  loki running
+   4 s  lazylibrarian running
+   4 s  sabnzbd running
+   4 s  filer running
+   4 s  exportarr-lidarr running
+   4 s  doctarr running
+   4 s  arrmy running
+   4 s  kapowarr running
+   4 s  prowlarr running
+   4 s  lidarr running
+   4 s  offsite running
+   4 s  exportarr-radarr running
+   4 s  backup running
+   4 s  node-exporter running
+   4 s  qbittorrent-exporter running
+   4 s  plex running
+   4 s  init finished
+   4 s  audiobookshelf running
+   4 s  docker-control running
+   4 s  sabnzbd answers on :7663
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  audiobookshelf answers on :13378
+   5 s  Portainer: start call returned
+   5 s  kapowarr answers on :7667
+   6 s  grafana answers on :7665
+   6 s  prowlarr answers on :7656
+   6 s  sonarr answers on :7658
+   6 s  radarr answers on :7657
+   6 s  gluetun answers on :7655
+   6 s  lidarr answers on :7662
+   8 s  gluetun answers on :7666
+   8 s  arrmy /api/health ok
+  10 s  qbittorrent running
+  10 s  suwayomi running
+  10 s  flaresolverr running
+  10 s  mangarr running
+  10 s  vpn-lock healthy
+  10 s  gluetun healthy
+  10 s  tautulli answers on :7660
+  10 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  20 s  bazarr answers on :7664
+  60 s  lazylibrarian answers on :7659
+TOTAL 60 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 6 s | mangarr answers 8 s, healthy 14 s | lazylibrarian 60 s | total 60 s
+gluetun: 0 failed handshakes, 1 connect(s)
+
+## run 7 v2.4.5  start issued 2027-01-02T02:25:57.001Z  (stop took 7 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  offsite running
+   4 s  alloy running
+   4 s  prometheus running
+   4 s  filer running
+   4 s  grafana running
+   4 s  kavita running
+   4 s  exportarr-sonarr running
+   4 s  prowlarr running
+   4 s  sabnzbd running
+   4 s  exportarr-lidarr running
+   4 s  arrmy running
+   4 s  loki running
+   4 s  bazarr running
+   4 s  radarr running
+   4 s  gluetun running
+   4 s  sonarr running
+   4 s  backup running
+   4 s  exportarr-prowlarr running
+   4 s  doctarr running
+   4 s  tautulli running
+   4 s  node-exporter running
+   4 s  lidarr running
+   4 s  kapowarr running
+   4 s  qbittorrent-exporter running
+   4 s  lazylibrarian running
+   4 s  exportarr-radarr running
+   4 s  plex running
+   4 s  audiobookshelf running
+   4 s  docker-control running
+   4 s  init finished
+   4 s  plex answers on :32400
+   4 s  audiobookshelf answers on :13378
+   5 s  sabnzbd answers on :7663
+   5 s  arrmy answers on :7654
+   6 s  kapowarr answers on :7667
+   6 s  Portainer: start call returned
+   8 s  arrmy /api/health ok
+  10 s  suwayomi running
+  10 s  mangarr running
+  10 s  qbittorrent running
+  10 s  flaresolverr running
+  10 s  vpn-lock running
+  10 s  vpn-lock healthy
+  10 s  cloudflared running
+  10 s  gluetun healthy
+  10 s  grafana answers on :7665
+  10 s  tautulli answers on :7660
+  10 s  radarr answers on :7657
+  10 s  gluetun answers on :7655
+  10 s  gluetun answers on :7666
+  10 s  lidarr answers on :7662
+  10 s  prowlarr answers on :7656
+  10 s  sonarr answers on :7658
+  10 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  20 s  bazarr answers on :7664
+  61 s  lazylibrarian answers on :7659
+TOTAL 61 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 10 s | mangarr answers 10 s, healthy 14 s | lazylibrarian 61 s | total 61 s
+gluetun: 0 failed handshakes, 1 connect(s)
+
+## run 8 v2.6.3 apt cache  start issued 2027-01-02T03:00:23.747Z  (stop took 11 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  cloudflared running
+   4 s  doctarr running
+   4 s  arrmy running
+   4 s  alloy running
+   4 s  backup running
+   4 s  radarr running
+   4 s  sabnzbd running
+   4 s  filer running
+   4 s  exportarr-prowlarr running
+   4 s  kavita running
+   4 s  lazylibrarian running
+   4 s  offsite running
+   4 s  grafana running
+   4 s  bazarr running
+   4 s  loki running
+   4 s  node-exporter running
+   4 s  exportarr-lidarr running
+   4 s  gluetun running
+   4 s  exportarr-radarr running
+   4 s  exportarr-sonarr running
+   4 s  sonarr running
+   4 s  lidarr running
+   4 s  tautulli running
+   4 s  prowlarr running
+   4 s  kapowarr running
+   4 s  qbittorrent-exporter running
+   4 s  prometheus running
+   4 s  docker-control running
+   4 s  plex running
+   4 s  audiobookshelf running
+   4 s  init finished
+   4 s  plex answers on :32400
+   4 s  arrmy answers on :7654
+   4 s  audiobookshelf answers on :13378
+   5 s  sonarr answers on :7658
+   6 s  sabnzbd answers on :7663
+   6 s  kapowarr answers on :7667
+   6 s  Portainer: start call returned
+   7 s  radarr answers on :7657
+   8 s  arrmy /api/health ok
+  10 s  suwayomi running
+  10 s  mangarr running
+  10 s  qbittorrent running
+  10 s  flaresolverr running
+  10 s  vpn-lock running
+  10 s  vpn-lock healthy
+  10 s  gluetun healthy
+  10 s  grafana answers on :7665
+  10 s  tautulli answers on :7660
+  10 s  gluetun answers on :7655
+  10 s  gluetun answers on :7666
+  10 s  lidarr answers on :7662
+  10 s  prowlarr answers on :7656
+  11 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  18 s  bazarr answers on :7664
+  47 s  lazylibrarian answers on :7659
+TOTAL 47 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 10 s | mangarr answers 10 s, healthy 14 s | lazylibrarian 47 s | total 47 s
+gluetun: 0 failed handshakes, 1 connect(s)
+
+## run 9 v2.7.1 final  start issued 2027-01-02T03:34:31.122Z  (stop took 11 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  vpn-lock running
+   4 s  sabnzbd running
+   4 s  prowlarr running
+   4 s  gluetun running
+   4 s  bazarr running
+   4 s  loki running
+   4 s  node-exporter running
+   4 s  grafana running
+   4 s  qbittorrent-exporter running
+   4 s  sonarr running
+   4 s  lazylibrarian running
+   4 s  arrmy running
+   4 s  kavita running
+   4 s  tautulli running
+   4 s  alloy running
+   4 s  exportarr-lidarr running
+   4 s  doctarr running
+   4 s  backup running
+   4 s  lidarr running
+   4 s  radarr running
+   4 s  exportarr-radarr running
+   4 s  prometheus running
+   4 s  kapowarr running
+   4 s  filer running
+   4 s  offsite running
+   4 s  exportarr-sonarr running
+   4 s  exportarr-prowlarr running
+   4 s  init finished
+   4 s  docker-control running
+   4 s  audiobookshelf running
+   4 s  plex running
+   4 s  plex answers on :32400
+   4 s  audiobookshelf answers on :13378
+   5 s  arrmy answers on :7654
+   5 s  sabnzbd answers on :7663
+   5 s  Portainer: start call returned
+   5 s  sonarr answers on :7658
+   6 s  prowlarr answers on :7656
+   6 s  kapowarr answers on :7667
+   8 s  arrmy /api/health ok
+  10 s  suwayomi running
+  10 s  qbittorrent running
+  10 s  mangarr running
+  10 s  flaresolverr running
+  10 s  cloudflared running
+  10 s  vpn-lock healthy
+  10 s  gluetun healthy
+  10 s  grafana answers on :7665
+  10 s  tautulli answers on :7660
+  10 s  radarr answers on :7657
+  10 s  gluetun answers on :7655
+  10 s  gluetun answers on :7666
+  10 s  lidarr answers on :7662
+  10 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  21 s  bazarr answers on :7664
+  32 s  lazylibrarian answers on :7659
+TOTAL 32 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 10 s | mangarr answers 10 s, healthy 14 s | lazylibrarian 32 s | total 32 s
+gluetun: 0 failed handshakes, 1 connect(s)
+
+## run 10 v2.7.2 alloy stop  start issued 2027-01-02T03:39:48.087Z  (stop took 8 s)
+after stop: 0 containers left; exit 137/143: none
+   4 s  cloudflared running
+   4 s  vpn-lock running
+   4 s  lidarr running
+   4 s  exportarr-sonarr running
+   4 s  prowlarr running
+   4 s  node-exporter running
+   4 s  gluetun running
+   4 s  kapowarr running
+   4 s  doctarr running
+   4 s  alloy running
+   4 s  exportarr-radarr running
+   4 s  bazarr running
+   4 s  qbittorrent-exporter running
+   4 s  prometheus running
+   4 s  backup running
+   4 s  kavita running
+   4 s  arrmy running
+   4 s  grafana running
+   4 s  filer running
+   4 s  sonarr running
+   4 s  exportarr-lidarr running
+   4 s  lazylibrarian running
+   4 s  tautulli running
+   4 s  sabnzbd running
+   4 s  radarr running
+   4 s  offsite running
+   4 s  loki running
+   4 s  exportarr-prowlarr running
+   4 s  init finished
+   4 s  plex running
+   4 s  docker-control running
+   4 s  audiobookshelf running
+   4 s  plex answers on :32400
+   4 s  audiobookshelf answers on :13378
+   4 s  arrmy answers on :7654
+   5 s  sabnzbd answers on :7663
+   5 s  kapowarr answers on :7667
+   5 s  Portainer: start call returned
+   5 s  lidarr answers on :7662
+   5 s  sonarr answers on :7658
+   6 s  gluetun answers on :7655
+   6 s  prowlarr answers on :7656
+   8 s  gluetun answers on :7666
+   8 s  arrmy /api/health ok
+  10 s  suwayomi running
+  10 s  qbittorrent running
+  10 s  mangarr running
+  10 s  flaresolverr running
+  10 s  vpn-lock healthy
+  10 s  gluetun healthy
+  10 s  grafana answers on :7665
+  10 s  tautulli answers on :7660
+  10 s  radarr answers on :7657
+  10 s  kavita answers on :7661
+  14 s  mangarr healthy
+  14 s  kavita healthy
+  18 s  bazarr answers on :7664
+  30 s  lazylibrarian answers on :7659
+TOTAL 30 s until everything was up
+summary: init 4 s | arrmy health 8 s | gluetun healthy 10 s | vpn-lock healthy 10 s | qbittorrent answers 6 s | mangarr answers 8 s, healthy 14 s | lazylibrarian 30 s | total 30 s
+gluetun: 0 failed handshakes, 1 connect(s)

@@ -85,17 +85,28 @@ function queries(book: Wanted): string[] {
   return [...new Set([ask(name), ...(book.series ? [ask(book.series)] : [])])]
 }
 
+const asked = new Map<string, { at: number; answer: Promise<unknown> }>()
+/** One answer for all who ask the same within 2 minutes: every book of a series searches for the series too. A failure is asked again. */
+function once<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const now = Date.now(), have = asked.get(key)
+  if (have && now - have.at < 2 * MINUTE) return have.answer as Promise<T>
+  for (const [k, old] of asked) if (now - old.at >= 2 * MINUTE) asked.delete(k)
+  const answer = work()
+  asked.set(key, { at: now, answer })
+  answer.catch(() => { if (asked.get(key)?.answer === answer) asked.delete(key) })
+  return answer
+}
+
 /** A page in its turn. An empty one is no answer: AudioBook Bay drops some VPN addresses that way. */
-async function ask(path: string): Promise<string | null> {
+const ask = (path: string): Promise<string | null> => once(`abb ${path}`, async () => {
   const page = await inTurn(() => abb.page(path))
   if (page === '') throw new Error('AudioBook Bay answered with an empty page')
   return page
-}
+})
 
 async function fromAbb(book: Wanted): Promise<Found[]> {
   const posts = new Map<string, string>()
-  for (const q of queries(book)) {
-    const page = await ask(`/?${new URLSearchParams({ s: q, cat: 'undefined,undefined' })}`)
+  for (const page of await Promise.all(queries(book).map((q) => ask(`/?${new URLSearchParams({ s: q, cat: 'undefined,undefined' })}`)))) {
     for (const { title, path } of page ? abbList(page) : []) posts.set(path, title)
   }
   const names = titlesOf(book), promising = [...posts].map(([path, title]) => ({
@@ -118,10 +129,8 @@ async function fromAbb(book: Wanted): Promise<Found[]> {
 // --- Prowlarr
 
 async function fromProwlarr(book: Wanted): Promise<Found[]> {
-  const found: any[] = []
-  for (const query of queries(book)) {
-    found.push(...await arr('prowlarr', 90_000).get<any[]>(`/search?${new URLSearchParams({ query, categories: '3030', type: 'search', limit: '100' })}`))
-  }
+  const found = (await Promise.all(queries(book).map((query) => once(`prowlarr ${query}`, () =>
+    arr('prowlarr', 90_000).get<any[]>(`/search?${new URLSearchParams({ query, categories: '3030', type: 'search', limit: '100' })}`))))).flat()
   return found.filter((x) => x.protocol === 'torrent' && x.title).map((x) => ({ ...x, title: String(x.title).slice(0, 500) })).map((x) => {
     const link = [x.magnetUrl, x.guid, x.downloadUrl].find((l) => typeof l === 'string' && l.startsWith('magnet:')) ?? x.magnetUrl ?? x.downloadUrl ?? null
     return {
@@ -173,7 +182,7 @@ export function releasesOf(book: Wanted): Promise<Releases> {
   entry.found.then((r) => { entry.failed = r.failed.length > 0 }, () => kept.delete(key))
   return entry.found
 }
-export const forgetReleases = () => kept.clear()
+export const forgetReleases = () => (kept.clear(), asked.clear())
 
 /** The narrators there is something to download of. */
 export const narratorsOf = async (book: Wanted) => narratorsIn((await releasesOf(book)).releases.filter((r) => r.acceptable))

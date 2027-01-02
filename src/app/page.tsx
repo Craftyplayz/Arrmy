@@ -86,7 +86,7 @@ function Recent({ admin }: { admin: boolean }) {
       {requests.map((r, i) => (
         <li key={r.id}>
           <Link className="req" href={`/requests/${r.id}`}>
-            {r.poster ? <img src={shown(r.poster)!} alt="" loading={i < 4 ? undefined : 'lazy'} decoding="async" /> : <span />}
+            {r.poster ? <img src={shown(r.poster, 'thumb')!} alt="" loading={i < 4 ? undefined : 'lazy'} decoding="async" /> : <span />}
             <span>
               <b>{r.title}</b>
               <small>{titleLine(r)}</small>

@@ -24,9 +24,7 @@ function freeFolder(p: FoundPodcast, have: ShelfPodcast[]): string | undefined {
 
 /** The search's results, each with whether Audiobookshelf has it already. */
 export async function findPodcasts(term: string): Promise<(FoundPodcast & { owned: boolean })[]> {
-  const found = await searchPodcasts(term)
-  if (!found.length) return []
-  const have = await shelfPodcasts()
+  const [found, have] = await Promise.all([searchPodcasts(term), shelfPodcasts()])
   return found.map((p) => ({ ...p, owned: !!sameAs(p, have) }))
 }
 
@@ -46,8 +44,9 @@ function refusal(p: FoundPodcast, have: ShelfPodcast[], requestId?: number): str
 export async function checkPodcast(term: string, itunesId: number): Promise<FoundPodcast> {
   let found: FoundPodcast | undefined, have: ShelfPodcast[]
   try {
-    found = (await searchPodcasts(term)).find((p) => p.itunesId === itunesId)
-    have = await shelfPodcasts()
+    const [results, shelf] = await Promise.all([searchPodcasts(term), shelfPodcasts()])
+    found = results.find((p) => p.itunesId === itunesId)
+    have = shelf
   } catch (error) {
     console.error(`[requests] ${(error as Error).message}`)
     throw new Error('Podcasts cannot be requested right now. Try again in a few minutes.')
@@ -103,16 +102,16 @@ function arrived(r: RequestDbRow, episodes: number): void {
 /** Everything but an Audiobookshelf that did not answer, which is waited for: its own refusals and Arrmy's count. */
 const failed = (error: unknown) => counts(error) || (!(error instanceof HttpError) && !/^audiobookshelf /.test((error as Error).message))
 
-async function step(id: number): Promise<void> {
+async function step(id: number, shelf: () => Promise<ShelfPodcast[]>): Promise<void> {
   const r = requestRow(id)
   if (!r || r.removing || r.available_at !== null) return
   // after a failure, wait before the next try
   const waiting = !r.added && r.failed_searches > 0 && Date.now() - r.searched_at! < backoff(ERROR_BACKOFF, r.failed_searches)
   try {
     if (!r.added) {
-      if (!waiting) await subscribe(r, await shelfPodcasts())
+      if (!waiting) await subscribe(r, await shelf())
     } else {
-      const match = sameAs(podcastOf(r), await shelfPodcasts())
+      const match = sameAs(podcastOf(r), await shelf())
       if (match?.podcast.episodes) return arrived(r, match.podcast.episodes)
       if (Date.now() - r.searched_at! >= EPISODES_WAIT) {
         openProblem('podcast-no-episodes', `${r.title} is in Audiobookshelf but no episode arrived`, { inAudiobookshelf: !!match }, id)
@@ -133,5 +132,11 @@ async function step(id: number): Promise<void> {
 
 export async function reconcilePodcasts(): Promise<void> {
   const rows = db().prepare("SELECT id FROM requests WHERE media_type = 'podcast' AND available_at IS NULL AND removing = 0").all() as { id: number }[]
-  for (const { id } of rows) await attempt(`request ${id}`, () => lock(id, () => step(id)))
+  // the shelf is read once a round for the Requests that only wait for episodes; one that subscribes reads it itself, and the next reads it again
+  let have: Promise<ShelfPodcast[]> | undefined
+  for (const { id } of rows) {
+    const waits = !!requestRow(id)?.added
+    await attempt(`request ${id}`, () => lock(id, () => step(id, () => (waits ? (have ??= shelfPodcasts()) : shelfPodcasts()))))
+    if (!waits) have = undefined // it may have subscribed
+  }
 }

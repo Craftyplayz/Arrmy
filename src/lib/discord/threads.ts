@@ -4,7 +4,7 @@ import { HttpError } from '../apps/http.ts'
 import { db } from '../db.ts'
 import { cancelAsks, transaction } from '../doctarr/store.ts'
 import { env } from '../env.ts'
-import { listProblems, problemById } from '../problems.ts'
+import { problemById } from '../problems.ts'
 import { discord, discordReady, makeThread, post } from './rest.ts'
 import { adminMessages, buttons, type Message } from './rules.ts'
 
@@ -82,7 +82,9 @@ export function answered(replies: Reply[], runId: number) {
 export function closeSolved() {
   // this runs every 20 seconds, and usually there is nothing: no need to read every Problem or take the write lock
   if (!db().prepare('SELECT 1 FROM discord_threads WHERE closed = 0 UNION ALL SELECT 1 FROM discord_outbox LIMIT 1').get()) return
-  const how = new Map(listProblems(true).filter((p) => p.status === 'resolved').map((p) => [p.id, p.resolution]))
+  const how = new Map((db().prepare(`SELECT id, resolution FROM problems WHERE status = 'resolved'
+    AND id IN (SELECT problem_id FROM discord_threads WHERE closed = 0 UNION SELECT problem_id FROM discord_outbox)`).all() as { id: number; resolution: string | null }[])
+    .map((p) => [p.id, p.resolution]))
   transaction(() => {
     for (const { problem_id } of threads()) {
       if (!how.has(problem_id)) continue
