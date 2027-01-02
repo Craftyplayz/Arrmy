@@ -2,6 +2,9 @@
 # Settings are stack variables: see .env.example.
 
 x-linuxserver: &linuxserver
+  # A release lets Portainer bring the stack up to date, which pulls images first. Only Arrmy's own image may move then:
+  # every other one is the Doctarr's to update at night, with a way back. So each of those says the same.
+  pull_policy: missing
   restart: unless-stopped
   environment: &env
     PUID: ${PUID:-1000}
@@ -48,6 +51,7 @@ services:
     volumes:
       - ${DATA_DIR:?}:/data
       - ${CONFIG_DIR:?}:/config
+      - lazylibrarian-modcache:/modcache # to clear a lock left by a fetch that was cut off
 
   # Faces the internet: never give it the Docker socket.
   arrmy:
@@ -102,6 +106,7 @@ services:
 
   gluetun:
     image: qmcgaw/gluetun:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     cap_add: [NET_ADMIN]
@@ -163,6 +168,7 @@ services:
   # run with no way out. It only reads the rules, with gluetun's own image (nothing more to pull), in gluetun's network.
   vpn-lock:
     image: qmcgaw/gluetun:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun
@@ -207,6 +213,7 @@ services:
   # Prowlarr reaches it at gluetun:8191.
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun
@@ -311,6 +318,7 @@ services:
   # least this release. Never give it FlareSolverr: that fetches any address for whoever asks, qBittorrent's included.
   suwayomi:
     image: ghcr.io/suwayomi/suwayomi-server:v2.4.2373
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun
@@ -398,6 +406,7 @@ services:
   # Reads ebooks, manga and comics. It only ever reads them.
   kavita:
     image: jvmilazz0/kavita:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     environment:
@@ -452,6 +461,7 @@ services:
   # The version is pinned so it never updates by itself; back up before changing it (README).
   audiobookshelf:
     image: ghcr.io/advplyr/audiobookshelf:3.0.1
+    pull_policy: missing
     logging: *logging # only names its log lines; nothing about its data changes
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -540,6 +550,7 @@ services:
   # ./data is skipped too, for when DATA_DIR is CONFIG_DIR/data: that's the media, not settings.
   backup:
     image: alpine:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     volumes:
@@ -575,6 +586,7 @@ services:
   # encrypted with OFFSITE_PASSWORD before they leave, only what changed since the night before, 7 nights and 4 weeks kept.
   offsite:
     image: restic/restic:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     environment:
@@ -614,6 +626,7 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
+    pull_policy: missing
     logging: *logging
     restart: unless-stopped
     command: tunnel --no-autoupdate run
@@ -628,6 +641,7 @@ services:
 
   prometheus:
     image: prom/prometheus:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     command:
@@ -642,6 +656,7 @@ services:
 
   loki:
     image: grafana/loki:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     command: [-config.file=/etc/loki/config.yml]
@@ -655,6 +670,7 @@ services:
   # secrets (root only), so it has no capabilities and no network but the one to Loki.
   alloy:
     image: grafana/alloy:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     user: "0:0" # the log files are root's
@@ -671,6 +687,7 @@ services:
 
   grafana:
     image: grafana/grafana:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     environment:
@@ -693,6 +710,7 @@ services:
   # two filesystems, not the whole host: that would include the Docker socket.
   node-exporter:
     image: quay.io/prometheus/node-exporter:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     volumes:
@@ -702,6 +720,7 @@ services:
 
   exportarr-radarr:
     image: ghcr.io/onedr0p/exportarr:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     command: [radarr]
@@ -713,6 +732,7 @@ services:
 
   exportarr-sonarr:
     image: ghcr.io/onedr0p/exportarr:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     command: [sonarr]
@@ -724,6 +744,7 @@ services:
 
   exportarr-lidarr:
     image: ghcr.io/onedr0p/exportarr:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     command: [lidarr]
@@ -735,6 +756,7 @@ services:
 
   exportarr-prowlarr:
     image: ghcr.io/onedr0p/exportarr:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     command: [prowlarr]
@@ -746,6 +768,7 @@ services:
 
   qbittorrent-exporter:
     image: ghcr.io/martabal/qbittorrent-exporter:latest
+    pull_policy: missing
     restart: unless-stopped
     logging: *logging
     environment:

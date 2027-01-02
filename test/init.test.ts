@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { pbkdf2Sync } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -114,6 +114,16 @@ test('init: a missing secret writes nothing; a second run rewrites only the moni
   assert.ok(existsSync(join(dirs.data, 'uploads')), 'where Arrmy keeps the files the Admin uploads')
   assert.equal(existsSync(join(dirs.config, 'plex')), false)
   assert.equal(existsSync(join(dirs.config, 'audiobookshelf')), false)
+  rmSync(root, { recursive: true })
+})
+
+test('init clears a lock that a cut-off fetch of LazyLibrarian\'s add-on left, and keeps what was fetched', () => {
+  const root = mkdtempSync(join(tmpdir(), 'arrmy-'))
+  const modcache = join(root, 'modcache')
+  mkdirSync(modcache)
+  for (const name of ['linuxserver.mods.universal-calibre.lock', 'linuxserver.mods.universal-calibre.tar.xz']) writeFileSync(join(modcache, name), '')
+  init(keys, { data: join(root, 'data'), config: join(root, 'config'), modcache })
+  assert.deepEqual(readdirSync(modcache), ['linuxserver.mods.universal-calibre.tar.xz'])
   rmSync(root, { recursive: true })
 })
 
