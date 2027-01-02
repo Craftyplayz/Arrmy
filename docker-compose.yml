@@ -14,12 +14,6 @@ x-linuxserver: &linuxserver
     # throwaway container: an app that takes 6 s to save is still waited for in full). Half a second of that is enough
     S6_KILL_GRACETIME: 500
 
-# Trial for run 14: .NET measures its own code while it starts so that it can compile it better later (tiered PGO). That
-# measuring is processor time in the seconds when every container wants a core.
-x-dotnet: &dotnet
-  <<: *env
-  DOTNET_TieredPGO: 0
-
 # Writes the service's name into every log line, so Alloy can name it without the Docker socket.
 x-logging: &logging
   driver: json-file
@@ -239,7 +233,6 @@ services:
   prowlarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/prowlarr:latest
-    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/prowlarr:/config
@@ -250,7 +243,6 @@ services:
   radarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/radarr:latest
-    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/radarr:/config
@@ -262,7 +254,6 @@ services:
   sonarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/sonarr:latest
-    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/sonarr:/config
@@ -274,7 +265,6 @@ services:
   lidarr:
     <<: *linuxserver
     image: lscr.io/linuxserver/lidarr:latest
-    environment: *dotnet
     logging: *logging
     volumes:
       - ${CONFIG_DIR:?}/lidarr:/config
@@ -356,6 +346,7 @@ services:
     # of the 145 s all the containers used in their first minute. Nobody opens it directly, so while others want the processor
     # it gets an eighth of a share. Alone, it runs at full speed.
     cpu_shares: 128
+    # Its Java compiles only the quick way and collects memory on one thread: 7 s of processor time for a start, not 10 to 24
     logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun
@@ -448,7 +439,6 @@ services:
     restart: unless-stopped
     environment:
       TZ: ${TZ:-Etc/UTC}
-      DOTNET_TieredPGO: 0 # as the *arr apps
     volumes:
       - ${CONFIG_DIR:?}/kavita:/kavita/config
       - ${DATA_DIR:?}/media/books:/data/media/books:ro
