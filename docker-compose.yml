@@ -222,6 +222,7 @@ services:
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:latest
     pull_policy: missing
+    cpu_shares: 128 # as Suwayomi: its test start of Chromium used 9 s of processor time while the apps people open were starting
     logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun
@@ -341,6 +342,10 @@ services:
   suwayomi:
     image: ghcr.io/suwayomi/suwayomi-server:v2.4.2373
     pull_policy: missing
+    # A start of the whole stack keeps all 12 cores busy for its first seconds, and this one's Java used 24 s of processor time
+    # of the 145 s all the containers used in their first minute. Nobody opens it directly, so while others want the processor
+    # it gets an eighth of a share. Alone, it runs at full speed.
+    cpu_shares: 128
     logging: *logging
     restart: unless-stopped
     network_mode: service:gluetun

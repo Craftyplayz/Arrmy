@@ -145,6 +145,7 @@ The order of work: restart the whole stack, find the step that takes longest, wo
 
 **Before run 11, v2.12.1 to v2.13.1: LazyLibrarian gets its own image.** LazyLibrarian was the slowest step by 12 s or more: the Calibre add-on asked lscr.io for its version (7 to 17 s), installed 46 packages and unpacked Calibre in every new container. `lazylibrarian/Dockerfile` now builds linuxserver's image with Calibre already unpacked, as `ghcr.io/craftyplayz/arrmy:lazylibrarian`; a workflow rebuilds it every Monday from the newest LazyLibrarian and Calibre, and the nightly update of the apps takes it from there. The first build copied the add-on's start scripts too, and they installed packages again at every start (they look for libraries by symlink and found one "missing"), so v2.13.1 copies only Calibre. The add-on's three cache volumes (`arrmy_lazylibrarian-modcache`, `-apt`, `-apt-lists`) are no longer used and still on the server.
 | 11 | 13:31 | v2.13.1 | 19 s | Bazarr 19 s | LazyLibrarian 17 s | 8 s |
+| 12 | 13:57 | v2.15.0 | 11 s | LazyLibrarian 11 s | Kavita 10 s | 6 s |
 
 **Run 11, v2.13.1: LazyLibrarian with its own image.** Everything is up at 19 s, where it was 30 to 47 s. LazyLibrarian answers at 17 s (30 s in run 10) and is no longer the slowest: Bazarr is, at 19 s. From this run on the measuring script asks every half second and asks Arrmy's health together with the ports; before, one silent port held the health question back, so "Arrmy healthy at 8 s" in the earlier runs was the script waiting. Arrmy answers at 5 s.
 
@@ -158,3 +159,16 @@ Four agents read the logs of one start, one group of apps each, to say where eac
 - **The VPN gate** (vpn-lock) was asked once a second; the four apps behind the VPN start at its first yes.
 - **Nothing to gain** in Arrmy's own containers (0.6 s from process start to a healthy answer), the four *arr apps (3 to 4.5 s, all their own .NET start), Plex, Audiobookshelf, Prometheus, Loki, and init (0.23 s of work).
 - **The stop** (8 s) is qBittorrent's 6.6 s; every linuxserver container spends a fixed 3 s in its shutdown after the app has gone. Not changed yet: it has to be proven on a throwaway container that the app is always waited for first.
+
+**Run 12, v2.14.0 to v2.15.0: Bazarr, LazyLibrarian and the stop.** Everything is up at 11 s (19 s in run 11) and the stop takes 6 s (8 s). What went in:
+
+- Bazarr starts without its 5 s sleep (one line of its code is taken out before the image's own start; a Bazarr that words the line differently starts as before) and keeps its compiled Python in `/config/pycache` (51 MB, left out of both backups). It answers at 9 s, not 19 s.
+- Tautulli keeps its compiled Python the same way (22 MB). It answers at 5 s, not 8 s.
+- LazyLibrarian's image compiles LazyLibrarian once when it is built, and LazyLibrarian no longer asks GitLab for a newer version at every start (`versioncheck_interval = 0`; in a container it cannot update itself, the weekly image does that). It answers at 11 s, not 17 s.
+- Suwayomi's firewall check takes 1 s, not 3 (`--connect-timeout 1`: a locked-in connection times out either way, an open one still gets its 3 s to answer).
+- gluetun, Mangarr and Kavita are asked for their health every second while starting, and the VPN gate four times a second: gluetun is reported healthy at 7 s (10 s), Mangarr at 9 s (12 s), Kavita at 11 s (14 s), and the four apps behind the VPN start at 4 s.
+- The stop: every linuxserver container waited a fixed 3 s at the end of its shutdown for stray processes (`S6_KILL_GRACETIME`), now half a second; Plex keeps 3 s. Tried first on four throwaway containers with a service that takes 0, 2 and 6 s to save: it is always waited for in full before that timer starts, and the container's stop went from 7.7 s to 4.9 s.
+
+One mistake on the way: v2.14.0's stack file gave Kavita and Mangarr a `start_interval` without a `start_period`, which Compose refuses. Portainer stopped half-way through that deploy and left Tautulli and docker-control stopped for 12 minutes, until v2.14.1 named the period. Nothing else was affected.
+
+**What the start is made of now.** With the waits gone, the processor is the limit: in run 12 the containers used 145 s of processor time in their first 70 s, most of it in the first 8 s on 12 cores, and Linux counted 5.5 s of waiting for a core and 5.2 s of waiting for the disk. LazyLibrarian's imports take 1.8 s alone and 4.8 s in a full start. The biggest users: Suwayomi 24 s (Java), Radarr 15 s, gluetun 13 s, Sonarr 12 s, LazyLibrarian 11 s, Kavita 10 s, Prowlarr 9 s, FlareSolverr 9 s (a test start of Chromium).
