@@ -289,6 +289,13 @@ services:
       - ${CONFIG_DIR:?}/lazylibrarian:/config
       - ${DATA_DIR:?}:/data
       - lazylibrarian-modcache:/modcache # keeps the Calibre add-on between containers: fetching it again took 53 s of each start
+      # and the 56 MB of Ubuntu packages the add-on installs into every new container, with the lists they are found by:
+      # fetching those took 27 s of each start. apt-keep stops the image deleting them once installed.
+      - lazylibrarian-apt:/var/cache/apt/archives
+      - lazylibrarian-apt-lists:/var/lib/apt/lists
+    configs:
+      - source: apt-keep
+        target: /etc/apt/apt.conf.d/docker-clean
     ports:
       - ${LAZYLIBRARIAN_PORT:-7659}:5299
     depends_on: *after-init
@@ -794,8 +801,15 @@ networks:
   docker-control:
     internal: true
 
+configs:
+  apt-keep:
+    content: |
+      // In place of the image's docker-clean, which deletes every package once it is installed.
+
 volumes:
   lazylibrarian-modcache:
+  lazylibrarian-apt:
+  lazylibrarian-apt-lists:
   offsite-state:
   docker-control-records:
   doctarr-state:

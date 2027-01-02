@@ -38,6 +38,19 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 
 **v2.4.4: a release makes again only the containers that changed.** Until now every release told Portainer to redeploy, which makes every container again: Plex stopped mid-film, the VPN reconnected and LazyLibrarian spent its minute, for a change to Arrmy alone. The release script now calls the stack's webhook, which runs a plain `compose up`. Measured on v2.4.4 itself: only arrmy, init, filer, doctarr and docker-control were made again and the other 31 containers kept running. If the webhook fails or the stack needs new settings, the script falls back to the full redeploy.
 
+**v2.5.2: the image build reuses the last image.** The build kept its cache in GitHub's cache, which is separate for every tag, so no release ever found the cache of the one before: each built everything and then spent 49 s writing a cache nobody read. The cache is now the last image itself. The build went from 104 s to 51 to 63 s, and the 6 lowest layers of the image, the Doctarr's tools among them, stay the same from release to release, so the server fetches only what changed.
+
+| Release | From the tag to Deployed | Containers made again |
+|---|---|---|
+| v2.4.3 and before | about 290 s, then 60 to 230 s of the stack starting | all 36 |
+| v2.4.4 | 294 s | 5 |
+| v2.4.5 | 281 s | not counted (the backup, the off-site copy and gluetun changed too) |
+| v2.6.0 | 100 s | 5 |
+| v2.6.1 | 111 s | 5 |
+| v2.6.2 | 96 s | 5 |
+
+v2.6.1 made the script look every 3 s, not every 10, for the build and for Portainer to finish.
+
 ## Faster pages (not the start of the server)
 
 Once the start was down to what LazyLibrarian needs, the night went to the app itself. Each of these is small; none was measured on the server, and only v2.5.0 and v2.6.0 change what a page looks like while it loads.
@@ -53,3 +66,4 @@ Once the start was down to what LazyLibrarian needs, the night went to the app i
 | v2.5.2 | The image build reuses the last image's layers | Each release spent 49 s writing a cache no later release could read; the server also fetches less of each new image |
 | v2.6.0 | A search changes the page in place and says Searching under the field; a title found by a search, or opened in the last 10 minutes, opens without asking Radarr or Sonarr | A search loaded the whole page again, and each title page waited about a second for a lookup |
 | v2.6.0 | The Admin page reads itself again while an app is down; posters under 100 pixels are fetched at that size; the indexer test runs last in the wiring | After a restart the page said Down until it was reloaded; small posters were a fifth of the bytes away; Mangarr and Suwayomi waited minutes for the indexers |
+| v2.6.2 | A query is compiled once and kept | Compiling was half the time of every small query (12 µs against 6 µs, measured), and one reading of the Requests list runs thousands |
