@@ -360,7 +360,9 @@ services:
     pids_limit: 512
     environment:
       TZ: ${TZ:-Etc/UTC}
-      JAVA_TOOL_OPTIONS: -Xmx512m -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -Djava.util.prefs.userRoot=/home/suwayomi/.local/share/Tachidesk
+      # cds.jsa: Java writes the classes it loaded there when it stops, and maps them in at the next start without reading
+      # and checking each one again. Written again by itself when the app or Java changes.
+      JAVA_TOOL_OPTIONS: -Xmx512m -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:+AutoCreateSharedArchive -XX:SharedArchiveFile=/home/suwayomi/.local/share/Tachidesk/cds.jsa -Djava.util.prefs.userRoot=/home/suwayomi/.local/share/Tachidesk
       BIND_IP: 127.0.0.1 # Mangarr shares its network; the rest of the stack cannot reach it
       WEB_UI_ENABLED: "false"
       AUTH_MODE: basic_auth
@@ -609,7 +611,7 @@ services:
             --exclude='audiobookshelf/metadata/cache' --exclude='audiobookshelf/metadata/logs' \
             --exclude='audiobookshelf/metadata/backups' --exclude='audiobookshelf/metadata/streams' \
             --exclude='sabnzbd/logs' --exclude='suwayomi/logs' --exclude='suwayomi/cache' \
-            --exclude='bazarr/pycache' --exclude='tautulli/pycache' .; then
+            --exclude='bazarr/pycache' --exclude='tautulli/pycache' --exclude='suwayomi/cds.jsa' .; then
           chmod 600 "$$name.part" # busybox tar makes it readable by all, whatever the umask
           mv "$$name.part" "$$name" && echo "[backup] saved $$name ($$(du -h "$$name" | cut -f1))"
           find /backups -maxdepth 1 -name 'arrmy-*.tar.gz' -mtime +${BACKUP_KEEP_DAYS:-7} -delete
@@ -654,7 +656,7 @@ services:
             --exclude='/config/audiobookshelf/metadata/cache' --exclude='/config/audiobookshelf/metadata/logs' \
             --exclude='/config/audiobookshelf/metadata/backups' --exclude='/config/audiobookshelf/metadata/streams' \
             --exclude='/config/sabnzbd/logs' --exclude='/config/suwayomi/logs' --exclude='/config/suwayomi/cache' \
-            --exclude='/config/bazarr/pycache' --exclude='/config/tautulli/pycache'
+            --exclude='/config/bazarr/pycache' --exclude='/config/tautulli/pycache' --exclude='/config/suwayomi/cds.jsa'
         code=$$? # 3: saved, but some files could not be read
         if [ $$code -eq 0 ] || [ $$code -eq 3 ]; then
           echo "[offsite] saved (restic exit $$code)"
