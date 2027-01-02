@@ -128,10 +128,16 @@ export type Look = { files: Waiting[]; skipped: number | null }
 async function look(account: Account): Promise<Look> {
   const all = new Map<string, Found & { kind: string }>() // two Requests can have the same book
   let skipped: number | null = null
-  for (const [kind, { find }] of Object.entries(KINDS)) {
+  // all three asked at once, so the look takes as long as the slowest and not the three together; merged in the same order as before
+  const asked = Object.entries(KINDS).map(([kind, { find }]) => {
+    const answer = find(account)
+    answer.catch(() => {}) // reported below, in its turn
+    return [kind, answer] as const
+  })
+  for (const [kind, answer] of asked) {
     // Mangarr or Kapowarr being down holds up no ebooks
     await attempt(`device ${kind} files`, async () => {
-      const { found, missing } = await find(account)
+      const { found, missing } = await answer
       for (const file of found) if (!all.has(`${kind}/${file.path}`)) all.set(`${kind}/${file.path}`, { ...file, kind })
       skipped = missing ?? skipped
     })

@@ -25,9 +25,16 @@ async function series(id: number): Promise<Group | undefined> {
   if (!found) return
   const known = found.author ? await worksByName(found.author) : []
   const group: Group = { title: `${found.name} (series)`, books: [], unmatched: [] }
-  for (const { title, position, releasesOn } of found.books) {
-    const book = { title, author: found.author }
-    const match = known.find((w) => sameBook(w, book)) ?? (await worksByTitle(title, found.author)).find((w) => sameBook(w, book))
+  // OpenLibrary is asked for 3 books at a time: one after the other, a long series without a known author took minutes
+  const matches: (Work | undefined)[] = []
+  for (let i = 0; i < found.books.length; i += 3) {
+    matches.push(...await Promise.all(found.books.slice(i, i + 3).map(async ({ title }) => {
+      const book = { title, author: found.author }
+      return known.find((w) => sameBook(w, book)) ?? (await worksByTitle(title, found.author)).find((w) => sameBook(w, book))
+    })))
+  }
+  for (const [i, { title, position, releasesOn }] of found.books.entries()) {
+    const match = matches[i]
     if (!match) group.unmatched.push(title)
     else if (!group.books.some((b) => b.workId === match.workId)) {
       group.books.push({ ...fromWork(match), position, releasesOn: isOut(releasesOn, Date.now()) ? null : releasesOn, ticked: Number.isInteger(position) })

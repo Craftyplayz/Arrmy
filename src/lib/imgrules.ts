@@ -16,13 +16,14 @@ export function allowed(raw: string | null | undefined): URL | null {
   return HOSTS.some((host) => host.test(url.hostname)) ? url : null
 }
 
-export type Kind = 'poster' | 'backdrop' | 'face' | 'thumb'
-const WIDTH = { poster: 'w500', backdrop: 'w1280', face: 'w185', thumb: 'w185' }
+export type Kind = 'poster' | 'backdrop' | 'face' | 'thumb' | 'card'
+const WIDTH = { poster: 'w500', backdrop: 'w1280', face: 'w185', thumb: 'w185', card: 'w342' }
 
 /** TMDB's full-size originals are several megabytes: the width a page needs is asked for instead.
- * thumb: a poster shown under 100 pixels wide, whatever width its address names: a fifth of the bytes of the usual one. */
+ * thumb: a poster shown under 100 pixels wide, whatever width its address names: a fifth of the bytes of the usual one.
+ * card: the same for a card on a screen that cannot show 500 pixels of it. */
 export const sized = (url: string, kind: Kind) =>
-  url.replace(kind === 'thumb' ? /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\// : /^(https:\/\/image\.tmdb\.org\/t\/p\/)original\//, `$1${WIDTH[kind]}/`)
+  url.replace(kind === 'thumb' || kind === 'card' ? /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\// : /^(https:\/\/image\.tmdb\.org\/t\/p\/)original\//, `$1${WIDTH[kind]}/`)
 
 export const MAX_BYTES = 8 * 1024 * 1024
 

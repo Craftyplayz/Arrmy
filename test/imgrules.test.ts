@@ -19,6 +19,7 @@ test('a TMDB original is asked for at the width the page needs; other addresses 
   assert.equal(sized('https://artworks.thetvdb.com/original/a.jpg', 'poster'), 'https://artworks.thetvdb.com/original/a.jpg')
   for (const from of ['original', 'w500']) assert.equal(sized(`https://image.tmdb.org/t/p/${from}/a.jpg`, 'thumb'), 'https://image.tmdb.org/t/p/w185/a.jpg')
   assert.equal(sized('https://artworks.thetvdb.com/w500/a.jpg', 'thumb'), 'https://artworks.thetvdb.com/w500/a.jpg')
+  assert.equal(sized('https://image.tmdb.org/t/p/w500/a.jpg', 'card'), 'https://image.tmdb.org/t/p/w342/a.jpg')
 })
 
 test('only real picture types are passed on, never SVG or a web page', () => {
