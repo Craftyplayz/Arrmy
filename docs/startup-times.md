@@ -16,6 +16,7 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 | 6 | 02:10 | v2.4.3 `d4668f6` | 60 | 8 | 10 (0) | 6, 8 | 60 | 12 |
 | 7 | 02:25 | v2.4.5 `acf64c7` | 61 | 8 | 10 (0) | 10, 10 | 61 | 7 |
 | 8 | 03:00 | v2.6.3 | 47 | 8 | 10 (0) | 10, 10 | 47 | 11 |
+| 9 | 03:34 | v2.7.1 | 32 | 8 | 10 (0) | 10, 10 | 32 | 11 |
 
 ## What each run measured
 
@@ -36,6 +37,8 @@ How long the whole stack takes to come up, measured on the server (192.168.16.3)
 **Run 7, v2.4.5: the stop no longer waits for three containers to be killed.** The backup and the off-site copy ran `crond` as their first process, which ignores Docker's stop signal, so each stop waited the full 10 s to kill them; they now run under an init that passes the signal on. gluetun's command that hands qBittorrent its port also ran at a stop and kept trying a qBittorrent that was gone. The stop took 7 s where it had taken 12 to 14 s. The start is as run 6: everything but LazyLibrarian by 20 s. The backup a start used to take at once (230 MB, when the last is over 12 hours old) now waits a quarter of an hour, so it does not share the disk with every app starting.
 
 **Run 8, v2.6.3: LazyLibrarian keeps the Ubuntu packages of its Calibre add-on.** The add-on installs 46 packages (56 MB) into every new container, and the image deletes each downloaded package once it is installed. Two volumes now keep the packages and the lists they are found by, and an empty file stands in for the image's setting that deletes them. apt said `Need to get 0 B/55.8 MB` and the step took 2 s where it had taken 27 s. LazyLibrarian answered at 47 s, not 61 s, and would have at about 37 s: this time the add-on's check of its own version at lscr.io took 17 s, where it took 7 s in run 7. That check is the add-on system's own and runs at every start. Calibre's `ebook-convert` is there. The stop took 11 s this time: it varies with what the apps are doing.
+
+**Run 9, v2.7.1: nothing new for the start, and the stop looked at.** Everything was up at 32 s: LazyLibrarian's add-on took 2 s to check its version this time, where it took 17 s in run 8 and 7 s in run 7, and that check is what the total now swings on. The stop was recorded container by container. 34 of the 35 had stopped within 5.2 s (qBittorrent last, saving its torrents); alloy, which ships the logs to Loki, was killed after the full 10 s. Loki stops within 1.4 s, and alloy keeps trying to hand its last lines to it. v2.7.2 gives alloy 3 s: it remembers how far it read each log, so nothing is lost.
 
 ## Releases no longer restart the stack
 

@@ -685,6 +685,9 @@ services:
     restart: unless-stopped
     logging: *logging
     user: "0:0" # the log files are root's
+    # It was the last container of every stop of the stack, killed after the full 10 s: Loki is gone by then and it keeps trying
+    # to hand over its last lines. It remembers how far it read each log in /alloy-data, so those lines are sent at the next start.
+    stop_grace_period: 3s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # its files sit at the top: without capabilities, root cannot pass through the image's own folders, which belong to another user
