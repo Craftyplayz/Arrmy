@@ -1,10 +1,10 @@
-// The settings-change log: every 5 minutes each app's settings are compared with the last read.
+// The settings-change log: every 30 minutes each app's settings are compared with the last read.
 import { db } from '../db.ts'
 import { env } from '../env.ts'
 import { READERS, type Readers } from './read.ts'
 import { diff, flatten, type Snapshot } from './rules.ts'
 
-const EVERY = 5 * 60_000
+const EVERY = 30 * 60_000
 const KEEP = 90 * 24 * 3600_000
 const MOST = 500
 

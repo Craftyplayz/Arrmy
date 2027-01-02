@@ -34,7 +34,7 @@ export async function tautulliHistory(after?: string): Promise<HistoryRow[]> {
   for (let start = 0; ; start += PAGE) {
     const answer = await call('get_history', {
       grouping: '0', include_activity: '0', order_column: 'date', order_dir: 'desc', start: String(start), length: String(PAGE), ...(after && { after }),
-    })
+    }, 20_000)
     const page: HistoryRow[] | undefined = answer.data?.data
     if (answer.result !== 'success' || !page) throw new Error(redact(`tautulli get_history: ${answer.message ?? 'no history in the answer'}`))
     rows.push(...page)

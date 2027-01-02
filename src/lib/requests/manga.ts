@@ -28,7 +28,7 @@ const queue = async () => readEntries(await mangarr().get('/queue'))
 
 /** The search's results, each with whether the library has every chapter already. */
 export async function findManga(term: string): Promise<(MangaInfo & { owned: boolean })[]> {
-  const found = readResults(await mangarr().get(`/search/metadata?q=${encodeURIComponent(term)}&provider=mangaupdates`))
+  const found = readResults(await mangarr(20_000).get(`/search/metadata?q=${encodeURIComponent(term)}&provider=mangaupdates`))
   const have = found.some((m) => m.inLibrary) ? await seriesList() : []
   return found.map((m) => ({ ...m, owned: have.some((s) => s.muId === m.id && complete(s)) }))
 }
@@ -143,7 +143,9 @@ export async function reconcileManga(): Promise<void> {
   for (const { id } of rows) await attempt(`request ${id}`, () => lock(id, () => step(id, read)))
 }
 
-/** Every 30 seconds, beside the loop, so a slow Mangarr holds up nothing else. */
+const IDLE_ROUND = 10 * 60_000
+
+/** Every 30 seconds, every 10 minutes while every Request is Available, beside the loop, so a slow Mangarr holds up nothing else. */
 export async function mangaRound(): Promise<void> {
   const state = shared()
   if (state.readingManga || Date.now() < state.mangaAt) return
@@ -151,6 +153,8 @@ export async function mangaRound(): Promise<void> {
   state.mangaAt = Date.now() + 30_000
   try {
     await reconcileManga()
+    // all Available: only the counts can change, and a new Request or a finished download asks for a round at once (checkSoon)
+    if (state.mangaAt && !db().prepare("SELECT 1 FROM requests WHERE media_type = 'manga' AND removing = 0 AND available_at IS NULL").get()) state.mangaAt = Math.max(state.mangaAt, Date.now() + IDLE_ROUND)
   } finally {
     state.readingManga = false
   }

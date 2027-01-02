@@ -207,6 +207,8 @@ progress::-moz-progress-bar { background: var(--amber); }
 .rcard > .acts { position: relative; z-index: 1; }
 .rshelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 24px 14px; margin-top: 14px; }
 .rshelf li { position: relative; }
+/* a card far off screen is not laid out or painted until it comes near */
+.grid:not(.real) > li, .rshelf > li { content-visibility: auto; contain-intrinsic-size: auto 300px; }
 .rshelf li:hover img { opacity: .82; }
 .rshelf h3 { margin-top: 8px; font-size: 16px; }
 .rshelf p { font-size: 13.5px; }
@@ -498,6 +500,7 @@ input.switch:checked::after { transform: translateX(18px); background: var(--on-
 .req .stuck { color: var(--stuck); }
 @media (min-width: 900px) {
   .arrows { display: flex; gap: 2px; }
+  .shelf-h { min-height: 40px; } /* the arrows' height, so the row below does not move when they appear */
   .shelf-h + .strip { scrollbar-width: none; }
   .strip.tiles > li { flex-basis: 250px; }
   .tile { height: 128px; font-size: 24px; padding: 14px 18px; }

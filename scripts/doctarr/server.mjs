@@ -124,6 +124,6 @@ if (import.meta.main) {
   setInterval(() => quietly(d.report), 60_000)
   for (;;) {
     await quietly(d.next)
-    await sleep(5000)
+    await sleep(20_000)
   }
 }

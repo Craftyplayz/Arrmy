@@ -85,7 +85,7 @@ function Recent({ admin }: { admin: boolean }) {
     <Row name="Recent Requests" list="strip wide" more={<Link href="/requests">All Requests</Link>}>
       {requests.map((r, i) => (
         <li key={r.id}>
-          <Link className="req" href={`/requests/${r.id}`}>
+          <Link className="req" prefetch={false} href={`/requests/${r.id}`}>
             {r.poster ? <img src={shown(r.poster, 'thumb')!} alt="" loading={i < 4 ? undefined : 'lazy'} decoding="async" /> : <span />}
             <span>
               <b>{r.title}</b>
@@ -135,7 +135,7 @@ function Result({ result, q, eager }: { result: SearchResult; q: string; eager: 
   const query = mediaType === 'podcast' || mediaType === 'manga' ? `?${new URLSearchParams({ q })}` : result.albumMbid ? `?album=${result.albumMbid}` : ''
   return (
     <li>
-      <Link className="t" href={request ? `/requests/${request.id}` : `/title/${mediaType}/${titleId(result)}${query}`}>
+      <Link className="t" prefetch={false} href={request ? `/requests/${request.id}` : `/title/${mediaType}/${titleId(result)}${query}`}>
         <Poster src={poster} title={title} eager={eager}>
           {request && <span className={`tag ${request.status}`}>{STATUS[request.status]}{request.percent !== null && ` ${request.percent}%`}</span>}
           {!request && owned && <span className="tag available">{STATUS.available}</span>}

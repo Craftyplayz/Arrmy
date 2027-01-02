@@ -11,6 +11,8 @@ export function db(): DatabaseSync {
   mkdirSync(dirname(file), { recursive: true })
   const database = new DatabaseSync(file, { timeout: 5000 })
   database.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON')
+  // a write does not wait for the disk: a power cut can lose the last few, never corrupt the file, and a crash of Arrmy loses none
+  database.exec('PRAGMA synchronous = NORMAL')
   migrate(database)
   // A query is compiled once, not at each use: compiling was half of what a small query took, and a list of Requests runs thousands.
   // The few queries built with a varying number of ?s would pile up, so the lot is dropped at 500.

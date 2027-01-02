@@ -20,6 +20,7 @@ const upper = (id?: string) => id?.toUpperCase() || null
 // a search asks every indexer and can take minutes; just under fetch's own 5 minute limit
 const SEARCH_TIMEOUT = 280_000
 const GRAB_TIMEOUT = 60_000
+const LOOKUP_TIMEOUT = 20_000 // a page waits for it
 
 // --- Lookup
 
@@ -52,14 +53,14 @@ const toTitle = (mediaType: MediaType, x: any): Title => ({
 })
 
 export async function lookup(mediaType: MediaType, term: string): Promise<Title[]> {
-  const found = await arr(appFor(mediaType)).get<any[]>(`/${mediaType === 'movie' ? 'movie' : 'series'}/lookup?term=${encodeURIComponent(term)}`)
+  const found = await arr(appFor(mediaType), LOOKUP_TIMEOUT).get<any[]>(`/${mediaType === 'movie' ? 'movie' : 'series'}/lookup?term=${encodeURIComponent(term)}`)
   return found.map((x) => toTitle(mediaType, x)).filter((t) => (mediaType === 'movie' ? t.tmdbId : t.tvdbId))
 }
 
 const lookupRaw = async (mediaType: MediaType, id: number): Promise<any> =>
   mediaType === 'movie'
-    ? arr('radarr').get(`/movie/lookup/tmdb?tmdbId=${id}`)
-    : (await arr('sonarr').get<any[]>(`/series/lookup?term=tvdb:${id}`)).find((s) => s.tvdbId === id)
+    ? arr('radarr', LOOKUP_TIMEOUT).get(`/movie/lookup/tmdb?tmdbId=${id}`)
+    : (await arr('sonarr', LOOKUP_TIMEOUT).get<any[]>(`/series/lookup?term=tvdb:${id}`)).find((s) => s.tvdbId === id)
 
 export async function lookupOne(mediaType: MediaType, id: number): Promise<Title | undefined> {
   const found = await lookupRaw(mediaType, id)

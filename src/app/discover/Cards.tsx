@@ -9,7 +9,7 @@ import { MEDIA_TYPES, STATUS } from '../requests/view.ts'
 export const Cards = ({ items, eager = 0 }: { items: Tagged[]; eager?: number }) =>
   items.map(({ mediaType, id, title, year, poster, request }, i) => (
     <li key={`${mediaType}${id}`}>
-      <Link className="t" href={request ? `/requests/${request.id}` : `/title/${mediaType}/${id}`}>
+      <Link className="t" prefetch={false} href={request ? `/requests/${request.id}` : `/title/${mediaType}/${id}`}>
         <Poster src={poster} title={title} eager={i < eager}>
           {request && <span className={`tag ${request.status}`}>{STATUS[request.status]}{request.percent !== null && ` ${request.percent}%`}</span>}
         </Poster>
@@ -27,7 +27,7 @@ export const Tiles = ({ name, tiles }: { name: string; tiles: { href: string; na
     <Row name={name} list="strip tiles">
       {tiles.map((t) => (
         <li key={t.href}>
-          <Link className="tile" href={t.href}>{t.picture && <img src={shown(t.picture)!} alt="" loading="lazy" decoding="async" />}<span>{t.name}</span></Link>
+          <Link className="tile" prefetch={false} href={t.href}>{t.picture && <img src={shown(t.picture)!} alt="" loading="lazy" decoding="async" />}<span>{t.name}</span></Link>
         </li>
       ))}
     </Row>

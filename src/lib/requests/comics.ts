@@ -172,7 +172,9 @@ export async function reconcileComics(): Promise<void> {
   }
 }
 
-/** Every 30 seconds, beside the loop, so a slow Kapowarr holds up nothing else. */
+const IDLE_ROUND = 10 * 60_000
+
+/** Every 30 seconds, every 10 minutes while every Request is Available, beside the loop, so a slow Kapowarr holds up nothing else. */
 export async function comicRound(): Promise<void> {
   const state = shared()
   if (state.readingComics || Date.now() < state.comicsAt) return
@@ -180,6 +182,8 @@ export async function comicRound(): Promise<void> {
   state.comicsAt = Date.now() + 30_000
   try {
     await reconcileComics()
+    // all Available: only the counts can change, and a new Request or a finished download asks for a round at once (checkSoon)
+    if (state.comicsAt && !db().prepare("SELECT 1 FROM requests WHERE media_type = 'comic' AND removing = 0 AND available_at IS NULL").get()) state.comicsAt = Math.max(state.comicsAt, Date.now() + IDLE_ROUND)
   } finally {
     state.readingComics = false
   }

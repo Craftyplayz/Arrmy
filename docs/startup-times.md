@@ -95,20 +95,26 @@ Once the start was down to what LazyLibrarian needs, the night went to the app i
 | v2.10.2 | A title's page loads the 342 px poster where its poster is shown 124 px wide (phones) or 260 px at normal density | The same choice the cards got. The backdrop stays at 1280 px: a phone shows it 658 px wide, cropped, so at 2x the smaller 780 px one would be soft |
 | v2.10.3 | A Request, download or book that already has the values is not written again; plays nobody could identify are not rewritten every 10 minutes | The loop set the same values every 30 s for every waiting Request, and each write waits for the disk. Measured on the server: about 10 writes per 50 s before and after, because a download that is active is written every 5 s by design (when it was last seen) and that is what the count shows now. The saving only appears when nothing is downloading or seeding under Arrmy's watch |
 
-## Left for you to decide
+## Decided on 2 January
 
-Nothing here was done. Each needs a yes, or a look that only you can give.
+You said yes to what was recommended. In v2.11.0:
 
-1. **Old images on the server: about 20 GB.** 119 images no container uses, 96 of them old Arrmy releases (11 GB of their own). Portainer's stack has pruning off, so every release left one behind. `docker image prune -a` removes them; they can all be fetched again.
-2. **`PRAGMA synchronous = NORMAL` for the database.** Every write now waits for the disk. NORMAL with the write-ahead log cannot corrupt the database, but a power cut can lose the last few writes (a crash of the app loses nothing). It would make every write faster on a hard disk.
-3. **An image of LazyLibrarian with Calibre built in.** What is left of its start (about 37 s) is the add-on checking its version at lscr.io (7 to 17 s), installing the 46 cached packages and unpacking Calibre. An image built once in GitHub Actions would start in about 10 s, but pins LazyLibrarian to the day the image was built until it is built again.
-4. **Pages that need your eyes.** Nothing that changed how a page loads was seen on the real server with real data, only on a copy on the PC with three made-up Requests and every app unreachable: the Loading screen between pages, Searching under the search field, the home page's shelves arriving after the field, and the Admin page filling in part by part.
-5. **Long lists that skip drawing what is off screen** (`content-visibility`). It makes scrolling a long Discover or Requests page cheaper on a phone, but it can clip focus rings and hover effects at a card's edge, so it was not tried blind.
-6. **gluetun's daily update of PIA's server list** only runs once gluetun has been up for a day. If the stack is restarted more often than that, the list ages again; run 4's one-off update is how to refresh it by hand.
-7. **Four page changes a third round of reading found, each with something you would see.** (a) Shelf headers grow about 9 px when their arrows appear on a laptop, which moves the shelves below; a fixed header height stops it but makes headers of short rows 9 px taller. (b) The sign-in wall loads 45 large posters behind a dark layer; small ones would be a little soft on a wide screen. (c) The Requests page asks the server every 5 s even when everything is Available; every 30 s then would show someone else's new Request later. (d) Every card that scrolls into view asks the server for its "Loading…" shell; turning that off saves dozens of small requests per page, and "Loading…" then shows one round trip later.
-8. **Shorter waits for an app that hangs.** Search, title pages and the Dashboard wait 30 to 90 s for Radarr, Sonarr, Mangarr, Kapowarr, Tautulli or Audiobookshelf when one accepts a connection and then says nothing. 10 to 20 s would show "cannot be shown right now" sooner, but a lookup that really takes longer would fail where it now succeeds.
-9. **Background work that could run less often**, from a fourth round of reading. Each changes something you could notice, so none was done: (a) Prometheus asks the Radarr, Sonarr, Lidarr and Prowlarr exporters every 30 s, and each answer reads the app's whole library; every 2 min would do for the Grafana panels. (b) The settings log reads about 64 addresses of the apps every 5 min; every 30 min would stamp a change up to 30 min late. (c) Mangarr's and Kapowarr's whole lists are read every 30 s for as long as one manga or comic Request exists, also when all are Available; every 10 min then would show new chapter counts later. (d) A Request that waits for a release, or a book never found, is read in full from its app every 30 s; every 5 min would show a file added by hand later. (e) The Doctarr asks for a job every 5 s; every 20 s would start an investigation up to 20 s later. (f) Every search keeps its whole list of releases in the Request's log for good: 6.7 MB in 775 rows now, growing daily for titles never found. Keeping only the latest list per Request would bound it.
-10. **Container logs have no size limit in the stack file** (`x-logging` sets no `max-size`). Unless the server's own Docker settings limit them, each container's log file grows for good, while Loki already keeps 14 days of the same lines. Adding a limit makes Compose make every container again once, Plex and the VPN included, so it needs a moment you choose. First check on the server: `cat /etc/docker/daemon.json`.
+- The database no longer waits for the disk at every write (`synchronous = NORMAL`). A power cut can lose the last few writes; a crash of Arrmy loses none.
+- Cards far off screen on Discover, the search results and the Requests page's Available shelf are not drawn until they come near (`content-visibility`). Not seen on a phone yet: look for a cut-off focus ring or a jumping scroll bar.
+- A search, a title's page and the Dashboard wait 20 s at most for a lookup in Radarr, Sonarr or Mangarr, a podcast search, and a page of Tautulli's or Audiobookshelf's history (they were 30 to 60 s).
+- Shelf headers are as tall as their arrows on a laptop, so the shelves below no longer move. The sign-in wall loads the 185 px posters. The Requests page asks every 30 s while every Request is Available. Cards no longer fetch their page's Loading shell when they scroll into view.
+- The settings log reads the apps every 30 minutes. Mangarr's and Kapowarr's lists are read every 10 minutes while every manga or comic Request is Available; a new Request or a finished download still asks at once. The Doctarr asks for a job every 20 s.
+
+The unused images were removed from the server after that release (see the numbers below).
+
+Said no to: an own image of LazyLibrarian, and reading waiting Requests less often (files added by hand must show soon).
+
+## Still open
+
+1. **Container logs have no size limit in the stack file**, and **Prometheus asking the exporters every 2 minutes** (approved). Both need every container made again once, Plex and the VPN included, so they wait for a moment you choose. First check on the server: `cat /etc/docker/daemon.json`.
+2. **Keeping only the latest list of releases per Request** in its log. It deletes the older lists (6.7 MB in 775 rows), so it waits for a yes of its own.
+3. **Pages that need your eyes**: everything that changed how a page loads, and the off-screen cards above.
+4. **gluetun's daily update of PIA's server list** only runs once gluetun has been up for a day. If the stack is restarted more often than that, the list ages again; run 4's one-off update is how to refresh it by hand.
 
 ## Review of the night's changes
 

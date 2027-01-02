@@ -12,27 +12,32 @@ import { MEDIA_TYPES, STATUS, titleLine, tracker, when, whenDay, whenShort } fro
 
 type Steps = Pick<LogStep, 'kind' | 'startedAt'>[]
 
-/** The Requests, read again every 5 seconds while the tab is visible. id: only that Request. */
+/** The Requests, read again every 5 seconds while the tab is visible, every 30 while all are Available. id: only that Request. */
 function useRequests<R extends RequestRow>(initial: R[], id?: number) {
   const [rows, setRows] = useState(initial)
   useEffect(() => setRows(initial), [initial])
   useEffect(() => {
-    let busy = false, last = '', tag = ''
+    let busy = false, last = '', tag = '', at = 0, idle = initial.every((r) => r.status === 'available')
     const read = async () => {
       if (busy || document.visibilityState !== 'visible') return
       busy = true
+      at = Date.now()
       try {
         const response = await fetch(id === undefined ? '/api/requests' : `/api/requests?id=${id}`, { cache: 'no-store', headers: tag ? { 'If-None-Match': tag } : undefined })
         // the same answer as last time (a 304 says so) changes nothing: every card would render again for it
         const text = response.ok ? await response.text() : last
         if (response.ok) tag = response.headers.get('ETag') ?? ''
-        if (text !== last) setRows(JSON.parse((last = text)))
+        if (text !== last) {
+          const rows: R[] = JSON.parse((last = text))
+          idle = rows.every((r) => r.status === 'available')
+          setRows(rows)
+        }
       } catch {
         // offline for a moment: the next reading catches up
       }
       busy = false
     }
-    const timer = setInterval(read, 5000)
+    const timer = setInterval(() => void ((!idle || Date.now() - at >= 30_000) && read()), 5000)
     document.addEventListener('visibilitychange', read)
     return () => {
       clearInterval(timer)
@@ -75,7 +80,7 @@ function Head({ request: r }: { request: RequestRow }) {
     <>
       {r.poster ? <img src={r.poster} alt="" loading="lazy" /> : <span />}
       <div className="info">
-        <h3><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
+        <h3><Link prefetch={false} href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
         <p>{titleLine(r)}</p>
         <p className="when">Requested by {r.requestedBy}, <time dateTime={r.requestedAt} suppressHydrationWarning>{when(r.requestedAt)}</time></p>
       </div>
@@ -160,7 +165,7 @@ export function RequestsTable({ initial, me, admin }: { initial: ListedRequest[]
             {done.slice(0, all ? undefined : SHELF).map((r) => (
               <li key={r.id} data-request={r.id}>
                 {r.poster ? <img src={r.poster} {...(r.small && { srcSet: `${r.small} 342w, ${r.poster} 500w`, sizes: '(min-width: 450px) 180px, 43vw' })} alt="" loading="lazy" decoding="async" /> : <span />}
-                <h3><Link href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
+                <h3><Link prefetch={false} href={`/requests/${r.id}`}>{r.title}{r.year ? ` (${r.year})` : ''}</Link></h3>
                 <p>{titleLine(r)}</p>
                 {r.availableAt && <p className="st-available">Since <time dateTime={r.availableAt} suppressHydrationWarning>{whenDay(r.availableAt)}</time></p>}
               </li>

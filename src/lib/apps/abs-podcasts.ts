@@ -42,7 +42,7 @@ export type FoundPodcast = {
 
 /** One without a feed cannot be subscribed to, so it is left out. */
 export async function searchPodcasts(term: string): Promise<FoundPodcast[]> {
-  const found = await call<any[]>(`/search/podcast?term=${encodeURIComponent(term)}`, undefined, 30_000)
+  const found = await call<any[]>(`/search/podcast?term=${encodeURIComponent(term)}`, undefined, 20_000)
   return found.filter((p) => Number.isSafeInteger(p.id) && p.id > 0 && p.title && p.feedUrl).map((p) => ({
     itunesId: p.id, artistId: p.artistId ? String(p.artistId) : null, title: String(p.title), artist: p.artistName || null, cover: p.cover || null, feedUrl: String(p.feedUrl),
     genres: (p.genres ?? []).filter((g: unknown) => typeof g === 'string' && g && g !== 'Podcasts'), releaseDate: p.releaseDate || null, pageUrl: p.pageUrl || null, explicit: !!p.explicit,

@@ -62,7 +62,7 @@ export async function listeningNow(timeout = 5000): Promise<(Listening & { usern
 export async function listeningSince(since: number): Promise<Listening[]> {
   const all: Listening[] = []
   for (let page = 0; ; page++) {
-    const { sessions = [], numPages = 0 } = await call<{ sessions?: Listening[]; numPages?: number }>(`/sessions?itemsPerPage=500&page=${page}&sort=startedAt&desc=1`)
+    const { sessions = [], numPages = 0 } = await call<{ sessions?: Listening[]; numPages?: number }>(`/sessions?itemsPerPage=500&page=${page}&sort=startedAt&desc=1`, 'GET', 20_000)
     all.push(...sessions.filter((s) => s.startedAt >= since))
     // every page: Audiobookshelf does not keep to the order asked for
     if (page + 1 >= numPages || !sessions.length) return all
